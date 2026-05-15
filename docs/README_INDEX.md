@@ -1,0 +1,89 @@
+# KalamReader Agent Documentation Index
+
+KalamReader is a Mac desktop app for local-first document reading, OCR cleanup, and high-quality text-to-speech playback.
+
+This directory is designed to be dropped directly into the repository as:
+
+```txt
+kalam-reader/
+  docs/
+    README_INDEX.md
+    01_PRODUCT_REQUIREMENTS.md
+    02_SYSTEM_ARCHITECTURE.md
+    03_ENGINE_PIPELINE.md
+    04_FRONTEND_UX_STATE.md
+    05_API_DB_SCHEMA.md
+    06_AGENT_WORKFLOW.md
+    07_PHASE_0_1_BUILD_SPEC.md
+    08_CURSOR_MASTER_PROMPTS.md
+```
+
+## Read order for Cursor agents
+
+Agents should read the documents in this order:
+
+1. `01_PRODUCT_REQUIREMENTS.md`
+2. `02_SYSTEM_ARCHITECTURE.md`
+3. `03_ENGINE_PIPELINE.md`
+4. `05_API_DB_SCHEMA.md`
+5. `04_FRONTEND_UX_STATE.md`
+6. `06_AGENT_WORKFLOW.md`
+7. `07_PHASE_0_1_BUILD_SPEC.md`
+8. `08_CURSOR_MASTER_PROMPTS.md`
+
+## Core build decision
+
+KalamReader is not a simple TTS wrapper.
+
+It is a local-first reading engine:
+
+```txt
+document import
+  → structured extraction
+  → OCR/layout correction
+  → readable text stream
+  → user filters/margins
+  → sentence segmentation
+  → Chatterbox TTS generation
+  → local audio cache
+  → synchronized highlighting
+  → persistent document progress
+```
+
+## Non-negotiable product principles
+
+1. **Local-first:** documents, parsed text, audio cache, and user settings live locally by default.
+2. **Structured documents:** never reduce a document to one giant text blob.
+3. **Segmented TTS:** generate audio per sentence or short paragraph, not entire books at once.
+4. **Cache everything:** repeated listening should not regenerate audio.
+5. **User-controlled cleanup:** OCR and AI filters must be inspectable and reversible.
+6. **Mac-first:** prioritize smooth local Mac desktop usage before cloud hosting.
+7. **High-quality reading:** the app should feel like a serious study tool, not a toy demo.
+8. **Open-source-compatible core:** default to permissive/core-safe tools where possible; optional GPL/power tools must be isolated behind adapters.
+
+## Chosen stack
+
+```txt
+Desktop shell: Tauri
+Frontend: React + Vite + TypeScript
+Backend engine: Python FastAPI sidecar
+Database: SQLite
+Document parsing: PyMuPDF fast path + Docling primary parser
+Optional OCR power mode: Marker/Surya adapter
+TTS: Chatterbox
+Audio cache: local filesystem + SQLite metadata
+Packaging target: macOS desktop app
+```
+
+## Definition of alive
+
+KalamReader is alive when a user can:
+
+1. import a PDF,
+2. extract readable paragraphs,
+3. press play,
+4. hear Chatterbox-generated audio,
+5. see the active sentence highlighted,
+6. pause/resume,
+7. close the app,
+8. reopen and continue where they left off.

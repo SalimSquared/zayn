@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# Local generated data — keep folder structure, ignore contents
+data/audio_cache/*
+data/documents/*
+data/page_renders/*
+!data/audio_cache/.gitkeep
+!data/documents/.gitkeep
+!data/page_renders/.gitkeep
+
+# Preserve existing nested placeholder directories under data/documents/
+!data/documents/extracted_json/
+!data/documents/original/
+data/documents/extracted_json/*
+data/documents/original/*
+!data/documents/extracted_json/.gitkeep
+!data/documents/original/.gitkeep
