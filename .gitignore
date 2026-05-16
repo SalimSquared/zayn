@@ -44,6 +44,11 @@ data/audio_cache/voice_lab/*
 data/audio_cache/voice_lab/zayn/*
 !data/audio_cache/voice_lab/zayn/.gitkeep
 
+# Segment TTS cache — keep the folder, ignore generated WAV files.
+!data/audio_cache/segments/
+data/audio_cache/segments/*
+!data/audio_cache/segments/.gitkeep
+
 # Voice prompt reference clips — keep structure + profile.json, ignore audio.
 data/voice_prompts/**/*.wav
 data/voice_prompts/**/*.mp3

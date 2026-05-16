@@ -25,6 +25,15 @@ engine yet. That integration happens in later phases.
 
 ## Files
 
+### `chatterbox_service.py`
+
+The Phase 1 **segment TTS service** used by the backend API. Given one
+document segment's text it routes by language, loads the right Chatterbox model
+(lazily, cached for the process), generates Zayn audio, and caches the WAV in
+`data/audio_cache/segments/`. It generates **one segment at a time** — never a
+whole document. The FastAPI route `POST /tts/segments/{document_id}/{segment_id}`
+(see `engine/api/routes/tts.py`) is the entry point.
+
 ### `chatterbox_spike.py`
 
 Phase 0 viability spike. Proves Chatterbox can generate one local English audio

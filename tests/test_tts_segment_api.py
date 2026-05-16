@@ -1,0 +1,111 @@
+"""Practical validation for the segment TTS endpoint.
+
+Run from the repo root:
+
+    python3.11 tests/test_tts_segment_api.py
+
+This test is intentionally light: it does NOT trigger real Chatterbox audio
+generation (model loading is heavy). It checks route wiring, error handling,
+the path-traversal guard, deterministic cache filenames, and language routing.
+Real audio generation is verified manually with curl — see engine/api/README.md.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+
+def main() -> int:
+    try:
+        from fastapi.testclient import TestClient
+    except Exception as exc:  # noqa: BLE001
+        print(f"Cannot import FastAPI TestClient: {exc}")
+        print("Install the test dependency: pip3.11 install httpx")
+        return 1
+
+    from engine.api.main import app
+    from engine.storage import audio_store
+    from engine.tts.chatterbox_service import detect_language
+
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, ok: bool) -> None:
+        results.append((name, ok))
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+
+    client = TestClient(app)
+
+    # --- route wiring (no model loading) ---
+    paths = app.openapi()["paths"]
+    check(
+        "POST /tts/segments/{document_id}/{segment_id} is registered",
+        "/tts/segments/{document_id}/{segment_id}" in paths,
+    )
+    check(
+        "GET /audio/segments/{audio_filename} is registered",
+        "/audio/segments/{audio_filename}" in paths,
+    )
+
+    # --- error handling (returns before any model loading) ---
+    resp = client.post("/tts/segments/doc_missing/seg_missing")
+    check("TTS for unknown document returns 404", resp.status_code == 404)
+
+    resp = client.get("/audio/segments/does_not_exist.wav")
+    check("missing audio file returns 404", resp.status_code == 404)
+
+    # --- path-traversal guard ---
+    check(
+        "traversal filename is rejected",
+        audio_store.resolve_segment_file("../../etc/passwd") is None,
+    )
+    check(
+        "nested filename is rejected",
+        audio_store.resolve_segment_file("sub/dir/file.wav") is None,
+    )
+    check(
+        "unknown bare filename resolves to None",
+        audio_store.resolve_segment_file("nope.wav") is None,
+    )
+
+    # --- deterministic cache filenames ---
+    args = dict(
+        document_id="doc_x", segment_id="p1_b1_s1", text="Hello there.",
+        voice_profile_id="zayn", language="en",
+    )
+    name_a = audio_store.segment_cache_filename(
+        **args, cfg_weight=0.5, exaggeration=0.5)
+    name_b = audio_store.segment_cache_filename(
+        **args, cfg_weight=0.5, exaggeration=0.5)
+    name_c = audio_store.segment_cache_filename(
+        **args, cfg_weight=0.0, exaggeration=0.5)
+    check("same text + settings -> same cache filename", name_a == name_b)
+    check("different cfg_weight -> different cache filename", name_a != name_c)
+    check("cache filename has the expected shape",
+          name_a.startswith("doc_x__p1_b1_s1__zayn__en__")
+          and name_a.endswith(".wav"))
+
+    # --- language routing ---
+    check("Arabic text routes to 'ar'",
+          detect_language("كان الصباح هادئًا، وكانت الشوارع تلمع.") == "ar")
+    check("English text routes to 'en'",
+          detect_language("The morning was quiet and calm.") == "en")
+    check("single Arabic word routes to 'ar'",
+          detect_language("الهجرة") == "ar")
+
+    print()
+    failed = [name for name, ok in results if not ok]
+    if failed:
+        print(f"VALIDATION FAILED — {len(failed)} of {len(results)} checks failed.")
+        return 1
+    print(f"VALIDATION PASSED — all {len(results)} checks passed.")
+    print("Note: real audio generation is verified manually (see "
+          "engine/api/README.md).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

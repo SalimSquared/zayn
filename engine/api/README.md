@@ -67,6 +67,48 @@ curl http://127.0.0.1:8765/documents/{document_id}/segments
 
 Unknown `document_id` → `404`.
 
+### `POST /tts/segments/{document_id}/{segment_id}`
+
+Generates Zayn TTS audio for a single segment (one segment at a time — never a
+whole document) and returns a playable audio URL. Identical text + settings are
+served from cache.
+
+```
+curl -X POST http://127.0.0.1:8765/tts/segments/{document_id}/{segment_id}
+```
+
+Response:
+
+```json
+{
+  "status": "ok",
+  "document_id": "...",
+  "segment_id": "p1_b1_s1",
+  "voice_profile": "zayn",
+  "language": "en",
+  "cached": false,
+  "audio_path": "data/audio_cache/segments/..._zayn__en__<hash>.wav",
+  "audio_url": "http://127.0.0.1:8765/audio/segments/..._zayn__en__<hash>.wav",
+  "duration_ms": 4200
+}
+```
+
+A second call with the same segment/text/settings returns `"cached": true`.
+Language is routed by majority script: Arabic-script segments use
+`ChatterboxMultilingualTTS` with `language_id="ar"`; everything else uses
+`ChatterboxTTS`. Errors: unknown document/segment → `404`; missing Zayn
+reference clip → `400` (with the exact path to add it); generation failure →
+`500`.
+
+### `GET /audio/segments/{audio_filename}`
+
+Serves a cached segment WAV. Only files inside `data/audio_cache/segments/` are
+served; path traversal is rejected. Unknown file → `404`.
+
+```
+curl -L http://127.0.0.1:8765/audio/segments/{audio_filename} -o segment.wav
+```
+
 ## Storage (temporary, pre-database)
 
 | What | Where |
@@ -74,6 +116,7 @@ Unknown `document_id` → `404`.
 | Uploaded PDFs | `data/documents/original/{document_id}.pdf` |
 | Extracted JSON | `data/documents/extracted_json/{document_id}.json` |
 | Document manifest | `data/documents/document_manifest.json` |
+| Segment audio cache | `data/audio_cache/segments/{document_id}__{segment_id}__zayn__{lang}__{hash}.wav` |
 
 All of this is generated runtime state and is git-ignored. The manifest is a
 deliberate stand-in for the SQLite `documents` table and will be replaced when
@@ -84,15 +127,40 @@ the database lands (`engine/db/`). Storage logic is isolated in
 
 ```
 python3.11 tests/test_document_import_api.py
+python3.11 tests/test_tts_segment_api.py
 ```
 
-Runs the endpoints in-process (FastAPI `TestClient`) against the synthetic
-fixture PDF.
+Both run in-process with FastAPI `TestClient`. The TTS test stays light — it
+checks routing, errors, the path-traversal guard, and cache-key behavior, but
+does not trigger real Chatterbox generation (model loading is heavy).
+
+To verify real audio generation manually:
+
+```
+# 1. start the backend
+python3.11 -m engine.api.main
+
+# 2. import the fixture PDF (if you have no documents yet)
+curl -X POST "http://127.0.0.1:8765/documents/import" \
+  -F "file=@tests/fixtures/pdfs/simple_two_page_test.pdf"
+
+# 3. pick a segment id from the document
+curl http://127.0.0.1:8765/documents/{document_id}/segments
+
+# 4. generate audio for one segment (first call generates, ~30s on CPU)
+curl -X POST http://127.0.0.1:8765/tts/segments/{document_id}/{segment_id}
+
+# 5. call it again — the response now has "cached": true
+# 6. download the WAV from the returned audio_url
+curl -L http://127.0.0.1:8765/audio/segments/{audio_filename} -o segment.wav
+```
 
 ## Limitations (Phase 1)
 
 - PDF only — no TXT, no OCR, no scanned-PDF support.
 - No SQLite database yet; the manifest is the only index.
-- Parsing happens synchronously inside the request (no background job/queue).
+- Parsing and TTS run synchronously inside the request (no background queue).
+- TTS generates one segment at a time; no full-document audiobook generation.
+- Mixed-language segments are routed by majority script (no per-span splitting).
 - The whole upload is read into memory; fine for normal documents.
 - No auth, no rate limiting, no document delete endpoint yet.
