@@ -1,8 +1,8 @@
-# 01 — KalamReader Product Requirements
+# 01 — Zayn Product Requirements
 
 ## Product vision
 
-KalamReader is a local-first Mac desktop app that lets a user import PDFs, books, lecture notes, scanned documents, Arabic/English texts, and other reading materials, then listen to them with high-quality text-to-speech while seeing synchronized sentence highlighting.
+Zayn is a local-first Mac desktop app that lets a user import PDFs, books, lecture notes, scanned documents, Arabic/English texts, and other reading materials, then listen to them with high-quality text-to-speech while seeing synchronized sentence highlighting.
 
 It is inspired by NaturalReader, but built for more control, lower cost, privacy, and extensibility.
 
@@ -37,7 +37,7 @@ The user wants to listen while studying, moving, or reviewing material. They nee
 
 ## Product category
 
-KalamReader is a hybrid of:
+Zayn is a hybrid of:
 
 ```txt
 NaturalReader
@@ -56,7 +56,7 @@ A clean, local, controllable document-to-speech reader.
 ## Core user flow
 
 ```txt
-1. User opens KalamReader.
+1. User opens Zayn.
 2. User imports a PDF/TXT.
 3. App stores the original document locally.
 4. App extracts pages, blocks, paragraphs, and sentences.
@@ -235,7 +235,7 @@ These can come later.
 
 ## UX quality bar
 
-KalamReader should feel:
+Zayn should feel:
 
 - calm,
 - serious,

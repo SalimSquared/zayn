@@ -1,4 +1,4 @@
-"""Text-level cleanup filters for KalamReader.
+"""Text-level cleanup filters for Zayn.
 
 These operate on a segment's text to produce ``clean_tts_text`` — what Zayn
 actually speaks. They never touch ``original_text``. Regexes are deliberately

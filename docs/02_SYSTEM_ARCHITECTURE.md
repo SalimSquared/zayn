@@ -1,8 +1,8 @@
-# 02 — KalamReader System Architecture
+# 02 — Zayn System Architecture
 
 ## Architectural summary
 
-KalamReader is a Mac desktop application with a local Python engine.
+Zayn is a Mac desktop application with a local Python engine.
 
 ```txt
 Tauri desktop shell
@@ -76,7 +76,7 @@ SQLite stores metadata and paths.
 
 ```txt
 ┌──────────────────────────────────────────────┐
-│                KalamReader.app               │
+│                Zayn.app               │
 │          Tauri + React + TypeScript           │
 └─────────────────────┬────────────────────────┘
                       │ HTTP / local IPC
@@ -130,13 +130,13 @@ SQLite stores metadata and paths.
 On macOS, use:
 
 ```txt
-~/Library/Application Support/KalamReader/
+~/Library/Application Support/Zayn/
 ```
 
 Suggested structure:
 
 ```txt
-KalamReader/
+Zayn/
   database.sqlite
   documents/
     original/

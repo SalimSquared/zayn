@@ -28,7 +28,7 @@ ARABIC_FONT_CANDIDATES = [
     "/Library/Fonts/Arial Unicode.ttf",
 ]
 
-HEADER = "KalamReader Sample Document"  # repeated on both pages
+HEADER = "Zayn Sample Document"  # repeated on both pages
 
 PAGE1_TITLE = "The Concept of Hijrah"
 PAGE1_BODY = (

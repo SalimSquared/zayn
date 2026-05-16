@@ -4,7 +4,7 @@ Phase 0 Chatterbox TTS viability spike.
 Goal: prove that Chatterbox can generate one local English audio file on this Mac.
 
 This script is intentionally isolated. It does not touch documents, segments,
-the database, the API, or any other KalamReader subsystem.
+the database, the API, or any other Zayn subsystem.
 
 Run from repo root:
     python3.11 engine/tts/chatterbox_spike.py
@@ -18,7 +18,7 @@ from pathlib import Path
 # This file lives at engine/tts/chatterbox_spike.py.
 # parents[0] = engine/tts/
 # parents[1] = engine/
-# parents[2] = repo root (kalam-reader/)
+# parents[2] = repo root (zayn/)
 OUTPUT_PATH = Path(__file__).parents[2] / "data" / "audio_cache" / "chatterbox_spike_output.wav"
 
 TEXT = (

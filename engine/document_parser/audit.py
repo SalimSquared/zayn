@@ -1,4 +1,4 @@
-"""Phase 1 PDF extraction audit tool for KalamReader.
+"""Phase 1 PDF extraction audit tool for Zayn.
 
 Parses a PDF with the existing PyMuPDF parser, analyses extraction quality,
 optionally simulates a Reading Area crop / default filters, and writes a
@@ -426,7 +426,7 @@ def render_markdown(report: dict) -> str:
     stats = report["stats"]
     lines: list[str] = []
 
-    lines.append(f"# KalamReader Extraction Audit — {doc.get('title', '')}")
+    lines.append(f"# Zayn Extraction Audit — {doc.get('title', '')}")
     lines.append("")
     lines.append(f"- **Source PDF:** `{doc.get('source_path', '')}`")
     lines.append(f"- **Parser:** {doc.get('parser', 'pymupdf')}")

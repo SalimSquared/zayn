@@ -1,8 +1,8 @@
-# 06 — KalamReader Agent Workflow
+# 06 — Zayn Agent Workflow
 
 ## Purpose
 
-This document tells Cursor agents how to work on KalamReader without creating chaos.
+This document tells Cursor agents how to work on Zayn without creating chaos.
 
 Agents should read the documentation first, then work within their assigned area.
 

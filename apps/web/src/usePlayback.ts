@@ -1,4 +1,4 @@
-// Segment-level playback for KalamReader, with light preloading.
+// Segment-level playback for Zayn, with light preloading.
 //
 // A small controller around one HTMLAudioElement. It requests Zayn TTS for one
 // segment at a time, plays it, auto-advances when audio ends, and — while a
@@ -126,7 +126,7 @@ export function usePlayback(
       if (inflightRef.current.has(key)) return; // already preparing
       void obtainSegmentAudio(docId, segmentId)
         .then(() => {
-          console.info(`[KalamReader] preloaded segment ${segmentId}.`);
+          console.info(`[Zayn] preloaded segment ${segmentId}.`);
           if (segmentId === immediateNextIdRef.current) {
             setNextSegmentStatus("ready");
           }
@@ -191,7 +191,7 @@ export function usePlayback(
         if (requestId !== requestIdRef.current) return;
         if (response.cached) {
           console.info(
-            `[KalamReader] segment ${segmentId}: backend cache hit.`,
+            `[Zayn] segment ${segmentId}: backend cache hit.`,
           );
         }
         audio.src = response.audio_url;

@@ -1,6 +1,6 @@
-"""Typed structures for the KalamReader document parsing pipeline.
+"""Typed structures for the Zayn document parsing pipeline.
 
-These dataclasses mirror the non-negotiable KalamReader structure:
+These dataclasses mirror the non-negotiable Zayn structure:
 
     document -> pages -> blocks -> segments
 
@@ -89,7 +89,7 @@ class ParsedDocument:
     segments: list[Segment]
 
     def to_dict(self) -> dict:
-        """Serialize to the canonical KalamReader parse JSON shape."""
+        """Serialize to the canonical Zayn parse JSON shape."""
         return {
             "document": asdict(self.document),
             "pages": [asdict(page) for page in self.pages],

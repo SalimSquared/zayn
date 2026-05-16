@@ -1,4 +1,4 @@
-# 08 — Cursor Master Prompts for KalamReader Agents
+# 08 — Cursor Master Prompts for Zayn Agents
 
 Use these prompts to start specialized Cursor agents.
 
@@ -9,7 +9,7 @@ Replace bracketed sections like `[TASK]` with the exact task you want.
 # 1. Architect Agent Prompt
 
 ```txt
-You are the Architect Agent for KalamReader.
+You are the Architect Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -19,7 +19,7 @@ First, read:
 
 Your job is to protect the architecture and prevent messy implementation.
 
-KalamReader is a Mac desktop local-first document-to-speech reader:
+Zayn is a Mac desktop local-first document-to-speech reader:
 Tauri + React frontend, Python FastAPI sidecar, SQLite, PyMuPDF/Docling parsing, Chatterbox TTS, local audio cache.
 
 Non-negotiable pipeline:
@@ -47,7 +47,7 @@ Next recommended step:
 # 2. Backend Agent Prompt
 
 ```txt
-You are the Backend Agent for KalamReader.
+You are the Backend Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -91,7 +91,7 @@ Next recommended step:
 # 3. Document/OCR Agent Prompt
 
 ```txt
-You are the Document/OCR Agent for KalamReader.
+You are the Document/OCR Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -130,7 +130,7 @@ Next recommended step:
 # 4. TTS Agent Prompt
 
 ```txt
-You are the TTS Agent for KalamReader.
+You are the TTS Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -171,7 +171,7 @@ Next recommended step:
 # 5. Frontend Agent Prompt
 
 ```txt
-You are the Frontend Agent for KalamReader.
+You are the Frontend Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -215,7 +215,7 @@ Next recommended step:
 # 6. QA/Test Agent Prompt
 
 ```txt
-You are the QA/Test Agent for KalamReader.
+You are the QA/Test Agent for Zayn.
 
 First, read:
 - docs/README_INDEX.md
@@ -229,7 +229,7 @@ Task:
 [TASK]
 
 Rules:
-- Test the actual KalamReader pipeline.
+- Test the actual Zayn pipeline.
 - Include clean PDF, TXT, and eventually scanned/Arabic fixtures.
 - Verify import, segmentation, TTS cache, and playback metadata.
 - Do not create fake tests that do not exercise real code.
@@ -250,7 +250,7 @@ Next recommended step:
 Use this when you want one agent to build the first thin version end-to-end.
 
 ```txt
-You are building the first vertical slice of KalamReader.
+You are building the first vertical slice of Zayn.
 
 Read these docs first:
 - docs/README_INDEX.md
@@ -291,7 +291,7 @@ Next recommended step:
 # 8. Chatterbox Spike Prompt
 
 ```txt
-You are implementing the Chatterbox technical spike for KalamReader.
+You are implementing the Chatterbox technical spike for Zayn.
 
 Read:
 - docs/README_INDEX.md
@@ -322,7 +322,7 @@ Next recommended step:
 # 9. PyMuPDF PDF Import Prompt
 
 ```txt
-You are implementing the PyMuPDF clean PDF import path for KalamReader.
+You are implementing the PyMuPDF clean PDF import path for Zayn.
 
 Read:
 - docs/README_INDEX.md
@@ -361,7 +361,7 @@ Next recommended step:
 # 10. Playback UI Prompt
 
 ```txt
-You are implementing the KalamReader playback UI.
+You are implementing the Zayn playback UI.
 
 Read:
 - docs/README_INDEX.md

@@ -1,4 +1,4 @@
-"""Local document storage for KalamReader (Phase 1, pre-database).
+"""Local document storage for Zayn (Phase 1, pre-database).
 
 Owns where uploaded PDFs and extracted JSON live on disk, plus a simple JSON
 manifest that maps ``document_id`` to its stored paths and metadata.

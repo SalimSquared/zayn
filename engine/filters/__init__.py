@@ -1,4 +1,4 @@
-"""Reading cleanup filters for KalamReader.
+"""Reading cleanup filters for Zayn.
 
 Given a parsed document and a filter-settings object, this package decides
 which segments to skip and computes the clean TTS text for each segment — all

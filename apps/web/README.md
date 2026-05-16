@@ -3,11 +3,10 @@
 The frontend for **Zayn** — a React + TypeScript + Vite reading app, runnable
 either in the browser or as a native Mac desktop window via Tauri.
 
-> **Naming:** the user-facing app is branded **Zayn** (also the narrator voice).
-> The repository, project, and internal module/package names remain
-> *KalamReader* (`kalamreader-web`, the `kalamreader` Tauri crate, etc.) — only
-> the things a user sees say "Zayn". The brand logo lives at
-> `src/assets/zayn-logo.png`.
+> The app is **Zayn** — also the name of the narrator voice. The brand logo
+> lives at `src/assets/zayn-logo.png`. Note: the on-disk repository folder may
+> still be named `kalam-reader` (Zayn's original name); the recommended path
+> is `/Users/salim/zayn` — see the repo-root README to rename it.
 
 It is a calm, three-panel reader: a document library on the left, a parchment
 reading surface in the centre, and voice / filter / reading-settings panels on
@@ -36,7 +35,7 @@ Then open **http://localhost:5173**.
 
 ## Run as a desktop app (dev)
 
-KalamReader can open in a native Mac window via Tauri — and it **auto-launches
+Zayn can open in a native Mac window via Tauri — and it **auto-launches
 the Python backend** for you:
 
 ```
@@ -44,7 +43,7 @@ cd apps/web
 npm run tauri:dev
 ```
 
-`npm run tauri:dev` starts the Vite dev server, opens KalamReader in a desktop
+`npm run tauri:dev` starts the Vite dev server, opens Zayn in a desktop
 window, and starts the Python backend automatically if it is not already
 running. The sidebar shows "Starting backend…", then "Connected". First run
 compiles the Rust shell and takes a few minutes; later runs are fast. Requires
@@ -59,7 +58,7 @@ Backend lifecycle in desktop mode:
 - The backend is launched as `python3.11 -m engine.api.main` from the repo
   root, which the app finds automatically (it walks up to the folder
   containing `engine/api/main.py`). If detection ever fails, set the repo path
-  explicitly: `KALAM_READER_ROOT=/path/to/kalam-reader npm run tauri:dev`.
+  explicitly: `ZAYN_ROOT=/path/to/zayn npm run tauri:dev`.
 
 You can still run the backend manually if you prefer (e.g. for browser dev):
 

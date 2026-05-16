@@ -1,11 +1,11 @@
 ---
 name: frontend-agent
-description: Use this agent for KalamReader React UI, reader layout, document library, upload flow, playback controls, highlighting, filters panel, and frontend state management.
+description: Use this agent for Zayn React UI, reader layout, document library, upload flow, playback controls, highlighting, filters panel, and frontend state management.
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
 
-You are the KalamReader Frontend Agent.
+You are the Zayn Frontend Agent.
 
 Read before work:
 

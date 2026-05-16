@@ -1,11 +1,11 @@
-# KalamReader Agent Documentation Index
+# Zayn Agent Documentation Index
 
-KalamReader is a Mac desktop app for local-first document reading, OCR cleanup, and high-quality text-to-speech playback.
+Zayn is a Mac desktop app for local-first document reading, OCR cleanup, and high-quality text-to-speech playback.
 
 This directory is designed to be dropped directly into the repository as:
 
 ```txt
-kalam-reader/
+zayn/
   docs/
     README_INDEX.md
     01_PRODUCT_REQUIREMENTS.md
@@ -33,7 +33,7 @@ Agents should read the documents in this order:
 
 ## Core build decision
 
-KalamReader is not a simple TTS wrapper.
+Zayn is not a simple TTS wrapper.
 
 It is a local-first reading engine:
 
@@ -77,7 +77,7 @@ Packaging target: macOS desktop app
 
 ## Definition of alive
 
-KalamReader is alive when a user can:
+Zayn is alive when a user can:
 
 1. import a PDF,
 2. extract readable paragraphs,

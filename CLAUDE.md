@@ -1,6 +1,11 @@
-# KalamReader — Claude Code Project Instructions
+# Zayn — Claude Code Project Instructions
 
-KalamReader is a Mac desktop, local-first reading app inspired by NaturalReader.
+Zayn is a Mac desktop, local-first reading app inspired by NaturalReader.
+
+> Zayn was originally developed under the name **KalamReader**. The project,
+> packages, and app identity are now **Zayn**. The on-disk repository folder
+> may still be `kalam-reader`; the recommended path is `/Users/salim/zayn`
+> (rename with `mv /Users/salim/kalam-reader /Users/salim/zayn`).
 
 The product goal is to import PDFs, Arabic/English books, scanned documents, textbooks, lecture notes, and pasted text; convert them into a clean reading stream; generate high-quality local text-to-speech; cache audio; and synchronize playback with sentence highlighting.
 

@@ -1,4 +1,4 @@
-"""Layout-level (block) filters for KalamReader.
+"""Layout-level (block) filters for Zayn.
 
 Decides which *blocks* to skip — and therefore which segments to skip — based
 on page geometry:

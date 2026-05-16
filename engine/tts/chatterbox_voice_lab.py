@@ -1,5 +1,5 @@
 """
-KalamReader Voice Lab — audition named bilingual narrator profiles.
+Zayn Voice Lab — audition named bilingual narrator profiles.
 
 ETHICS / SAFETY
 ---------------
@@ -605,7 +605,7 @@ def render_html_report(report_path: Path, profile: dict, manifest: dict,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KalamReader Voice Lab — {name}</title>
+<title>Zayn Voice Lab — {name}</title>
 <style>
   body {{ font-family: -apple-system, Helvetica, Arial, sans-serif;
           max-width: 820px; margin: 2rem auto; padding: 0 1rem; color: #1d1d1f;
@@ -634,7 +634,7 @@ def render_html_report(report_path: Path, profile: dict, manifest: dict,
 </style>
 </head>
 <body>
-  <h1>KalamReader Voice Lab — {name}</h1>
+  <h1>Zayn Voice Lab — {name}</h1>
   <p class="desc">{description}</p>
 
   <div class="warn"><strong>Voice prompt ethics:</strong> {esc(ETHICS_NOTE)}</div>
@@ -866,7 +866,7 @@ def _print_summary(profile: dict, samples: list[dict], combined: dict | None,
                    diagnostics: list[dict], report_path: Path,
                    render: bool, settings_used: dict | None) -> None:
     print()
-    print("KalamReader Voice Lab complete.")
+    print("Zayn Voice Lab complete.")
     print()
     print("Profile:")
     print(f"  {profile.get('name', profile.get('id', 'unknown'))}")
@@ -921,7 +921,7 @@ def _maybe_open(args, report_path: Path, render: bool) -> None:
 # ---------------------------------------------------------------------------
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="KalamReader Voice Lab — audition named narrator profiles.")
+        description="Zayn Voice Lab — audition named narrator profiles.")
     parser.add_argument("--profile", default="zayn",
                         help="Profile id under data/voice_prompts/profiles/ "
                              "(default: zayn).")
@@ -956,7 +956,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_arg_parser().parse_args()
 
-    print("KalamReader Voice Lab")
+    print("Zayn Voice Lab")
     mode = "diagnose-arabic" if args.diagnose_arabic else args.language
     print(f"Profile: {args.profile}  |  Mode: {mode}")
     print()

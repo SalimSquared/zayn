@@ -1,4 +1,4 @@
-"""Local audio cache storage for KalamReader segment TTS.
+"""Local audio cache storage for Zayn segment TTS.
 
 Owns where generated segment audio lives on disk and how cache filenames are
 derived. Audio is cached per segment, per text, per voice/settings — never one

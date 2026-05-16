@@ -1,4 +1,4 @@
-// Typed API client for the KalamReader FastAPI backend.
+// Typed API client for the Zayn FastAPI backend.
 // All backend calls go through here — components never call fetch() directly.
 
 import type {

@@ -21,7 +21,7 @@ from engine.tts.chatterbox_service import (
     generate_segment_audio,
 )
 
-logger = logging.getLogger("kalamreader.tts")
+logger = logging.getLogger("zayn.tts")
 
 router = APIRouter(tags=["tts"])
 

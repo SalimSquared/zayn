@@ -1,9 +1,9 @@
 # First Prompt for Claude Code inside Cursor
 
-Paste this into Claude Code after opening the KalamReader repo folder:
+Paste this into Claude Code after opening the Zayn repo folder:
 
 ```txt
-We are working on KalamReader.
+We are working on Zayn.
 
 First, read:
 
@@ -17,7 +17,7 @@ First, read:
 Before editing, verify the project structure by checking:
 
 - docs/
-- .cursor/rules/kalamreader.mdc
+- .cursor/rules/zayn.mdc
 - .claude/agents/
 - apps/web/
 - engine/api/routes/
@@ -45,7 +45,7 @@ GET /health must return exactly:
 
 {
   "status": "ok",
-  "app": "KalamReader"
+  "app": "Zayn"
 }
 
 Do not implement TTS.

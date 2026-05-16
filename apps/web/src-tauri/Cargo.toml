@@ -1,7 +1,7 @@
 [package]
-name = "kalamreader"
+name = "zayn"
 version = "0.1.0"
-description = "KalamReader — local-first reading app (desktop wrapper)"
+description = "Zayn — local-first reading app (desktop wrapper)"
 edition = "2021"
 rust-version = "1.77.2"
 

@@ -1,6 +1,6 @@
 """Phase 0 Spike C — PDF extraction into structured JSON using PyMuPDF.
 
-Given a PDF, this produces the canonical KalamReader structure:
+Given a PDF, this produces the canonical Zayn structure:
 
     document -> pages -> blocks -> segments
 
@@ -163,7 +163,7 @@ def _display_path(path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     arg_parser = argparse.ArgumentParser(
-        description="Parse a PDF into structured KalamReader JSON "
+        description="Parse a PDF into structured Zayn JSON "
                     "(pages -> blocks -> segments) using PyMuPDF.")
     arg_parser.add_argument("pdf_path", help="Path to the PDF file to parse.")
     args = arg_parser.parse_args(argv)

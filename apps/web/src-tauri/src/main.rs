@@ -1,4 +1,4 @@
-// KalamReader desktop wrapper.
+// Zayn desktop wrapper.
 //
 // Phase 1 desktop app: a Tauri v2 shell that loads the existing React frontend
 // in a native window and auto-launches the local Python FastAPI backend in
@@ -14,7 +14,7 @@ fn main() {
         .manage(backend::BackendManager::default())
         .invoke_handler(tauri::generate_handler![backend::ensure_backend_started])
         .build(tauri::generate_context!())
-        .expect("error while building the KalamReader desktop app")
+        .expect("error while building the Zayn desktop app")
         .run(|app_handle, event| {
             // When the app exits, stop the backend — but only if we launched it.
             if let tauri::RunEvent::Exit = event {

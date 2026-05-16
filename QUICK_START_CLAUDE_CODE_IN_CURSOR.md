@@ -1,13 +1,13 @@
-# Quick Start — Using Claude Code inside Cursor for KalamReader
+# Quick Start — Using Claude Code inside Cursor for Zayn
 
 This pack is designed so you do not have to manually create the Claude Code files.
 
-Drop the contents of this ZIP into the root of your KalamReader repo.
+Drop the contents of this ZIP into the root of your Zayn repo.
 
 Your repo should look like this:
 
 ```txt
-kalam-reader/
+zayn/
   CLAUDE.md
   QUICK_START_CLAUDE_CODE_IN_CURSOR.md
   docs/
@@ -25,7 +25,7 @@ kalam-reader/
       build-orchestrator-agent.md
   .cursor/
     rules/
-      kalamreader.mdc
+      zayn.mdc
 ```
 
 ## What this pack does
@@ -33,18 +33,18 @@ kalam-reader/
 - `docs/` explains the product, architecture, engine pipeline, frontend state, API/database schema, agent workflow, and Phase 0/1 build plan.
 - `CLAUDE.md` gives Claude Code the project-wide rules.
 - `.claude/agents/` gives Claude Code specialized subagents.
-- `.cursor/rules/kalamreader.mdc` gives Cursor IDE project rules if you also use Cursor Agent.
+- `.cursor/rules/zayn.mdc` gives Cursor IDE project rules if you also use Cursor Agent.
 
 ## How to begin
 
-Open the `kalam-reader` folder in Cursor.
+Open the `zayn` folder in Cursor.
 
 Then open Claude Code in the integrated terminal or however you normally run it.
 
 Start with this prompt:
 
 ```txt
-Read CLAUDE.md and docs/README_INDEX.md. Then use the build-orchestrator-agent to identify the first smallest mission for KalamReader. Do not edit files yet. Just explain the plan.
+Read CLAUDE.md and docs/README_INDEX.md. Then use the build-orchestrator-agent to identify the first smallest mission for Zayn. Do not edit files yet. Just explain the plan.
 ```
 
 Then use this prompt for the first actual implementation mission:
@@ -54,7 +54,7 @@ Use the backend-agent and architect-agent as needed.
 
 Read CLAUDE.md, docs/README_INDEX.md, and docs/07_PHASE_0_1_BUILD_SPEC.md.
 
-First mission: create the KalamReader repo skeleton only.
+First mission: create the Zayn repo skeleton only.
 
 Create:
 
@@ -88,7 +88,7 @@ Recommended commit style:
 
 ```bash
 git add .
-git commit -m "Create KalamReader repo skeleton"
+git commit -m "Create Zayn repo skeleton"
 ```
 
 Then continue one mission at a time.

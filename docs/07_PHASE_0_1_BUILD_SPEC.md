@@ -1,8 +1,8 @@
-# 07 — KalamReader Phase 0 and Phase 1 Build Spec
+# 07 — Zayn Phase 0 and Phase 1 Build Spec
 
 ## Goal
 
-Build the first working KalamReader prototype.
+Build the first working Zayn prototype.
 
 This is not the final polished app. This is the first living version:
 
@@ -39,7 +39,7 @@ Tasks:
 Expected output:
 
 ```txt
-/tmp/kalamreader_spike/sample_output.wav
+/tmp/zayn_spike/sample_output.wav
 ```
 
 Success criteria:
@@ -129,7 +129,7 @@ Phase 1 turns spikes into a coherent app.
 ## Phase 1 repo structure
 
 ```txt
-kalam-reader/
+zayn/
   apps/
     desktop/
       package.json

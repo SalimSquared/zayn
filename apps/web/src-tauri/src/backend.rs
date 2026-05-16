@@ -1,4 +1,4 @@
-// KalamReader backend manager (dev mode).
+// Zayn backend manager (dev mode).
 //
 // In the desktop app we want the Python FastAPI backend to "just be there".
 // This module checks whether the backend is already running and, if not,
@@ -24,7 +24,7 @@ pub struct BackendManager {
     child: Mutex<Option<Child>>,
 }
 
-/// Return true if the KalamReader backend answers `/health` with HTTP 200.
+/// Return true if the Zayn backend answers `/health` with HTTP 200.
 ///
 /// A tiny std-only HTTP/1.0 request — no extra crates, good enough to decide
 /// whether a backend is already up on the dev port.
@@ -49,11 +49,11 @@ pub fn is_backend_healthy() -> bool {
     String::from_utf8_lossy(&response).contains(" 200")
 }
 
-/// Locate the KalamReader repo root — the directory containing
+/// Locate the Zayn repo root — the directory containing
 /// `engine/api/main.py`.
 ///
 /// Resolution order:
-///   1. the `KALAM_READER_ROOT` environment variable, if it points at a repo;
+///   1. the `ZAYN_ROOT` environment variable, if it points at a repo;
 ///   2. ancestors of the running executable;
 ///   3. ancestors of the current working directory.
 fn repo_root() -> Option<PathBuf> {
@@ -61,7 +61,7 @@ fn repo_root() -> Option<PathBuf> {
         path.join("engine").join("api").join("main.py").is_file()
     }
 
-    if let Ok(env_root) = std::env::var("KALAM_READER_ROOT") {
+    if let Ok(env_root) = std::env::var("ZAYN_ROOT") {
         let candidate = PathBuf::from(env_root);
         if is_repo_root(&candidate) {
             return Some(candidate);
@@ -95,7 +95,7 @@ pub fn ensure_backend_started(
     manager: tauri::State<'_, BackendManager>,
 ) -> Result<String, String> {
     if is_backend_healthy() {
-        println!("[KalamReader] backend already running on {BACKEND_ADDR}.");
+        println!("[Zayn] backend already running on {BACKEND_ADDR}.");
         return Ok("already_running".to_string());
     }
 
@@ -109,7 +109,7 @@ pub fn ensure_backend_started(
     }
 
     let root = repo_root().ok_or_else(|| {
-        "Could not locate the KalamReader repo root. Set KALAM_READER_ROOT to \
+        "Could not locate the Zayn repo root. Set ZAYN_ROOT to \
          the repository path and restart."
             .to_string()
     })?;
@@ -122,7 +122,7 @@ pub fn ensure_backend_started(
         .map_err(|err| format!("Failed to start the backend: {err}"))?;
 
     println!(
-        "[KalamReader] launched backend (pid {}) from {}",
+        "[Zayn] launched backend (pid {}) from {}",
         child.id(),
         root.display()
     );
@@ -136,10 +136,10 @@ pub fn shutdown(manager: &BackendManager) {
     if let Ok(mut guard) = manager.child.lock() {
         if let Some(mut child) = guard.take() {
             let pid = child.id();
-            println!("[KalamReader] stopping backend (pid {pid}) on exit...");
+            println!("[Zayn] stopping backend (pid {pid}) on exit...");
             let _ = child.kill();
             let _ = child.wait();
-            println!("[KalamReader] backend stopped.");
+            println!("[Zayn] backend stopped.");
         }
     }
 }

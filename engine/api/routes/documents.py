@@ -22,7 +22,7 @@ from engine.document_parser.pymupdf_parser import parse_pdf_to_document_json
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
 
-logger = logging.getLogger("kalamreader.documents")
+logger = logging.getLogger("zayn.documents")
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 

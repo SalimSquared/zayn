@@ -1,6 +1,6 @@
 # engine/
 
-Local Python engine for KalamReader.
+Local Python engine for Zayn.
 
 Subfolders:
 

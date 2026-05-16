@@ -1,6 +1,6 @@
 # engine/tts/
 
-Local text-to-speech for KalamReader, built on **Chatterbox**.
+Local text-to-speech for Zayn, built on **Chatterbox**.
 
 This folder currently holds isolated **Phase 0 experiments**. None of it is wired
 into the FastAPI app, documents, OCR, the database, the frontend, or the playback

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Core capability for the KalamReader desktop window.",
+  "description": "Core capability for the Zayn desktop window.",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

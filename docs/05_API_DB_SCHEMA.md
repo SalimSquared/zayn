@@ -1,4 +1,4 @@
-# 05 — KalamReader API and Database Schema
+# 05 — Zayn API and Database Schema
 
 ## Database choice
 
@@ -201,7 +201,7 @@ Returns:
 ```json
 {
   "status": "ok",
-  "engine": "kalamreader",
+  "engine": "zayn",
   "version": "0.1.0"
 }
 ```

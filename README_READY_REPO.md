@@ -1,11 +1,11 @@
-# KalamReader Ready Repo Pack
+# Zayn Ready Repo Pack
 
-This folder is the intended starting repo for KalamReader.
+This folder is the intended starting repo for Zayn.
 
 It already includes:
 
 - `docs/` — the product, architecture, engine, API, workflow, and Cursor prompt docs
-- `.cursor/rules/kalamreader.mdc` — Cursor project rule
+- `.cursor/rules/zayn.mdc` — Cursor project rule
 - `.claude/agents/` — Claude Code project subagents
 - `CLAUDE.md` — Claude Code project instructions
 - basic empty repo skeleton folders for frontend, backend, engine, tests, and local data

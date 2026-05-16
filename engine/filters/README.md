@@ -1,6 +1,6 @@
 # engine/filters/
 
-Reading cleanup for KalamReader — a NaturalReader-style **Reading Area** crop
+Reading cleanup for Zayn — a NaturalReader-style **Reading Area** crop
 plus basic **text filters**. The job of this package is to decide which
 segments to skip and what Zayn should actually speak, **without ever destroying
 the original extracted text**.

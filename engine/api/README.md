@@ -1,6 +1,6 @@
 # engine/api/
 
-The local FastAPI backend for KalamReader. Local-first, single user, no auth.
+The local FastAPI backend for Zayn. Local-first, single user, no auth.
 
 ## Run the backend
 
@@ -16,7 +16,7 @@ It serves on `http://127.0.0.1:8765`.
 
 ### `GET /health`
 
-Liveness check. Returns `{"status": "ok", "app": "KalamReader"}`.
+Liveness check. Returns `{"status": "ok", "app": "Zayn"}`.
 
 ### `POST /documents/import`
 

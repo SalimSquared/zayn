@@ -1,4 +1,4 @@
-"""Chatterbox segment TTS service for KalamReader.
+"""Chatterbox segment TTS service for Zayn.
 
 Generates Zayn audio for a single document segment, one segment at a time, and
 caches the result on disk. It never sends a whole document or book to TTS.
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from engine.storage import audio_store
 
-logger = logging.getLogger("kalamreader.tts")
+logger = logging.getLogger("zayn.tts")
 
 # Serializes Chatterbox model loading + generation. Cache hits never take it.
 _generation_lock = threading.Lock()

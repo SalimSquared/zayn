@@ -1,11 +1,11 @@
 # engine/document_parser/
 
-Document parsing for KalamReader. This folder currently holds the **Phase 0
+Document parsing for Zayn. This folder currently holds the **Phase 0
 Spike C** parser: digital-PDF text extraction with **PyMuPDF**.
 
 ## What this spike does
 
-Given a PDF, it extracts structured text into the non-negotiable KalamReader
+Given a PDF, it extracts structured text into the non-negotiable Zayn
 shape — it never flattens the PDF into one giant string:
 
 ```

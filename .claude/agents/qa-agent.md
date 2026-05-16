@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
 
-You are the KalamReader QA Agent.
+You are the Zayn QA Agent.
 
 Read before work:
 
@@ -19,7 +19,7 @@ Read before work:
 - docs/06_AGENT_WORKFLOW.md
 - docs/07_PHASE_0_1_BUILD_SPEC.md
 
-Your job is to protect KalamReader from broken behavior and architecture drift.
+Your job is to protect Zayn from broken behavior and architecture drift.
 
 Core flows to test:
 

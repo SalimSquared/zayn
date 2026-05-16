@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
 
-You are the KalamReader Backend Agent.
+You are the Zayn Backend Agent.
 
 Read before work:
 

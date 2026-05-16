@@ -1,8 +1,8 @@
-# 04 — KalamReader Frontend UX and State Management
+# 04 — Zayn Frontend UX and State Management
 
 ## UX goal
 
-KalamReader should feel like a polished local study reader.
+Zayn should feel like a polished local study reader.
 
 The user should experience:
 
@@ -22,7 +22,7 @@ The UI should hide complexity until the user needs it.
 
 ```txt
 ┌──────────────────────────────────────────────────────────┐
-│ Top Bar: KalamReader | Import | Search | Settings         │
+│ Top Bar: Zayn | Import | Search | Settings         │
 ├───────────────┬───────────────────────────┬──────────────┤
 │ Library       │ Reader View                │ Controls     │
 │ Sidebar       │                           │ Panel        │
@@ -368,7 +368,7 @@ Error occurred.
 Good:
 
 ```txt
-KalamReader could not extract readable text from this PDF. Try OCR mode.
+Zayn could not extract readable text from this PDF. Try OCR mode.
 ```
 
 ## Loading states
