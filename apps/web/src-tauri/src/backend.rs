@@ -108,32 +108,61 @@ pub fn ensure_backend_started(
         return Ok("starting".to_string());
     }
 
-    let root = repo_root().ok_or_else(|| {
-        "Could not locate the Zayn repo root. Set ZAYN_ROOT to \
-         the repository path and restart."
-            .to_string()
-    })?;
+    #[cfg(debug_assertions)]
+    {
+        let root = repo_root().ok_or_else(|| {
+            "Could not locate the Zayn repo root. Set ZAYN_ROOT to \
+             the repository path and restart."
+                .to_string()
+        })?;
 
-    let log_file = std::fs::File::create(root.join("backend.log"))
-        .map_err(|e| format!("Failed to create log file: {e}"))?;
-    let log_file_err = log_file.try_clone()
-        .map_err(|e| format!("Failed to clone log file handle: {e}"))?;
+        let log_file = std::fs::File::create(root.join("backend.log"))
+            .map_err(|e| format!("Failed to create log file: {e}"))?;
+        let log_file_err = log_file.try_clone()
+            .map_err(|e| format!("Failed to clone log file handle: {e}"))?;
 
-    let child = Command::new("python3.11")
-        .arg("-m")
-        .arg("engine.api.main")
-        .current_dir(&root)
-        .stdout(std::process::Stdio::from(log_file))
-        .stderr(std::process::Stdio::from(log_file_err))
-        .spawn()
-        .map_err(|err| format!("Failed to start the backend: {err}"))?;
+        let child = Command::new("python3.11")
+            .arg("-m")
+            .arg("engine.api.main")
+            .current_dir(&root)
+            .stdout(std::process::Stdio::from(log_file))
+            .stderr(std::process::Stdio::from(log_file_err))
+            .spawn()
+            .map_err(|err| format!("Failed to start the backend: {err}"))?;
 
-    println!(
-        "[Zayn] launched backend (pid {}) from {}",
-        child.id(),
-        root.display()
-    );
-    *child_guard = Some(child);
+        println!(
+            "[Zayn] launched backend (pid {}) from {}",
+            child.id(),
+            root.display()
+        );
+        *child_guard = Some(child);
+    }
+
+    #[cfg(not(debug_assertions))]
+    {
+        let exe = std::env::current_exe().map_err(|e| format!("Failed to get current exe: {e}"))?;
+        let exe_dir = exe.parent().ok_or("No parent dir for exe")?;
+        let sidecar_path = exe_dir.join("kalamreader-engine");
+
+        let log_file = std::fs::File::create(exe_dir.join("backend.log"))
+            .unwrap_or_else(|_| std::fs::File::create("/tmp/zayn_backend.log").unwrap());
+        let log_file_err = log_file.try_clone()
+            .unwrap_or_else(|_| std::fs::File::create("/tmp/zayn_backend.log").unwrap());
+
+        let child = Command::new(&sidecar_path)
+            .stdout(std::process::Stdio::from(log_file))
+            .stderr(std::process::Stdio::from(log_file_err))
+            .spawn()
+            .map_err(|err| format!("Failed to start the sidecar backend at {sidecar_path:?}: {err}"))?;
+
+        println!(
+            "[Zayn] launched sidecar backend (pid {}) from {:?}",
+            child.id(),
+            sidecar_path
+        );
+        *child_guard = Some(child);
+    }
+
     Ok("launched".to_string())
 }
 

@@ -80,3 +80,8 @@ data/settings/*.local.json
 .env
 .env.local
 .env.*
+
+build/
+dist/
+kalamreader-engine.spec
+apps/web/src-tauri/binaries/

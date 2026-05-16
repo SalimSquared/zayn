@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Zayn",
   "version": "0.1.0",
-  "identifier": "com.zayn.app",
+  "identifier": "com.zayn",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -28,6 +28,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": [
+      "binaries/kalamreader-engine"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
