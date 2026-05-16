@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
 import type { SearchSegmentResult } from "../types";
 import { searchDocumentSegments } from "../api/client";
 import { messageOf } from "../format";

@@ -169,6 +169,14 @@ Request payload:
 
 Available modes: `ask`, `explain`, `summarize`, `study_questions`.
 
+### `POST /documents/{document_id}/artifacts/generate`
+
+Generates structured study artifacts based on document context. Saves them to the database.
+
+### `POST /documents/{document_id}/artifacts/{artifact_id}/export-markdown`
+
+Exports a generated artifact to Markdown format. Includes Obsidian-ready YAML frontmatter.
+
 ## Storage
 
 Zayn now uses a SQLite database (`data/zayn.sqlite3`) as the workspace index and persistence layer.
@@ -182,6 +190,7 @@ Zayn now uses a SQLite database (`data/zayn.sqlite3`) as the workspace index and
 | Reading Progress | `reading_progress` table in SQLite |
 | Assistant History | `assistant_messages` table in SQLite |
 | Notes & Highlights | `notes` & `highlights` tables in SQLite |
+| Study Artifacts | `study_artifacts` table in SQLite |
 | Segment audio cache | `data/audio_cache/segments/{document_id}__{segment_id}__zayn__{lang}__{hash}.wav` |
 
 The `document_manifest.json` is a legacy compatibility file; on first use, documents are automatically migrated to SQLite. SQLite now tracks metadata, progress, notes, highlights, and assistant messages. Future work will add search, embeddings, a global library, and note export.

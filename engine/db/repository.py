@@ -254,3 +254,81 @@ def search_document_segments(document_id: str, query: str, limit: int = 10) -> L
                 LIMIT ?
             """, (document_id, f'%{query}%', limit)).fetchall()
             return [dict(row) for row in rows]
+
+# --- Study Artifacts ---
+
+def create_study_artifact(
+    document_id: str,
+    artifact_type: str,
+    content: str,
+    title: str = None,
+    source_mode: str = "current_context",
+    active_segment_id: str = None,
+    query: str = None,
+    context_segment_ids: List[str] = None,
+    provider: str = None,
+    model: str = None,
+) -> Dict[str, Any]:
+    artifact_id = f"art_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    ctx_json = json.dumps(context_segment_ids) if context_segment_ids else None
+    
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO study_artifacts (
+                id, document_id, artifact_type, title, content, source_mode,
+                active_segment_id, query, context_segment_ids_json,
+                provider, model, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            artifact_id, document_id, artifact_type, title, content, source_mode,
+            active_segment_id, query, ctx_json, provider, model, now, now
+        ))
+        
+    return get_study_artifact(document_id, artifact_id)
+
+def list_study_artifacts(document_id: str) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM study_artifacts WHERE document_id = ? ORDER BY created_at DESC", 
+            (document_id,)
+        ).fetchall()
+        
+        artifacts = []
+        for row in rows:
+            art = dict(row)
+            if art.get("context_segment_ids_json"):
+                art["context_segment_ids"] = json.loads(art["context_segment_ids_json"])
+            artifacts.append(art)
+        return artifacts
+
+def get_study_artifact(document_id: str, artifact_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT * FROM study_artifacts WHERE id = ? AND document_id = ?", 
+            (artifact_id, document_id)
+        ).fetchone()
+        
+        if not row:
+            return None
+            
+        art = dict(row)
+        if art.get("context_segment_ids_json"):
+            art["context_segment_ids"] = json.loads(art["context_segment_ids_json"])
+        return art
+
+def delete_study_artifact(document_id: str, artifact_id: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM study_artifacts WHERE id = ? AND document_id = ?", 
+            (artifact_id, document_id)
+        )
+        return cursor.rowcount > 0
+
+def update_study_artifact_export_path(document_id: str, artifact_id: str, path: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "UPDATE study_artifacts SET exported_markdown_path = ?, updated_at = ? WHERE id = ? AND document_id = ?", 
+            (path, _now_iso(), artifact_id, document_id)
+        )
+        return cursor.rowcount > 0

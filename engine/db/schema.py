@@ -66,6 +66,24 @@ CREATE TABLE IF NOT EXISTS highlights (
     FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS study_artifacts (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    artifact_type TEXT NOT NULL,
+    title TEXT,
+    content TEXT NOT NULL,
+    source_mode TEXT,
+    active_segment_id TEXT,
+    query TEXT,
+    context_segment_ids_json TEXT,
+    provider TEXT,
+    model TEXT,
+    exported_markdown_path TEXT,
+    created_at TEXT,
+    updated_at TEXT,
+    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
     document_id UNINDEXED,
     segment_id UNINDEXED,

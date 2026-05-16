@@ -253,6 +253,42 @@ export interface CreateHighlightRequest {
   note?: string | null;
 }
 
+export type ArtifactType = "study_guide" | "summary" | "review_questions" | "flashcards" | "key_terms" | "checklist";
+export type ArtifactSourceMode = "whole_document" | "selected_segment" | "search_query" | "current_context";
+
+export interface StudyArtifact {
+  id: string;
+  document_id: string;
+  artifact_type: ArtifactType;
+  title: string | null;
+  content: string;
+  source_mode: ArtifactSourceMode;
+  active_segment_id: string | null;
+  query: string | null;
+  context_segment_ids: string[] | null;
+  provider: string | null;
+  model: string | null;
+  exported_markdown_path: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GenerateArtifactRequest {
+  artifact_type: ArtifactType;
+  source_mode: ArtifactSourceMode;
+  active_segment_id?: string | null;
+  query?: string | null;
+  title?: string | null;
+}
+
+export interface ExportArtifactMarkdownResponse {
+  status: string;
+  artifact_id: string;
+  markdown: string;
+  suggested_filename: string;
+  exported_path: string | null;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {

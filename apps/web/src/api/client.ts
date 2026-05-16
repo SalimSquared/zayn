@@ -24,6 +24,9 @@ import type {
   CreateNoteRequest,
   CreateHighlightRequest,
   DocumentSearchResponse,
+  StudyArtifact,
+  GenerateArtifactRequest,
+  ExportArtifactMarkdownResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -241,5 +244,37 @@ export function createHighlight(documentId: string, payload: CreateHighlightRequ
 export function deleteHighlight(documentId: string, highlightId: string): Promise<{ status: string }> {
   return request<{ status: string }>(`/documents/${encodeURIComponent(documentId)}/highlights/${encodeURIComponent(highlightId)}`, {
     method: "DELETE",
+  });
+}
+
+// --- Study Artifacts ---
+
+export function listStudyArtifacts(documentId: string): Promise<StudyArtifact[]> {
+  return request<StudyArtifact[]>(`/documents/${encodeURIComponent(documentId)}/artifacts`);
+}
+
+export function generateStudyArtifact(documentId: string, payload: GenerateArtifactRequest): Promise<StudyArtifact> {
+  return request<StudyArtifact>(`/documents/${encodeURIComponent(documentId)}/artifacts/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteStudyArtifact(documentId: string, artifactId: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/documents/${encodeURIComponent(documentId)}/artifacts/${encodeURIComponent(artifactId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getStudyArtifactMarkdown(documentId: string, artifactId: string): Promise<ExportArtifactMarkdownResponse> {
+  return request<ExportArtifactMarkdownResponse>(`/documents/${encodeURIComponent(documentId)}/artifacts/${encodeURIComponent(artifactId)}/markdown`);
+}
+
+export function exportStudyArtifactMarkdown(documentId: string, artifactId: string, writeToFile: boolean = false): Promise<ExportArtifactMarkdownResponse> {
+  return request<ExportArtifactMarkdownResponse>(`/documents/${encodeURIComponent(documentId)}/artifacts/${encodeURIComponent(artifactId)}/export-markdown`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ write_to_file: writeToFile }),
   });
 }

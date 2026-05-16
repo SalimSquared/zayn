@@ -21,6 +21,7 @@ If no API key is provided, the assistant degrades gracefully and reports itself 
 - **Explain**: Explain a selected passage simply.
 - **Summarize**: Summarize a section or the document.
 - **Study Questions**: Generate review questions.
+- **Study Artifacts**: Generate persistent study guides, flashcards, key terms, or checklists based on various source modes (selected context, search queries, or document headings) that are exported with Obsidian-ready Markdown frontmatter.
 
 ## Architecture
 

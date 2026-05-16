@@ -33,6 +33,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { AssistantPanel } from "./components/AssistantPanel";
 import { SearchPanel } from "./components/SearchPanel";
 import { StudyNotesPanel } from "./components/StudyNotesPanel";
+import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
@@ -332,6 +333,11 @@ export default function App() {
         activeSegmentId={playback.activeSegmentId}
         status={assistantStatus}
         onAsk={handleAsk}
+      />
+      <StudyArtifactsPanel
+        documentSelected={selectedDocumentId !== null}
+        documentId={selectedDocumentId}
+        activeSegmentId={playback.activeSegmentId}
       />
       <StudyNotesPanel
         documentSelected={selectedDocumentId !== null}
