@@ -1,0 +1,114 @@
+import { useRef } from "react";
+import type { ChangeEvent } from "react";
+import type { BackendStatus, DocumentSummary } from "../types";
+import { prettyTitle } from "../format";
+
+const STATUS_LABEL: Record<BackendStatus, string> = {
+  checking: "Connecting…",
+  connected: "Connected",
+  offline: "Offline",
+};
+
+interface SidebarProps {
+  backendStatus: BackendStatus;
+  documents: DocumentSummary[];
+  selectedDocumentId: string | null;
+  isUploading: boolean;
+  onSelectDocument: (documentId: string) => void;
+  onUpload: (file: File) => void;
+}
+
+export function Sidebar({
+  backendStatus,
+  documents,
+  selectedDocumentId,
+  isUploading,
+  onSelectDocument,
+  onUpload,
+}: SidebarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (file) onUpload(file);
+    // Reset so selecting the same file again still fires onChange.
+    event.target.value = "";
+  }
+
+  const uploadDisabled = isUploading || backendStatus !== "connected";
+
+  return (
+    <aside className="sidebar">
+      <div className="brand">
+        <div className="brand-mark" aria-hidden="true">
+          ك
+        </div>
+        <div className="brand-text">
+          <h1 className="brand-name">KalamReader</h1>
+          <p className="brand-sub">Local reading engine</p>
+        </div>
+      </div>
+
+      <div
+        className={`status status-${backendStatus}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span className="status-dot" aria-hidden="true" />
+        <span>{STATUS_LABEL[backendStatus]}</span>
+      </div>
+
+      <button
+        type="button"
+        className="upload-btn"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={uploadDisabled}
+      >
+        {isUploading ? "Importing…" : "Import PDF"}
+      </button>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        onChange={handleFileChange}
+      />
+
+      <div className="library">
+        <div className="library-head">
+          <span>Library</span>
+          <span className="library-count">{documents.length}</span>
+        </div>
+
+        {documents.length === 0 ? (
+          <p className="empty-mini">
+            No documents yet. Import a PDF to begin reading.
+          </p>
+        ) : (
+          <ul className="doc-list">
+            {documents.map((doc) => {
+              const isActive = doc.document_id === selectedDocumentId;
+              return (
+                <li key={doc.document_id}>
+                  <button
+                    type="button"
+                    className={`doc-item${isActive ? " active" : ""}`}
+                    onClick={() => onSelectDocument(doc.document_id)}
+                    aria-current={isActive ? "true" : undefined}
+                  >
+                    <span className="doc-title">
+                      {prettyTitle(doc.original_filename)}
+                    </span>
+                    <span className="doc-meta">
+                      {doc.page_count} pages · {doc.segment_count} segments
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+}

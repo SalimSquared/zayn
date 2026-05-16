@@ -1,0 +1,61 @@
+// Typed API client for the KalamReader FastAPI backend.
+// All backend calls go through here — components never call fetch() directly.
+
+import type {
+  DocumentSummary,
+  HealthResponse,
+  ImportDocumentResponse,
+  SegmentsResponse,
+} from "../types";
+
+const API_BASE = "http://127.0.0.1:8765";
+
+/** Perform a request and surface backend error details cleanly. */
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, init);
+  } catch {
+    throw new Error(
+      "Cannot reach the KalamReader engine. Is the backend running?",
+    );
+  }
+
+  if (!response.ok) {
+    let detail = `Request failed (HTTP ${response.status}).`;
+    try {
+      const body = (await response.json()) as { detail?: string };
+      if (body && typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // Response had no JSON body; keep the generic message.
+    }
+    throw new Error(detail);
+  }
+
+  return (await response.json()) as T;
+}
+
+export function getHealth(): Promise<HealthResponse> {
+  return request<HealthResponse>("/health");
+}
+
+export function listDocuments(): Promise<DocumentSummary[]> {
+  return request<DocumentSummary[]>("/documents");
+}
+
+export function importDocument(file: File): Promise<ImportDocumentResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  return request<ImportDocumentResponse>("/documents/import", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function getDocumentSegments(
+  documentId: string,
+): Promise<SegmentsResponse> {
+  return request<SegmentsResponse>(
+    `/documents/${encodeURIComponent(documentId)}/segments`,
+  );
+}

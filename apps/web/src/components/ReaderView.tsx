@@ -1,0 +1,157 @@
+import type { KeyboardEvent } from "react";
+import type { BackendStatus, DocumentSummary, Segment } from "../types";
+import { formatDate, prettyTitle } from "../format";
+
+interface ReaderViewProps {
+  document: DocumentSummary | null;
+  segments: Segment[];
+  activeSegmentId: string | null;
+  isLoadingSegments: boolean;
+  backendStatus: BackendStatus;
+  onSelectSegment: (segmentId: string) => void;
+}
+
+interface BlockGroup {
+  blockId: string;
+  segments: Segment[];
+}
+
+interface PageGroup {
+  pageNumber: number;
+  blocks: BlockGroup[];
+}
+
+/** Group an ordered segment list into pages, and pages into blocks. */
+function groupByPageAndBlock(segments: Segment[]): PageGroup[] {
+  const pages: PageGroup[] = [];
+  for (const segment of segments) {
+    let page = pages[pages.length - 1];
+    if (!page || page.pageNumber !== segment.page_number) {
+      page = { pageNumber: segment.page_number, blocks: [] };
+      pages.push(page);
+    }
+    let block = page.blocks[page.blocks.length - 1];
+    if (!block || block.blockId !== segment.block_id) {
+      block = { blockId: segment.block_id, segments: [] };
+      page.blocks.push(block);
+    }
+    block.segments.push(segment);
+  }
+  return pages;
+}
+
+export function ReaderView({
+  document,
+  segments,
+  activeSegmentId,
+  isLoadingSegments,
+  backendStatus,
+  onSelectSegment,
+}: ReaderViewProps) {
+  if (!document) {
+    return (
+      <main className="reader">
+        <div className="reader-empty">
+          <div className="reader-empty-mark" aria-hidden="true">
+            ك
+          </div>
+          <h2 className="reader-empty-title">
+            {backendStatus === "offline"
+              ? "The reading engine is offline"
+              : "Welcome to KalamReader"}
+          </h2>
+          <p className="reader-empty-text">
+            {backendStatus === "offline"
+              ? "Start the local backend, then reload to import and read documents."
+              : "Select a document from your library, or import a PDF to begin a calm, structured reading session."}
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  function handleSegmentKeyDown(
+    event: KeyboardEvent<HTMLSpanElement>,
+    segmentId: string,
+  ) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSelectSegment(segmentId);
+    }
+  }
+
+  const pages = groupByPageAndBlock(segments);
+
+  return (
+    <main className="reader">
+      <header className="reader-header">
+        <div className="reader-header-inner">
+          <h2 className="reader-title">
+            {prettyTitle(document.original_filename)}
+          </h2>
+          <div className="reader-byline">
+            <div className="meta-chips">
+              <span className="chip">{document.page_count} pages</span>
+              <span className="chip">{document.block_count} blocks</span>
+              <span className="chip">{document.segment_count} segments</span>
+              <span className="chip chip-soft">{document.parser}</span>
+            </div>
+            {formatDate(document.created_at) && (
+              <span className="reader-date">
+                Imported {formatDate(document.created_at)}
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="reader-scroll">
+        <div className="reader-inner">
+          {isLoadingSegments ? (
+            <p className="reader-loading">Loading the reading stream…</p>
+          ) : segments.length === 0 ? (
+            <div className="reader-empty inline">
+              <h2 className="reader-empty-title">No readable text</h2>
+              <p className="reader-empty-text">
+                KalamReader could not extract readable text from this PDF. It
+                may be a scanned document — OCR support is coming in a later
+                phase.
+              </p>
+            </div>
+          ) : (
+            pages.map((page) => (
+              <section key={page.pageNumber} className="page-group">
+                <div className="page-marker">
+                  <span>Page {page.pageNumber}</span>
+                </div>
+                {page.blocks.map((block) => (
+                  <p key={block.blockId} className="paragraph">
+                    {block.segments.map((segment) => {
+                      const isActive = segment.id === activeSegmentId;
+                      return (
+                        <span
+                          key={segment.id}
+                          data-segment-id={segment.id}
+                          dir="auto"
+                          role="button"
+                          tabIndex={0}
+                          className={`sentence${isActive ? " active" : ""}`}
+                          onClick={() => onSelectSegment(segment.id)}
+                          onKeyDown={(event) =>
+                            handleSegmentKeyDown(event, segment.id)
+                          }
+                        >
+                          {segment.display_text}
+                        </span>
+                      );
+                    })}
+                  </p>
+                ))}
+              </section>
+            ))
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -8,6 +8,12 @@ __pycache__/
 venv/
 .env
 
+# Frontend (Vite / React)
+node_modules/
+apps/web/dist/
+*.tsbuildinfo
+.vite/
+
 # Local generated data — keep folder structure, ignore contents
 data/audio_cache/*
 data/documents/*
