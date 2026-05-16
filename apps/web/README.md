@@ -1,15 +1,15 @@
 # apps/web/
 
-The KalamReader frontend — a React + TypeScript + Vite reading app.
+The KalamReader frontend — a React + TypeScript + Vite reading app, runnable
+either in the browser or as a native Mac desktop window via Tauri.
 
-It is a calm, three-panel desktop-style reader: a document library on the left,
-a parchment reading surface in the centre, and preview panels for voice,
-filters, and reading settings on the right.
+It is a calm, three-panel reader: a document library on the left, a parchment
+reading surface in the centre, and voice / filter / reading-settings panels on
+the right, with a playback bar along the bottom.
 
 ## Prerequisites
 
-The frontend talks to the local FastAPI backend, so run the backend first.
-
+The frontend talks to the local FastAPI backend, so start the backend first.
 From the repo root:
 
 ```
@@ -18,7 +18,7 @@ python3.11 -m engine.api.main
 
 The backend serves on `http://127.0.0.1:8765`.
 
-## Run the frontend
+## Run in the browser (dev)
 
 ```
 cd apps/web
@@ -28,23 +28,44 @@ npm run dev
 
 Then open **http://localhost:5173**.
 
+## Run as a desktop app (dev)
+
+KalamReader can open in a native Mac window via Tauri. Two terminals:
+
+```
+# Terminal 1 — the backend (still started manually in this phase)
+python3.11 -m engine.api.main
+
+# Terminal 2 — the desktop app
+cd apps/web
+npm run tauri:dev
+```
+
+`npm run tauri:dev` starts the Vite dev server and opens KalamReader in a
+desktop window. First run compiles the Rust shell and takes a few minutes;
+later runs are fast. Requires the Rust toolchain (`rustc` / `cargo`) and Xcode
+command-line tools.
+
+> The Python backend is **still started manually** in this phase. A future
+> mission will bundle and start it automatically as a Tauri sidecar.
+
 ## Build
 
 ```
 cd apps/web
-npm run build
+npm run build          # frontend: tsc type-check + vite build
+npm run tauri:build    # desktop: build the Tauri app (Rust release build)
 ```
-
-`npm run build` runs `tsc` (type-check) then `vite build`.
 
 ## What it does
 
-- Checks backend health on load (`GET /health`) and shows a connection status.
-- Lists imported documents (`GET /documents`) in the left library.
-- Imports a PDF via `POST /documents/import` (multipart field `file`).
-- Loads a document's segments (`GET /documents/{id}/segments`) and renders them
-  as a clean reading stream grouped by page and block.
-- Lets you click a sentence to mark it active.
+- Checks backend health on load and shows a connection status.
+- Lists imported documents and imports PDFs (`POST /documents/import`).
+- Renders a document's segments as a clean reading stream (pages → blocks →
+  sentences).
+- Plays segment-level Zayn TTS with play/pause, next/previous, speed control,
+  auto-advance, active-sentence highlighting, and upcoming-segment preloading.
+- Reading Area margin crop and basic text/layout filters in the right panel.
 
 ## Structure
 
@@ -57,22 +78,33 @@ apps/web/
   src/
     main.tsx          app entry
     App.tsx           layout + state (plain useState/useEffect)
+    usePlayback.ts    segment playback + preloading hook
     styles.css        the whole visual system
     types.ts          types mirroring backend responses
     format.ts         small presentation helpers
     api/client.ts     typed backend client (all fetch calls go here)
-    components/
-      Sidebar.tsx      library + import + backend status
-      ReaderView.tsx   reading surface
-      SettingsPanel.tsx voice / filters / settings previews
-      PlaybackBar.tsx  disabled playback controls
+    components/       Sidebar, ReaderView, SettingsPanel, PlaybackBar
+  src-tauri/          Tauri v2 desktop wrapper (Rust)
+    Cargo.toml
+    tauri.conf.json
+    build.rs
+    src/main.rs
+    capabilities/default.json
+    icons/
 ```
 
-State is intentionally simple — `useState` / `useEffect` in `App.tsx`, no
-state-management library.
+State is intentionally simple — `useState` / `useEffect` in `App.tsx` and the
+`usePlayback` hook, with no state-management library.
+
+## Desktop mode notes
+
+- The desktop window loads the exact same React frontend; in dev it is served
+  from the Vite dev server (`http://localhost:5173`).
+- The frontend still calls the backend at `http://127.0.0.1:8765`. No Rust
+  proxy is needed: in Tauri dev the page origin is `http://localhost:5173`,
+  which the backend's CORS configuration already allows.
 
 ## Not implemented yet (by design)
 
-- TTS playback and Chatterbox — the bottom playback bar is a disabled preview.
-- The right-hand Voice / Filters / Reading Settings panels are visual previews.
-- No OCR, no Docling, no Tauri packaging, no auth.
+- The backend is not yet bundled as a Tauri sidecar — start it manually.
+- No final `.dmg` packaging, no OCR, no Docling, no auth.

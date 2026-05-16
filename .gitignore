@@ -14,6 +14,10 @@ apps/web/dist/
 *.tsbuildinfo
 .vite/
 
+# Tauri desktop wrapper (Rust)
+apps/web/src-tauri/target/
+apps/web/src-tauri/gen/
+
 # Local generated data — keep folder structure, ignore contents
 data/audio_cache/*
 data/documents/*
