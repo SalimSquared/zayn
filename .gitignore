@@ -23,3 +23,22 @@ data/documents/extracted_json/*
 data/documents/original/*
 !data/documents/extracted_json/.gitkeep
 !data/documents/original/.gitkeep
+
+# Voice Lab generated audio + reports — keep folder structure only.
+# (data/audio_cache/* above already ignores generated .wav files, including
+#  data/audio_cache/*.wav; these rules re-include the placeholder dirs.)
+!data/audio_cache/voice_lab/
+data/audio_cache/voice_lab/*
+!data/audio_cache/voice_lab/.gitkeep
+!data/audio_cache/voice_lab/zayn/
+data/audio_cache/voice_lab/zayn/*
+!data/audio_cache/voice_lab/zayn/.gitkeep
+
+# Voice prompt reference clips — keep structure + profile.json, ignore audio.
+data/voice_prompts/**/*.wav
+data/voice_prompts/**/*.mp3
+data/voice_prompts/**/*.m4a
+!data/voice_prompts/.gitkeep
+!data/voice_prompts/profiles/.gitkeep
+!data/voice_prompts/profiles/zayn/.gitkeep
+!data/voice_prompts/profiles/zayn/profile.json

@@ -1,0 +1,119 @@
+# engine/tts/
+
+Local text-to-speech for KalamReader, built on **Chatterbox**.
+
+This folder currently holds isolated **Phase 0 experiments**. None of it is wired
+into the FastAPI app, documents, OCR, the database, the frontend, or the playback
+engine yet. That integration happens in later phases.
+
+## Voice prompting — ethics and permitted use
+
+> **Use voice prompts only with voices you are allowed to use.**
+>
+> The Voice Lab and any voice profile in `data/voice_prompts/` may be used **only**
+> with voices that you:
+>
+> - own,
+> - recorded yourself,
+> - have explicit permission to use, or
+> - are properly licensed for local voice prompting.
+>
+> Do **not** use this tooling to imitate or clone the voice of public figures,
+> commercial audiobook narrators, celebrities, content creators, scholars, or any
+> other recognizable person without their explicit permission. This Voice Lab
+> exists to audition *your own* legitimately sourced narrator voices, nothing more.
+
+## Files
+
+### `chatterbox_spike.py`
+
+Phase 0 viability spike. Proves Chatterbox can generate one local English audio
+file on this machine. Run from the repo root:
+
+```
+python3.11 engine/tts/chatterbox_spike.py
+```
+
+### `chatterbox_voice_lab.py`
+
+The **Voice Lab** — auditions named bilingual narrator profiles. It takes a
+profile's reference clip(s) and generates English / Arabic / mixed audition
+samples plus a self-contained HTML listening report.
+
+> **Arabic-script TTS must use `ChatterboxMultilingualTTS` with
+> `language_id="ar"`. The regular English `ChatterboxTTS` path is only for
+> English/Latin-script text.**
+>
+> Chatterbox ships two separate models. The English `ChatterboxTTS` tokenizer
+> only knows English/Latin graphemes — sending Arabic script through it
+> produces random/noisy output. The Voice Lab routes by language: English and
+> Latin-script chunks go through `ChatterboxTTS`; Arabic-script chunks go
+> through `chatterbox.mtl_tts.ChatterboxMultilingualTTS` with `language_id="ar"`.
+
+Profiles live in `data/voice_prompts/profiles/<id>/`. The first profile is
+`zayn`.
+
+Place reference clips here (the Voice Lab will tell you if they are missing):
+
+```
+data/voice_prompts/profiles/zayn/zayn_en_reference.wav   # clean 10-15s English narration
+data/voice_prompts/profiles/zayn/zayn_ar_reference.wav   # clean 8-15s Arabic reading
+```
+
+WAV is preferred. MP3 and M4A are also accepted via `audio_prompt_path` if a WAV
+is not present.
+
+Generate everything and render the listening report:
+
+```
+python3.11 engine/tts/chatterbox_voice_lab.py --profile zayn --language all --render-report --open-report
+```
+
+Single-language audition:
+
+```
+python3.11 engine/tts/chatterbox_voice_lab.py --profile zayn --language en
+python3.11 engine/tts/chatterbox_voice_lab.py --profile zayn --language ar
+python3.11 engine/tts/chatterbox_voice_lab.py --profile zayn --language mixed
+```
+
+Arabic diagnostics (`--diagnose-arabic`) generate a matrix of Arabic test
+clips into `data/audio_cache/voice_lab/<profile_id>/diagnostics/` to help tune
+the Arabic path:
+
+```
+python3.11 engine/tts/chatterbox_voice_lab.py --profile zayn --diagnose-arabic --render-report --open-report
+```
+
+Generated audio and reports are written to
+`data/audio_cache/voice_lab/<profile_id>/` and are git-ignored.
+
+## Per-language generation defaults
+
+English and Arabic need different `cfg_weight` values, so each profile stores
+**per-language defaults** under `defaults` in `profile.json`
+(`defaults.english`, `defaults.arabic`, `defaults.mixed`). The Voice Lab uses:
+
+- English samples → `defaults.english`
+- Arabic samples → `defaults.arabic`
+- Mixed mode → `defaults.mixed` English-chunk values for English chunks,
+  Arabic-chunk values for the Arabic chunk
+
+`--exaggeration` / `--cfg-weight` on the command line override these for the
+whole run.
+
+### Zayn profile — locked defaults
+
+| Sample | `cfg_weight` | `exaggeration` |
+| --- | --- | --- |
+| English | `0.5` | `0.5` |
+| Arabic | `0.0` | `0.5` |
+| Mixed — English chunks | `0.5` | `0.5` |
+| Mixed — Arabic chunk | `0.0` | `0.5` |
+
+The Arabic default `cfg_weight=0.0` was selected from the `--diagnose-arabic`
+matrix: **diagnostic B** — `ChatterboxMultilingualTTS` + `language_id="ar"` +
+Zayn Arabic reference + `cfg_weight=0.0` — was the best Arabic configuration.
+The other diagnostics had issues. Arabic-script TTS must always use
+`ChatterboxMultilingualTTS` with `language_id="ar"`; the English `ChatterboxTTS`
+path is only for English/Latin-script text.

@@ -1,0 +1,24 @@
+{
+  "id": "zayn",
+  "name": "Zayn",
+  "description": "Warm Islamic audiobook narrator test profile",
+  "english_reference": "zayn_en_reference.wav",
+  "arabic_reference": "zayn_ar_reference.wav",
+  "defaults": {
+    "english": {
+      "exaggeration": 0.5,
+      "cfg_weight": 0.5
+    },
+    "arabic": {
+      "exaggeration": 0.5,
+      "cfg_weight": 0.0
+    },
+    "mixed": {
+      "english_exaggeration": 0.5,
+      "english_cfg_weight": 0.5,
+      "arabic_exaggeration": 0.5,
+      "arabic_cfg_weight": 0.0
+    }
+  },
+  "notes": "Arabic default is based on diagnostic B: ChatterboxMultilingualTTS + language_id='ar' + Arabic reference + cfg_weight=0.0."
+}
