@@ -32,10 +32,9 @@ from engine.filters.reading_area import looks_like_page_number, normalize_edge_t
 
 from .base import PARSER_DOCLING, PARSER_PYMUPDF, VALID_PARSERS, ParserError
 from .parser_registry import parse_pdf
+from engine.paths import REPO_ROOT, DATA_DIR
 
-# engine/document_parser/audit.py -> parents[2] = repo root
-REPO_ROOT = Path(__file__).parents[2]
-DEFAULT_AUDIT_DIR = REPO_ROOT / "data" / "documents" / "audits"
+DEFAULT_AUDIT_DIR = DATA_DIR / "documents" / "audits"
 
 _EDGE_BAND = 0.12  # fraction of page height treated as a top/bottom edge band
 

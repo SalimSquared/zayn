@@ -28,6 +28,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../../engine": "engine",
+      "resources/python": "python"
+    },
     "externalBin": [
       "binaries/kalamreader-engine"
     ],

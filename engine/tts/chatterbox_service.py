@@ -19,6 +19,7 @@ import re
 import threading
 from pathlib import Path
 
+from engine.paths import DATA_DIR
 from engine.storage import audio_store
 
 logger = logging.getLogger("zayn.tts")
@@ -26,9 +27,7 @@ logger = logging.getLogger("zayn.tts")
 # Serializes Chatterbox model loading + generation. Cache hits never take it.
 _generation_lock = threading.Lock()
 
-# engine/tts/chatterbox_service.py -> parents[2] = repo root
-REPO_ROOT = Path(__file__).parents[2]
-ZAYN_PROFILE_DIR = REPO_ROOT / "data" / "voice_prompts" / "profiles" / "zayn"
+ZAYN_PROFILE_DIR = DATA_DIR / "voice_prompts" / "profiles" / "zayn"
 ZAYN_PROFILE_PATH = ZAYN_PROFILE_DIR / "profile.json"
 
 VOICE_PROFILE_ID = "zayn"

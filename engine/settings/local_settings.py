@@ -11,9 +11,9 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
-# Repo root -> engine/settings/local_settings.py -> parents[2]
-REPO_ROOT = Path(__file__).parents[2]
-SETTINGS_DIR = REPO_ROOT / "data" / "settings"
+from engine.paths import DATA_DIR, REPO_ROOT
+
+SETTINGS_DIR = DATA_DIR / "settings"
 SETTINGS_PATH = SETTINGS_DIR / "zayn_settings.json"
 
 # Support dotenv if available

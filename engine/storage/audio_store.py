@@ -9,10 +9,9 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from engine.paths import REPO_ROOT, DATA_DIR
 
-# engine/storage/audio_store.py -> parents[2] = repo root
-REPO_ROOT = Path(__file__).parents[2]
-AUDIO_CACHE_DIR = REPO_ROOT / "data" / "audio_cache"
+AUDIO_CACHE_DIR = DATA_DIR / "audio_cache"
 SEGMENTS_DIR = AUDIO_CACHE_DIR / "segments"
 
 

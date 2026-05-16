@@ -85,3 +85,6 @@ build/
 dist/
 kalamreader-engine.spec
 apps/web/src-tauri/binaries/
+
+apps/web/src-tauri/resources/
+apps/web/build.log

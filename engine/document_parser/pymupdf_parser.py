@@ -27,11 +27,9 @@ except ImportError:  # older releases only expose the legacy ``fitz`` name
     import fitz as pymupdf
 
 from .schemas import BBox, Block, DocumentMeta, Page, ParsedDocument, Segment
+from engine.paths import REPO_ROOT, DATA_DIR
 
-# This file lives at engine/document_parser/pymupdf_parser.py:
-#   parents[0] = document_parser/  parents[1] = engine/  parents[2] = repo root
-REPO_ROOT = Path(__file__).parents[2]
-EXTRACTED_JSON_DIR = REPO_ROOT / "data" / "documents" / "extracted_json"
+EXTRACTED_JSON_DIR = DATA_DIR / "documents" / "extracted_json"
 
 # Sentence-like delimiters: Latin (. ! ?) plus Arabic (؛ semicolon, ؟ question).
 _SEGMENT_RE = re.compile(r"[^.!?؛؟]+[.!?؛؟]*")

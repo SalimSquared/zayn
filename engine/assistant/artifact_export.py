@@ -10,9 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from engine.settings.local_settings import get_settings
-
-# Repo root -> engine/assistant/artifact_export.py -> parents[2]
-REPO_ROOT = Path(__file__).parents[2]
+from engine.paths import REPO_ROOT, DATA_DIR
 
 def _resolve_export_path(safe_artifact_type: str) -> Path:
     """Determine the correct export directory based on settings."""

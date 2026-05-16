@@ -13,10 +13,9 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from engine.paths import REPO_ROOT, DATA_DIR
 
-# engine/storage/document_store.py -> parents[2] = repo root
-REPO_ROOT = Path(__file__).parents[2]
-DOCUMENTS_DIR = REPO_ROOT / "data" / "documents"
+DOCUMENTS_DIR = DATA_DIR / "documents"
 ORIGINAL_DIR = DOCUMENTS_DIR / "original"
 EXTRACTED_JSON_DIR = DOCUMENTS_DIR / "extracted_json"
 MANIFEST_PATH = DOCUMENTS_DIR / "document_manifest.json"

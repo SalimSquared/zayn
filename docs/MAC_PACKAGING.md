@@ -21,30 +21,22 @@ cp -r apps/web/src-tauri/target/release/bundle/macos/Zayn.app /Applications/
 
 This proper `Zayn.app` solves the issue of the Automator script spawning a new window every time it is clicked in the Dock. macOS natively manages this `.app` bundle as a single application instance.
 
-## Stage 2: Backend Sidecar Packaging (Spike)
-Currently, `Zayn.app` requires a Python sidecar to run the local FastAPI backend.
+## Stage 2: Bundled Python Environment
 
-We attempted to package the backend using **PyInstaller** (`scripts/build_backend_sidecar.sh`). 
+Zayn uses heavy ML dependencies (PyTorch, Chatterbox, PyMuPDF) that do not package well with PyInstaller. Instead, Zayn uses a **Bundled Portable Python Environment**.
 
-### Result: Partial Success / Failed Execution
-The PyInstaller build succeeds and produces a binary `kalamreader-engine-<target-triple>`. However, running the sidecar fails with the following unhandled exception:
+The script `scripts/build_backend_sidecar.sh` performs the following steps:
+1. Downloads a portable Python build (from `python-build-standalone`).
+2. Extracts it directly into `apps/web/src-tauri/resources/python`.
+3. Installs all required dependencies from `requirements.txt` into the bundled Python.
+4. Generates a lightweight bash executable (`kalamreader-engine-<target-triple>`) that resolves the `.app` path and launches the bundled Python interpreter with `engine.api.main`.
 
-```
-ModuleNotFoundError: No module named 'fitz'
-[PYI-24610:ERROR] Failed to execute script 'sidecar_main' due to unhandled exception!
-```
+Tauri is configured via `tauri.conf.json` to include both the Python bundle and the `engine` directory in the app's `Resources` folder during the build.
 
-**Likely Cause:**
-`fitz` is the legacy internal namespace used by `pymupdf`. PyInstaller's static analysis struggles to accurately bundle heavy dynamic libraries like `pymupdf` (and large ML libraries like `torch` / `chatterbox`). The bundle ends up missing critical internal binary dependencies required for extraction and TTS.
+This ensures `Zayn.app` is completely self-contained and avoids system Python conflicts.
 
-### Recommended Next Packaging Route
-Randomly patching PyInstaller hidden-imports for massive ML frameworks is brittle and leads to huge memory footprints.
+## Storage Paths
+In production (inside `.app`), the macOS read-only sandbox prevents Zayn from writing data next to its source code. The sidecar ensures all databases, audio caches, and settings are securely written to:
+`~/Library/Application Support/com.zayn/data`
 
-Instead of PyInstaller, the recommended future packaging route for Zayn is:
-1. **PyOxidizer** or **PyStand**: A more robust embeddable Python packaging tool.
-2. **Bundled Python Environment**: Instead of compiling a single executable binary, bundle a minimal portable Python distribution (e.g. `python-build-standalone`) directly inside `Zayn.app/Contents/Resources/python/` and use a bash script sidecar to launch it. This preserves the standard site-packages folder structure which ML libraries expect.
-
-## Current Limitations
-Until the sidecar packaging is fully resolved:
-- The compiled `Zayn.app` cannot launch successfully on a machine that does not have Python 3.11 and the required `requirements.txt` dependencies installed locally.
-- For now, developer mode (`npm run tauri:dev`) remains the most stable way to run the full stack locally.
+In development, Zayn continues to write to `repo_root/data`.

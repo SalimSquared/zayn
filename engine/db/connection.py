@@ -3,9 +3,8 @@
 import sqlite3
 from pathlib import Path
 
-# Repo root: engine/db/connection.py -> parents[2]
-REPO_ROOT = Path(__file__).parents[2]
-DATA_DIR = REPO_ROOT / "data"
+from engine.paths import REPO_ROOT, DATA_DIR
+
 DB_PATH = DATA_DIR / "zayn.sqlite3"
 
 def get_connection() -> sqlite3.Connection:
