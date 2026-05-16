@@ -9,6 +9,9 @@ import type {
   HealthResponse,
   ImportDocumentResponse,
   ParserChoice,
+  ParserStatusResponse,
+  DocumentAuditResponse,
+  ReprocessDocumentResponse,
   SegmentsResponse,
   SegmentTtsResponse,
 } from "../types";
@@ -101,5 +104,29 @@ export function applyDocumentFilters(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(settings),
     },
+  );
+}
+
+export function getParserStatus(): Promise<ParserStatusResponse> {
+  return request<ParserStatusResponse>("/parsers/status");
+}
+
+export function getDocumentAudit(documentId: string): Promise<DocumentAuditResponse> {
+  return request<DocumentAuditResponse>(
+    `/documents/${encodeURIComponent(documentId)}/audit`
+  );
+}
+
+export function reprocessDocument(
+  documentId: string,
+  parser: ParserChoice
+): Promise<ReprocessDocumentResponse> {
+  return request<ReprocessDocumentResponse>(
+    `/documents/${encodeURIComponent(documentId)}/reprocess`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parser }),
+    }
   );
 }

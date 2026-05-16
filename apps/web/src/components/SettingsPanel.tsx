@@ -3,8 +3,11 @@
 // selected document.
 
 import type {
+  DocumentAuditResponse,
   FilterSettings,
   LayoutFilterSettings,
+  ParserChoice,
+  ParserStatusResponse,
   ReadingAreaSettings,
   TextFilterSettings,
 } from "../types";
@@ -15,6 +18,11 @@ interface SettingsPanelProps {
   onSettingsChange: (settings: FilterSettings) => void;
   onApply: () => void;
   isApplying: boolean;
+  documentAudit: DocumentAuditResponse | null;
+  isAuditing: boolean;
+  parserStatus: ParserStatusResponse | null;
+  onReprocess: (parser: ParserChoice) => void;
+  isReprocessing: boolean;
 }
 
 const LAYOUT_OPTIONS: { key: keyof LayoutFilterSettings; label: string }[] = [
@@ -105,6 +113,11 @@ export function SettingsPanel({
   onSettingsChange,
   onApply,
   isApplying,
+  documentAudit,
+  isAuditing,
+  parserStatus,
+  onReprocess,
+  isReprocessing,
 }: SettingsPanelProps) {
   const area = settings.reading_area;
   const controlsDisabled = !documentSelected || isApplying;
@@ -140,6 +153,96 @@ export function SettingsPanel({
 
   return (
     <aside className="rightpanel">
+      {documentSelected && (
+        <section className="panel-card">
+          <div className="card-head">
+            <h3 className="card-title">Document Intelligence</h3>
+          </div>
+          <div className="card-body">
+            {isAuditing ? (
+              <p className="settings-note">Analyzing document...</p>
+            ) : documentAudit ? (
+              <>
+                <div className="filter-row">
+                  <span style={{ fontWeight: "bold" }}>Recommendation</span>
+                  <span>{documentAudit.recommendation}</span>
+                </div>
+                <p className="settings-note" style={{ marginBottom: "12px" }}>
+                  {documentAudit.recommendation_reason}
+                </p>
+
+                <div className="audit-stats" style={{ fontSize: "0.85rem", marginBottom: "12px" }}>
+                  <ul style={{ margin: 0, paddingLeft: "1.2rem", color: "#666" }}>
+                    <li>Parser used: {documentAudit.parser}</li>
+                    <li>{documentAudit.page_count} pages, {documentAudit.segment_count} segments</li>
+                    {documentAudit.repeated_headers_footers.length > 0 && (
+                      <li>{documentAudit.repeated_headers_footers.length} repeated header/footer texts</li>
+                    )}
+                    {documentAudit.edge_block_count > 0 && (
+                      <li>{documentAudit.edge_block_count} edge blocks detected</li>
+                    )}
+                    {documentAudit.possible_multi_column && (
+                      <li>Possible multi-column layout detected</li>
+                    )}
+                  </ul>
+                  {documentAudit.warnings.length > 0 && (
+                    <div style={{ marginTop: "8px", color: "#d9534f" }}>
+                      <strong>Warnings:</strong>
+                      <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
+                        {documentAudit.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                {documentAudit.recommendation === "Try Reading Area margins" && (
+                  <button
+                    type="button"
+                    className="apply-btn"
+                    onClick={onApply}
+                    disabled={isApplying}
+                    style={{ marginBottom: "12px", width: "100%" }}
+                  >
+                    {isApplying ? "Applying..." : "Apply recommended cleanup"}
+                  </button>
+                )}
+
+                <div className="reprocess-section" style={{ borderTop: "1px solid #eee", paddingTop: "12px" }}>
+                  <label className="parser-select-wrap" style={{ display: "block", marginBottom: "8px" }}>
+                    <span className="parser-select-label">Reprocess with:</span>
+                    <select
+                      className="parser-select"
+                      style={{ width: "100%", marginTop: "4px" }}
+                      disabled={isReprocessing}
+                      onChange={(e) => {
+                        const val = e.target.value as ParserChoice;
+                        if (val) onReprocess(val);
+                        e.target.value = ""; // reset after action
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>Select parser...</option>
+                      <option value="pymupdf">Fast · PyMuPDF</option>
+                      <option value="docling" disabled={!parserStatus?.docling.available}>
+                        Advanced · Docling {!parserStatus?.docling.available ? "(Unavailable)" : ""}
+                      </option>
+                      <option value="auto">Auto</option>
+                    </select>
+                  </label>
+                  {!parserStatus?.docling.available && (
+                    <p className="settings-note" style={{ fontSize: "0.75rem", color: "#999" }}>
+                      {parserStatus?.docling.reason}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="settings-note">Audit not available.</p>
+            )}
+          </div>
+        </section>
+      )}
+
       <section className="panel-card">
         <div className="card-head">
           <h3 className="card-title">Zayn Voice</h3>

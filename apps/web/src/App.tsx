@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   applyDocumentFilters,
+  getDocumentAudit,
   getDocumentFilters,
   getDocumentSegments,
   getHealth,
+  getParserStatus,
   importDocument,
   listDocuments,
+  reprocessDocument,
 } from "./api/client";
 import { messageOf } from "./format";
 import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
@@ -13,9 +16,11 @@ import { usePlayback } from "./usePlayback";
 import {
   DEFAULT_FILTER_SETTINGS,
   type BackendStatus,
+  type DocumentAuditResponse,
   type DocumentSummary,
   type FilterSettings,
   type ParserChoice,
+  type ParserStatusResponse,
   type Segment,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
@@ -46,6 +51,10 @@ export default function App() {
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     DEFAULT_FILTER_SETTINGS,
   );
+  const [parserStatus, setParserStatus] = useState<ParserStatusResponse | null>(null);
+  const [documentAudit, setDocumentAudit] = useState<DocumentAuditResponse | null>(null);
+  const [isAuditing, setIsAuditing] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
@@ -100,6 +109,7 @@ export default function App() {
         if (ready) {
           setBackendStatus("connected");
           await loadDocuments();
+          getParserStatus().then(setParserStatus).catch(() => {});
         } else {
           setBackendStatus("error");
         }
@@ -113,6 +123,7 @@ export default function App() {
         if (cancelled) return;
         setBackendStatus("connected");
         await loadDocuments();
+        getParserStatus().then(setParserStatus).catch(() => {});
       }
     })();
 
@@ -132,8 +143,10 @@ export default function App() {
     setSelectedDocumentId(documentId);
     setSegments([]);
     setFilterSettings(DEFAULT_FILTER_SETTINGS);
+    setDocumentAudit(null);
     setErrorMessage(null);
     setIsLoadingSegments(true);
+    setIsAuditing(true);
     try {
       const result = await getDocumentSegments(documentId);
       setSegments(result.segments);
@@ -142,11 +155,21 @@ export default function App() {
     } finally {
       setIsLoadingSegments(false);
     }
+    
     try {
       const filters = await getDocumentFilters(documentId);
       setFilterSettings(filters.settings);
     } catch {
       setFilterSettings(DEFAULT_FILTER_SETTINGS);
+    }
+
+    try {
+      const audit = await getDocumentAudit(documentId);
+      setDocumentAudit(audit);
+    } catch {
+      // Background failure is fine, don't crash the reader
+    } finally {
+      setIsAuditing(false);
     }
   }, []);
 
@@ -171,6 +194,27 @@ export default function App() {
       }
     },
     [openDocument],
+  );
+
+  const handleReprocess = useCallback(
+    async (parser: ParserChoice) => {
+      if (!selectedDocumentId) return;
+      setIsReprocessing(true);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      try {
+        await reprocessDocument(selectedDocumentId, parser);
+        const docs = await listDocuments();
+        setDocuments(docs);
+        setSuccessMessage(`Document successfully reprocessed with ${parser}.`);
+        await openDocument(selectedDocumentId);
+      } catch (error) {
+        setErrorMessage(messageOf(error));
+      } finally {
+        setIsReprocessing(false);
+      }
+    },
+    [selectedDocumentId, openDocument]
   );
 
   const applyFilters = useCallback(async () => {
@@ -246,6 +290,11 @@ export default function App() {
         onSettingsChange={setFilterSettings}
         onApply={applyFilters}
         isApplying={isApplyingFilters}
+        documentAudit={documentAudit}
+        isAuditing={isAuditing}
+        parserStatus={parserStatus}
+        onReprocess={handleReprocess}
+        isReprocessing={isReprocessing}
       />
       <PlaybackBar playback={playback} />
 

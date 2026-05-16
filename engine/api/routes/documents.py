@@ -188,3 +188,88 @@ def apply_document_filters(
         "skip_reasons": stats["skip_reasons"],
         "segments": result["visible_segments"],
     }
+
+
+@router.get("/{document_id}/audit")
+def get_document_audit(document_id: str) -> dict:
+    """Return an extraction-quality audit for the document."""
+    from engine.document_parser.audit import analyze_document, recommend_from_analysis
+    
+    entry, parsed = _load_document(document_id)
+    analysis = analyze_document(parsed)
+    recommendation = recommend_from_analysis(analysis)
+    
+    stats = analysis["stats"]
+    return {
+        "document_id": document_id,
+        "parser": entry.get("parser", "pymupdf"),
+        "page_count": stats["page_count"],
+        "block_count": stats["block_count"],
+        "segment_count": stats["segment_count"],
+        "average_chars_per_page": stats["avg_chars_per_page"],
+        "language_counts": stats["language_counts"],
+        "warnings": analysis["warnings"],
+        "repeated_headers_footers": analysis["repeated_headers_footers"],
+        "page_number_candidates": analysis["page_number_candidates"],
+        "edge_block_count": stats["edge_block_count"],
+        "possible_multi_column": analysis["extraction_flags"]["possible_multi_column"],
+        "possible_scanned": analysis["extraction_flags"]["possible_scanned"],
+        "recommendation": recommendation["verdict"],
+        "recommendation_reason": recommendation["reason"],
+    }
+
+
+@router.post("/{document_id}/reprocess")
+def reprocess_document(
+    document_id: str,
+    parser: str = Body(default="pymupdf", embed=True),
+) -> dict:
+    """Reprocess an existing document with a different parser."""
+    if parser not in VALID_PARSERS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown parser '{parser}'. Valid parsers: {', '.join(VALID_PARSERS)}."
+        )
+
+    entry = document_store.get_manifest_entry(document_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+
+    stored_pdf_path = document_store.resolve_repo_path(entry["stored_pdf_path"])
+    if not stored_pdf_path.exists():
+        raise HTTPException(status_code=404, detail="Original PDF file is missing.")
+
+    try:
+        parsed = parse_pdf(stored_pdf_path, parser=parser)
+    except ParserUnavailableError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("PDF reprocessing failed for %s (parser=%s)", document_id, parser)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to reparse PDF ({type(exc).__name__})."
+        ) from exc
+
+    # If filters were previously applied, re-apply them if possible
+    saved_settings = entry.get("filter_settings")
+    if saved_settings:
+        result = apply_filters(parsed, saved_settings)
+        parsed["segments"] = result["all_segments"]
+
+    extracted_json_path = document_store.save_extracted_json(document_id, parsed)
+    
+    entry["extracted_json_path"] = document_store.repo_relative(extracted_json_path)
+    entry["page_count"] = parsed["document"]["page_count"]
+    entry["block_count"] = sum(len(page["blocks"]) for page in parsed["pages"])
+    entry["segment_count"] = len(parsed["segments"])
+    entry["parser"] = parsed["document"].get("parser", parser)
+    
+    document_store.add_manifest_entry(document_id, entry)
+    
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        "parser": entry["parser"],
+        "page_count": entry["page_count"],
+        "segment_count": entry["segment_count"],
+    }

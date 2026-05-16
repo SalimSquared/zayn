@@ -101,7 +101,7 @@ def _is_edge_block(block: dict, page_height: float) -> bool:
 # ---------------------------------------------------------------------------
 # Analysis
 # ---------------------------------------------------------------------------
-def _analyze(parsed: dict) -> dict:
+def analyze_document(parsed: dict) -> dict:
     """Compute the full audit analysis (stats, flags, candidates) for a parse."""
     pages = parsed.get("pages", [])
     segments = parsed.get("segments", [])
@@ -342,7 +342,7 @@ def _simulate_filters(parsed: dict, args: argparse.Namespace) -> dict | None:
     }
 
 
-def _recommend(analysis: dict, simulation: dict | None) -> dict:
+def recommend_from_analysis(analysis: dict, simulation: dict | None = None) -> dict:
     """Return a conservative recommendation based on the analysis."""
     flags = analysis["extraction_flags"]
     if flags["possible_scanned"] or flags["possible_bad_extraction"]:
@@ -379,9 +379,9 @@ def _recommend(analysis: dict, simulation: dict | None) -> dict:
 # ---------------------------------------------------------------------------
 def build_report(parsed: dict, args: argparse.Namespace) -> dict:
     """Assemble the full audit report dict for a parsed document."""
-    analysis = _analyze(parsed)
+    analysis = analyze_document(parsed)
     simulation = _simulate_filters(parsed, args)
-    recommendation = _recommend(analysis, simulation)
+    recommendation = recommend_from_analysis(analysis, simulation)
 
     segments = parsed.get("segments", [])
     sample_n = max(0, int(args.sample_segments))

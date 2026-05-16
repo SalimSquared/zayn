@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from engine.api.routes.documents import router as documents_router
 from engine.api.routes.health import router as health_router
 from engine.api.routes.tts import router as tts_router
+from engine.api.routes.parsers import router as parsers_router
 from engine.api.settings import settings
 
 # Basic logging so engine logs (parsing, TTS generation) are visible.
@@ -32,6 +33,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(documents_router)
 app.include_router(tts_router)
+app.include_router(parsers_router)
 
 if __name__ == "__main__":
     uvicorn.run(

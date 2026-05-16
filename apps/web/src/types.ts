@@ -116,6 +116,44 @@ export interface ApplyFiltersResponse {
   segments: Segment[];
 }
 
+export interface ParserStatus {
+  available: boolean;
+  label: string;
+  reason?: string;
+}
+
+export interface ParserStatusResponse {
+  pymupdf: ParserStatus;
+  docling: ParserStatus;
+  auto: ParserStatus;
+}
+
+export interface DocumentAuditResponse {
+  document_id: string;
+  parser: string;
+  page_count: number;
+  block_count: number;
+  segment_count: number;
+  average_chars_per_page: number;
+  language_counts: Record<string, number>;
+  warnings: string[];
+  repeated_headers_footers: Array<{text: string, page_count: number}>;
+  page_number_candidates: Array<{text: string, page_number: number}>;
+  edge_block_count: number;
+  possible_multi_column: boolean;
+  possible_scanned: boolean;
+  recommendation: string;
+  recommendation_reason: string;
+}
+
+export interface ReprocessDocumentResponse {
+  status: string;
+  document_id: string;
+  parser: string;
+  page_count: number;
+  segment_count: number;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {
