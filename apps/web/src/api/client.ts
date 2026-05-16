@@ -2,7 +2,10 @@
 // All backend calls go through here — components never call fetch() directly.
 
 import type {
+  ApplyFiltersResponse,
+  DocumentFiltersResponse,
   DocumentSummary,
+  FilterSettings,
   HealthResponse,
   ImportDocumentResponse,
   SegmentsResponse,
@@ -69,5 +72,29 @@ export function generateSegmentTts(
   return request<SegmentTtsResponse>(
     `/tts/segments/${encodeURIComponent(documentId)}/${encodeURIComponent(segmentId)}`,
     { method: "POST" },
+  );
+}
+
+/** Get a document's saved filter settings (or the defaults). */
+export function getDocumentFilters(
+  documentId: string,
+): Promise<DocumentFiltersResponse> {
+  return request<DocumentFiltersResponse>(
+    `/documents/${encodeURIComponent(documentId)}/filters`,
+  );
+}
+
+/** Apply filter settings to a document; returns the filtered reading stream. */
+export function applyDocumentFilters(
+  documentId: string,
+  settings: FilterSettings,
+): Promise<ApplyFiltersResponse> {
+  return request<ApplyFiltersResponse>(
+    `/documents/${encodeURIComponent(documentId)}/filters`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    },
   );
 }

@@ -36,6 +36,8 @@ export interface Segment {
   display_text: string;
   clean_tts_text: string;
   language: string;
+  is_skipped: boolean;
+  skip_reason: string | null;
 }
 
 export interface SegmentsResponse {
@@ -55,3 +57,78 @@ export interface SegmentTtsResponse {
   audio_url: string;
   duration_ms: number | null;
 }
+
+// --- document filter settings (Reading Area + text/layout filters) ---
+
+export interface ReadingAreaSettings {
+  enabled: boolean;
+  top_percent: number;
+  bottom_percent: number;
+  left_percent: number;
+  right_percent: number;
+  overlap_threshold: number;
+}
+
+export interface TextFilterSettings {
+  remove_round_brackets: boolean;
+  remove_square_brackets: boolean;
+  remove_curly_brackets: boolean;
+  remove_urls: boolean;
+  remove_citations: boolean;
+  remove_repeated_whitespace: boolean;
+  skip_empty_segments: boolean;
+}
+
+export interface LayoutFilterSettings {
+  skip_page_numbers: boolean;
+  skip_repeated_headers_footers: boolean;
+}
+
+export interface FilterSettings {
+  reading_area: ReadingAreaSettings;
+  text_filters: TextFilterSettings;
+  layout_filters: LayoutFilterSettings;
+}
+
+/** GET /documents/{id}/filters response. */
+export interface DocumentFiltersResponse {
+  document_id: string;
+  settings: FilterSettings;
+}
+
+/** POST /documents/{id}/filters response. */
+export interface ApplyFiltersResponse {
+  status: string;
+  document_id: string;
+  settings: FilterSettings;
+  segment_count_before: number;
+  segment_count_after: number;
+  skipped_segment_count: number;
+  skip_reasons: Record<string, number>;
+  segments: Segment[];
+}
+
+/** Default filter settings, mirroring the backend defaults. */
+export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
+  reading_area: {
+    enabled: false,
+    top_percent: 0,
+    bottom_percent: 0,
+    left_percent: 0,
+    right_percent: 0,
+    overlap_threshold: 0.5,
+  },
+  text_filters: {
+    remove_round_brackets: false,
+    remove_square_brackets: false,
+    remove_curly_brackets: false,
+    remove_urls: true,
+    remove_citations: false,
+    remove_repeated_whitespace: true,
+    skip_empty_segments: true,
+  },
+  layout_filters: {
+    skip_page_numbers: true,
+    skip_repeated_headers_footers: true,
+  },
+};

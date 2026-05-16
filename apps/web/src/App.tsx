@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  applyDocumentFilters,
+  getDocumentFilters,
   getDocumentSegments,
   getHealth,
   importDocument,
@@ -7,11 +9,30 @@ import {
 } from "./api/client";
 import { messageOf } from "./format";
 import { usePlayback } from "./usePlayback";
-import type { BackendStatus, DocumentSummary, Segment } from "./types";
+import {
+  DEFAULT_FILTER_SETTINGS,
+  type BackendStatus,
+  type DocumentSummary,
+  type FilterSettings,
+  type Segment,
+} from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
+
+const SKIP_REASON_LABELS: Record<string, string> = {
+  outside_reading_area: "Outside reading area",
+  page_number: "Page numbers",
+  repeated_header_footer: "Headers / footers",
+  empty_after_filtering: "Emptied by filters",
+};
+
+function skipReasonSummary(reasons: Record<string, number>): string {
+  return Object.entries(reasons)
+    .map(([key, count]) => `${SKIP_REASON_LABELS[key] ?? key}: ${count}`)
+    .join(" · ");
+}
 
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
@@ -20,8 +41,12 @@ export default function App() {
     null,
   );
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [filterSettings, setFilterSettings] = useState<FilterSettings>(
+    DEFAULT_FILTER_SETTINGS,
+  );
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
+  const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -60,13 +85,14 @@ export default function App() {
   // Auto-dismiss success messages; errors stay until the next action.
   useEffect(() => {
     if (!successMessage) return;
-    const timer = window.setTimeout(() => setSuccessMessage(null), 4500);
+    const timer = window.setTimeout(() => setSuccessMessage(null), 5000);
     return () => window.clearTimeout(timer);
   }, [successMessage]);
 
   const openDocument = useCallback(async (documentId: string) => {
     setSelectedDocumentId(documentId);
     setSegments([]);
+    setFilterSettings(DEFAULT_FILTER_SETTINGS);
     setErrorMessage(null);
     setIsLoadingSegments(true);
     try {
@@ -76,6 +102,12 @@ export default function App() {
       setErrorMessage(messageOf(error));
     } finally {
       setIsLoadingSegments(false);
+    }
+    try {
+      const filters = await getDocumentFilters(documentId);
+      setFilterSettings(filters.settings);
+    } catch {
+      setFilterSettings(DEFAULT_FILTER_SETTINGS);
     }
   }, []);
 
@@ -100,6 +132,33 @@ export default function App() {
     },
     [openDocument],
   );
+
+  const applyFilters = useCallback(async () => {
+    if (!selectedDocumentId) return;
+    setIsApplyingFilters(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const result = await applyDocumentFilters(
+        selectedDocumentId,
+        filterSettings,
+      );
+      // Replacing segments resets playback (see usePlayback): audio stops,
+      // the preload cache clears, and no segment auto-plays.
+      setSegments(result.segments);
+      setFilterSettings(result.settings);
+      const plural = result.skipped_segment_count === 1 ? "" : "s";
+      const summary = skipReasonSummary(result.skip_reasons);
+      setSuccessMessage(
+        `Filters applied — ${result.skipped_segment_count} segment${plural} skipped.` +
+          (summary ? ` ${summary}.` : ""),
+      );
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsApplyingFilters(false);
+    }
+  }, [selectedDocumentId, filterSettings]);
 
   // One toast slot; playback errors take priority, then import errors/success.
   const toast = playback.playbackError
@@ -141,7 +200,13 @@ export default function App() {
         backendStatus={backendStatus}
         onSelectSegment={playback.selectSegment}
       />
-      <SettingsPanel />
+      <SettingsPanel
+        documentSelected={selectedDocumentId !== null}
+        settings={filterSettings}
+        onSettingsChange={setFilterSettings}
+        onApply={applyFilters}
+        isApplying={isApplyingFilters}
+      />
       <PlaybackBar playback={playback} />
 
       {toast && (

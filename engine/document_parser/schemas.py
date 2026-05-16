@@ -64,6 +64,10 @@ class Segment:
     display_text: str
     clean_tts_text: str
     language: str
+    # Set by the filter engine (engine/filters/). Fresh parser output is
+    # unfiltered: every segment starts visible.
+    is_skipped: bool = False
+    skip_reason: str | None = None
 
 
 @dataclass

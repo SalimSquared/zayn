@@ -59,13 +59,31 @@ curl http://127.0.0.1:8765/documents
 
 ### `GET /documents/{document_id}/segments`
 
-Returns the parsed segments for an imported document.
+Returns the parsed segments for an imported document. By default only the
+non-skipped reading stream is returned; pass `?include_skipped=true` to also
+get filtered-out segments (for debugging).
 
 ```
 curl http://127.0.0.1:8765/documents/{document_id}/segments
+curl "http://127.0.0.1:8765/documents/{document_id}/segments?include_skipped=true"
 ```
 
 Unknown `document_id` → `404`.
+
+### `GET /documents/{document_id}/filters`
+
+Returns the document's saved filter settings, or the defaults if none are
+saved. Settings cover the Reading Area crop, layout filters (page numbers,
+repeated headers/footers), and text filters (URLs, brackets, citations).
+
+### `POST /documents/{document_id}/filters`
+
+Applies filter settings to a document. Recomputes every segment's
+`clean_tts_text` and skip state from the untouched `original_text` + page
+geometry, rewrites the extracted JSON, and persists the settings on the
+manifest entry. Returns counts, a skip-reason histogram, and the filtered
+(non-skipped) reading stream. `original_text` is never modified, so filters
+are fully re-applyable.
 
 ### `POST /tts/segments/{document_id}/{segment_id}`
 

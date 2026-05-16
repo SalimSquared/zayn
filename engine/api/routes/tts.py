@@ -62,16 +62,14 @@ def generate_segment_tts(document_id: str, segment_id: str) -> dict:
     """Generate (or reuse cached) Zayn audio for a single document segment."""
     segment = _find_segment(document_id, segment_id)
 
-    # Prefer the cleaned TTS text; fall back to display, then original.
-    text = (
-        segment.get("clean_tts_text")
-        or segment.get("display_text")
-        or segment.get("original_text")
-        or ""
-    ).strip()
+    # Speak the filtered clean TTS text only. A skipped segment, or one whose
+    # clean text is empty after filtering, is not playable.
+    skipped_or_empty = "Segment is skipped or has no clean TTS text after filters."
+    if segment.get("is_skipped"):
+        raise HTTPException(status_code=400, detail=skipped_or_empty)
+    text = (segment.get("clean_tts_text") or "").strip()
     if not text:
-        raise HTTPException(
-            status_code=400, detail="Segment has no text to speak.")
+        raise HTTPException(status_code=400, detail=skipped_or_empty)
 
     try:
         result = generate_segment_audio(document_id, segment_id, text)

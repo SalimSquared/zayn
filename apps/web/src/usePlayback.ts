@@ -240,7 +240,8 @@ export function usePlayback(
     };
   }, [playSegment]);
 
-  // Reset playback (and drop preload caches) when the open document changes.
+  // Reset playback (and drop preload caches) whenever the segment set changes —
+  // i.e. a new document is opened, or filters are re-applied to the current one.
   useEffect(() => {
     requestIdRef.current += 1;
     audioRef.current?.pause();
@@ -254,7 +255,7 @@ export function usePlayback(
     setHasFinished(false);
     setPlaybackError(null);
     setNextSegmentStatus("none");
-  }, [documentId]);
+  }, [segments]);
 
   // Stop audio if the app unmounts.
   useEffect(() => {
