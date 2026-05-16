@@ -49,6 +49,25 @@ def clean_whitespace(text: str) -> str:
     """Collapse all runs of whitespace (incl. newlines) into single spaces."""
     return " ".join(text.split())
 
+def _normalize_arabic_display(text: str) -> str:
+    """Reverse isolated Arabic runs if they were extracted in visual order.
+    
+    PyMuPDF often extracts unshaped Arabic text from PDFs in reverse (visual) order.
+    This conservative helper detects runs of Arabic characters (including spaces
+    between them) and reverses them, while leaving Latin text and numbers untouched.
+    """
+    if not _ARABIC_RE.search(text):
+        return text
+    
+    # Split text into Arabic runs (including spaces between Arabic words) and non-Arabic.
+    import re
+    # Match sequences of Arabic characters and spaces/punctuation within them.
+    # A run starts with an Arabic char, can contain spaces/punctuation, and must end with an Arabic char.
+    parts = re.split(r'([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:[\s.,،؛؟]+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*)', text)
+    for i in range(1, len(parts), 2):
+        parts[i] = parts[i][::-1]
+    return "".join(parts)
+
 
 def split_into_segments(text: str) -> list[str]:
     """Split block text into sentence-like segments.
@@ -111,15 +130,19 @@ def parse_pdf_to_document_json(pdf_path: str | Path) -> dict:
 
                 for seg_index, seg_text in enumerate(
                         split_into_segments(text), start=1):
+                    
+                    # Normalize reversed Arabic runs safely
+                    display_text = _normalize_arabic_display(seg_text)
+
                     segments.append(Segment(
                         id=f"{block_id}_s{seg_index}",
                         page_number=page_number,
                         block_id=block_id,
                         segment_index=seg_index,
                         original_text=seg_text,
-                        display_text=seg_text,
-                        clean_tts_text=seg_text,
-                        language=detect_language(seg_text),
+                        display_text=display_text,
+                        clean_tts_text=display_text,
+                        language=detect_language(display_text),
                     ))
 
             pages.append(Page(

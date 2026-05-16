@@ -43,6 +43,23 @@ function groupByPageAndBlock(segments: Segment[]): PageGroup[] {
   return pages;
 }
 
+const ARABIC_REGEX = /([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*)/g;
+
+function renderMixedScript(text: string) {
+  const parts = text.split(ARABIC_REGEX);
+  return parts.map((part, index) => {
+    if (!part) return null;
+    if (index % 2 === 1) {
+      return (
+        <span key={index} lang="ar" dir="rtl" className="arabic-span">
+          {part}
+        </span>
+      );
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
 export function ReaderView({
   document,
   segments,
@@ -173,7 +190,7 @@ export function ReaderView({
                             handleSegmentKeyDown(event, segment.id)
                           }
                         >
-                          {segment.display_text}
+                          {renderMixedScript(segment.display_text)}
                         </span>
                       );
                     })}

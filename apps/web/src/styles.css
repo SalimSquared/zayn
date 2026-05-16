@@ -935,3 +935,7 @@ button {
 .sidebar::-webkit-scrollbar-track {
   background: transparent;
 }
+
+.arabic-span {
+  unicode-bidi: isolate;
+}

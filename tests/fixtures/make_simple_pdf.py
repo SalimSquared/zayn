@@ -32,14 +32,17 @@ HEADER = "Zayn Sample Document"  # repeated on both pages
 
 PAGE1_TITLE = "The Concept of Hijrah"
 PAGE1_BODY = (
-    "The word hijrah refers to migration. In Arabic, migration is written "
-    "الهجرة. The term tawhid means the oneness of God. Scholars have studied "
+    "The word hijrah refers to migration. In Arabic, migration is written as:\n\n"
+    "الهجرة\n\n"
+    "The term tawhid means the oneness of God. Scholars have studied "
     "the hijrah for many centuries. This paragraph exists only to exercise "
     "the parser."
 )
 PAGE2_BODY = (
     "The second page continues the sample text. It contains an Arabic "
-    "greeting: السلام عليكم. The term tawhid appears here again. Parsing this "
+    "greeting:\n\n"
+    "السلام عليكم\n\n"
+    "The term tawhid appears here again. Parsing this "
     "document should produce several blocks and many segments. This is the "
     "final sentence of the test document."
 )

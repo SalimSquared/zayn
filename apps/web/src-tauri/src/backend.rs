@@ -114,10 +114,17 @@ pub fn ensure_backend_started(
             .to_string()
     })?;
 
+    let log_file = std::fs::File::create(root.join("backend.log"))
+        .map_err(|e| format!("Failed to create log file: {e}"))?;
+    let log_file_err = log_file.try_clone()
+        .map_err(|e| format!("Failed to clone log file handle: {e}"))?;
+
     let child = Command::new("python3.11")
         .arg("-m")
         .arg("engine.api.main")
         .current_dir(&root)
+        .stdout(std::process::Stdio::from(log_file))
+        .stderr(std::process::Stdio::from(log_file_err))
         .spawn()
         .map_err(|err| format!("Failed to start the backend: {err}"))?;
 

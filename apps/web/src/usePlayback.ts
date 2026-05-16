@@ -93,7 +93,7 @@ export function usePlayback(
 
   // Get TTS for a segment, reusing a completed or in-flight request so the
   // same segment is never POSTed twice at once.
-  const obtainSegmentAudio = useCallback(
+    const obtainSegmentAudio = useCallback(
     (docId: string, segmentId: string): Promise<SegmentTtsResponse> => {
       const key = cacheKey(docId, segmentId);
       const cached = preloadCacheRef.current.get(key);
