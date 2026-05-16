@@ -1,7 +1,13 @@
 # apps/web/
 
-The KalamReader frontend — a React + TypeScript + Vite reading app, runnable
+The frontend for **Zayn** — a React + TypeScript + Vite reading app, runnable
 either in the browser or as a native Mac desktop window via Tauri.
+
+> **Naming:** the user-facing app is branded **Zayn** (also the narrator voice).
+> The repository, project, and internal module/package names remain
+> *KalamReader* (`kalamreader-web`, the `kalamreader` Tauri crate, etc.) — only
+> the things a user sees say "Zayn". The brand logo lives at
+> `src/assets/zayn-logo.png`.
 
 It is a calm, three-panel reader: a document library on the left, a parchment
 reading surface in the centre, and voice / filter / reading-settings panels on

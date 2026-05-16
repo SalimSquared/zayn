@@ -21,7 +21,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     response = await fetch(`${API_BASE}${path}`, init);
   } catch {
     throw new Error(
-      "Cannot reach the KalamReader engine. Is the backend running?",
+      "Cannot reach the Zayn backend. Is it running?",
     );
   }
 

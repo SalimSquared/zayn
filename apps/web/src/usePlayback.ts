@@ -230,7 +230,7 @@ export function usePlayback(
       if (!audio.currentSrc) return;
       setIsPlaying(false);
       setIsGeneratingAudio(false);
-      setPlaybackError("KalamReader could not play this audio segment.");
+      setPlaybackError("Zayn could not play this audio segment.");
     }
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("error", handleError);

@@ -1,6 +1,10 @@
 # macOS
 .DS_Store
 
+# Raw brand-asset hand-off at the repo root — the processed logo lives in
+# apps/web/src/assets/zayn-logo.png and is committed there.
+/Zayn.png
+
 # Python
 __pycache__/
 *.pyc

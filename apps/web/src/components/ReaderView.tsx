@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import type { BackendStatus, DocumentSummary, Segment } from "../types";
 import { formatDate, prettyTitle } from "../format";
+import zaynLogo from "../assets/zayn-logo.png";
 
 interface ReaderViewProps {
   document: DocumentSummary | null;
@@ -77,13 +78,16 @@ export function ReaderView({
     return (
       <main className="reader">
         <div className="reader-empty">
-          <div className="reader-empty-mark" aria-hidden="true">
-            ك
-          </div>
+          <img
+            className="reader-empty-logo"
+            src={zaynLogo}
+            alt=""
+            aria-hidden="true"
+          />
           <h2 className="reader-empty-title">
             {(backendStatus === "offline" || backendStatus === "error")
               ? "The reading engine is offline"
-              : "Welcome to KalamReader"}
+              : "Welcome to Zayn"}
           </h2>
           <p className="reader-empty-text">
             {(backendStatus === "offline" || backendStatus === "error")
@@ -138,9 +142,8 @@ export function ReaderView({
             <div className="reader-empty inline">
               <h2 className="reader-empty-title">No readable text</h2>
               <p className="reader-empty-text">
-                KalamReader could not extract readable text from this PDF. It
-                may be a scanned document — OCR support is coming in a later
-                phase.
+                Zayn could not extract readable text from this PDF. It may be
+                a scanned document — OCR support is coming in a later phase.
               </p>
             </div>
           ) : (

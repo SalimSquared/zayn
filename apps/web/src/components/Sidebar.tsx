@@ -2,6 +2,7 @@ import { useRef } from "react";
 import type { ChangeEvent } from "react";
 import type { BackendStatus, DocumentSummary } from "../types";
 import { prettyTitle } from "../format";
+import zaynLogo from "../assets/zayn-logo.png";
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
   checking: "Connecting…",
@@ -42,12 +43,10 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="brand-mark" aria-hidden="true">
-          ك
-        </div>
+        <img className="brand-logo" src={zaynLogo} alt="Zayn" />
         <div className="brand-text">
-          <h1 className="brand-name">KalamReader</h1>
-          <p className="brand-sub">Local reading engine</p>
+          <h1 className="brand-name">Zayn</h1>
+          <p className="brand-sub">Voice reading assistant</p>
         </div>
       </div>
 
