@@ -1,15 +1,26 @@
-// Segment-level playback for KalamReader.
+// Segment-level playback for KalamReader, with light preloading.
 //
-// A small, self-contained controller around a single HTMLAudioElement: it
-// requests Zayn TTS for one segment at a time, plays it, and auto-advances to
-// the next segment when the audio ends. Plain React state + refs — no store.
+// A small controller around one HTMLAudioElement. It requests Zayn TTS for one
+// segment at a time, plays it, auto-advances when audio ends, and — while a
+// segment plays — quietly prepares the next 1-2 segments so they start fast.
+// Plain React state + refs, no store.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { generateSegmentTts } from "./api/client";
 import { messageOf } from "./format";
-import type { Segment } from "./types";
+import type { Segment, SegmentTtsResponse } from "./types";
 
 export const PLAYBACK_RATES = [0.85, 1, 1.15, 1.25, 1.5] as const;
+
+/** How many upcoming segments to prepare while the current one plays. */
+const PRELOAD_AHEAD = 2;
+
+export type NextSegmentStatus = "none" | "preloading" | "ready";
+
+/** Cache keys include the document id so segment ids never collide across
+ *  documents (segment ids like "p1_b1_s1" are only unique within a document). */
+const cacheKey = (documentId: string, segmentId: string): string =>
+  `${documentId}::${segmentId}`;
 
 export interface PlaybackController {
   activeSegmentId: string | null;
@@ -19,6 +30,7 @@ export interface PlaybackController {
   isGeneratingAudio: boolean;
   isPaused: boolean;
   hasFinished: boolean;
+  nextSegmentStatus: NextSegmentStatus;
   playbackRate: number;
   playbackError: string | null;
   /** Select a segment: jump-and-play while listening, select-only when idle. */
@@ -42,10 +54,12 @@ export function usePlayback(
   const [hasFinished, setHasFinished] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [nextSegmentStatus, setNextSegmentStatus] =
+    useState<NextSegmentStatus>("none");
   const [autoAdvanceEnabled] = useState(true);
 
-  // Refs mirror the latest values so the (once-attached) audio event handlers
-  // and the stable callbacks always see current data.
+  // Refs mirror the latest values so the (once-attached) audio handlers and
+  // the stable callbacks always see current data.
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const requestIdRef = useRef(0);
   const segmentsRef = useRef(segments);
@@ -53,6 +67,16 @@ export function usePlayback(
   const rateRef = useRef(playbackRate);
   const activeIdRef = useRef<string | null>(activeSegmentId);
   const autoAdvanceRef = useRef(autoAdvanceEnabled);
+
+  // Preload state lives in refs (lookups must not trigger re-renders):
+  //  - preloadCache: completed TTS responses, keyed by document::segment
+  //  - inflight: in-flight TTS promises, keyed the same way (de-dupes requests)
+  //  - immediateNextId: the segment id that is "next" for what is playing now
+  const preloadCacheRef = useRef<Map<string, SegmentTtsResponse>>(new Map());
+  const inflightRef = useRef<Map<string, Promise<SegmentTtsResponse>>>(
+    new Map(),
+  );
+  const immediateNextIdRef = useRef<string | null>(null);
 
   segmentsRef.current = segments;
   documentIdRef.current = documentId;
@@ -67,44 +91,126 @@ export function usePlayback(
     return audioRef.current;
   }
 
+  // Get TTS for a segment, reusing a completed or in-flight request so the
+  // same segment is never POSTed twice at once.
+  const obtainSegmentAudio = useCallback(
+    (docId: string, segmentId: string): Promise<SegmentTtsResponse> => {
+      const key = cacheKey(docId, segmentId);
+      const cached = preloadCacheRef.current.get(key);
+      if (cached) return Promise.resolve(cached);
+      const existing = inflightRef.current.get(key);
+      if (existing) return existing;
+      const promise = generateSegmentTts(docId, segmentId);
+      inflightRef.current.set(key, promise);
+      promise
+        .then((response) => preloadCacheRef.current.set(key, response))
+        .catch(() => {
+          /* leave uncached — it will generate on demand if reached */
+        })
+        .finally(() => inflightRef.current.delete(key));
+      return promise;
+    },
+    [],
+  );
+
+  // Quietly prepare one upcoming segment in the background.
+  const preloadSegment = useCallback(
+    (docId: string, segmentId: string) => {
+      const key = cacheKey(docId, segmentId);
+      if (preloadCacheRef.current.has(key)) {
+        if (segmentId === immediateNextIdRef.current) {
+          setNextSegmentStatus("ready");
+        }
+        return;
+      }
+      if (inflightRef.current.has(key)) return; // already preparing
+      void obtainSegmentAudio(docId, segmentId)
+        .then(() => {
+          console.info(`[KalamReader] preloaded segment ${segmentId}.`);
+          if (segmentId === immediateNextIdRef.current) {
+            setNextSegmentStatus("ready");
+          }
+        })
+        .catch(() => {
+          if (segmentId === immediateNextIdRef.current) {
+            setNextSegmentStatus("none");
+          }
+        });
+    },
+    [obtainSegmentAudio],
+  );
+
+  // After a segment starts playing, prepare the next PRELOAD_AHEAD segments.
+  const schedulePreload = useCallback(
+    (playingSegmentId: string) => {
+      const docId = documentIdRef.current;
+      const segs = segmentsRef.current;
+      if (!docId) return;
+      const index = segs.findIndex((s) => s.id === playingSegmentId);
+      if (index < 0) return;
+
+      const nextSegment = segs[index + 1];
+      immediateNextIdRef.current = nextSegment ? nextSegment.id : null;
+      if (!nextSegment) {
+        setNextSegmentStatus("none");
+        return;
+      }
+      const nextReady = preloadCacheRef.current.has(
+        cacheKey(docId, nextSegment.id),
+      );
+      setNextSegmentStatus(nextReady ? "ready" : "preloading");
+
+      for (let offset = 1; offset <= PRELOAD_AHEAD; offset += 1) {
+        const upcoming = segs[index + offset];
+        if (upcoming) preloadSegment(docId, upcoming.id);
+      }
+    },
+    [preloadSegment],
+  );
+
   // Request audio for one segment and play it. A request token guards against
   // races when the user skips quickly: a superseded request is dropped.
-  const playSegment = useCallback(async (segmentId: string) => {
-    const docId = documentIdRef.current;
-    if (!docId) return;
-    const requestId = ++requestIdRef.current;
+  const playSegment = useCallback(
+    async (segmentId: string) => {
+      const docId = documentIdRef.current;
+      if (!docId) return;
+      const requestId = ++requestIdRef.current;
 
-    setActiveSegmentId(segmentId);
-    setHasFinished(false);
-    setPlaybackError(null);
-    setIsGeneratingAudio(true);
-    setIsPlaying(false);
-
-    const audio = getAudio();
-    audio.pause();
-
-    try {
-      const response = await generateSegmentTts(docId, segmentId);
-      if (requestId !== requestIdRef.current) return;
-      if (response.cached) {
-        console.info(
-          `[KalamReader] segment ${segmentId}: audio loaded from cache.`,
-        );
-      }
-      audio.src = response.audio_url;
-      audio.playbackRate = rateRef.current;
-      setLoadedSegmentId(segmentId);
-      setIsGeneratingAudio(false);
-      await audio.play();
-      if (requestId !== requestIdRef.current) return;
-      setIsPlaying(true);
-    } catch (error) {
-      if (requestId !== requestIdRef.current) return;
-      setIsGeneratingAudio(false);
+      setActiveSegmentId(segmentId);
+      setHasFinished(false);
+      setPlaybackError(null);
+      setNextSegmentStatus("none");
+      setIsGeneratingAudio(true);
       setIsPlaying(false);
-      setPlaybackError(messageOf(error));
-    }
-  }, []);
+
+      const audio = getAudio();
+      audio.pause();
+
+      try {
+        const response = await obtainSegmentAudio(docId, segmentId);
+        if (requestId !== requestIdRef.current) return;
+        if (response.cached) {
+          console.info(
+            `[KalamReader] segment ${segmentId}: backend cache hit.`,
+          );
+        }
+        audio.src = response.audio_url;
+        audio.playbackRate = rateRef.current;
+        setLoadedSegmentId(segmentId);
+        setIsGeneratingAudio(false);
+        await audio.play();
+        if (requestId !== requestIdRef.current) return;
+        setIsPlaying(true);
+        schedulePreload(segmentId);
+      } catch (error) {
+        if (requestId !== requestIdRef.current) return;
+        setIsGeneratingAudio(false);
+        setIsPlaying(false);
+        setPlaybackError(messageOf(error));
+      }
+    },
+    [obtainSegmentAudio, schedulePreload],
+  );
 
   // Attach audio event handlers once.
   useEffect(() => {
@@ -134,16 +240,20 @@ export function usePlayback(
     };
   }, [playSegment]);
 
-  // Reset playback whenever the open document changes.
+  // Reset playback (and drop preload caches) when the open document changes.
   useEffect(() => {
     requestIdRef.current += 1;
     audioRef.current?.pause();
+    preloadCacheRef.current.clear();
+    inflightRef.current.clear();
+    immediateNextIdRef.current = null;
     setActiveSegmentId(null);
     setLoadedSegmentId(null);
     setIsPlaying(false);
     setIsGeneratingAudio(false);
     setHasFinished(false);
     setPlaybackError(null);
+    setNextSegmentStatus("none");
   }, [documentId]);
 
   // Stop audio if the app unmounts.
@@ -171,13 +281,23 @@ export function usePlayback(
     ) {
       void audio
         .play()
-        .then(() => setIsPlaying(true))
+        .then(() => {
+          setIsPlaying(true);
+          if (activeIdRef.current) schedulePreload(activeIdRef.current);
+        })
         .catch((error) => setPlaybackError(messageOf(error)));
       return;
     }
     // Otherwise generate and play (the active segment, or the first one).
     void playSegment(activeIdRef.current ?? segs[0].id);
-  }, [isPlaying, isGeneratingAudio, loadedSegmentId, hasFinished, playSegment]);
+  }, [
+    isPlaying,
+    isGeneratingAudio,
+    loadedSegmentId,
+    hasFinished,
+    playSegment,
+    schedulePreload,
+  ]);
 
   const next = useCallback(() => {
     const segs = segmentsRef.current;
@@ -216,6 +336,7 @@ export function usePlayback(
       setIsGeneratingAudio(false);
       setHasFinished(false);
       setPlaybackError(null);
+      setNextSegmentStatus("none");
     },
     [isPlaying, playSegment],
   );
@@ -249,6 +370,7 @@ export function usePlayback(
     isGeneratingAudio,
     isPaused,
     hasFinished,
+    nextSegmentStatus,
     playbackRate,
     playbackError,
     selectSegment,

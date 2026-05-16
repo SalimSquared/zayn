@@ -16,11 +16,15 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from pathlib import Path
 
 from engine.storage import audio_store
 
 logger = logging.getLogger("kalamreader.tts")
+
+# Serializes Chatterbox model loading + generation. Cache hits never take it.
+_generation_lock = threading.Lock()
 
 # engine/tts/chatterbox_service.py -> parents[2] = repo root
 REPO_ROOT = Path(__file__).parents[2]
@@ -161,36 +165,51 @@ def generate_segment_audio(
             f"Place the WAV file here: {audio_store.repo_relative(reference)}")
 
     # --- generate ---
-    try:
-        import torchaudio
+    # Serialized: Chatterbox model loading and generation are not thread-safe,
+    # and preloading means concurrent requests are expected. Cache hits above
+    # never reach this lock, so an already-cached segment is always instant.
+    with _generation_lock:
+        # A concurrent request may have produced this exact file while we
+        # waited for the lock — re-check before regenerating.
+        if output_path.exists():
+            result["cached"] = True
+            logger.info(
+                "segment TTS cache hit after lock | doc=%s seg=%s route=%s "
+                "model=%s out=%s",
+                document_id, segment_id, language, model_class,
+                result["audio_path"])
+            return result
 
-        model = _get_model(language)
-        if language == "ar":
-            wav = model.generate(
-                text,
-                language_id="ar",
-                audio_prompt_path=str(reference),
-                exaggeration=voice["exaggeration"],
-                cfg_weight=voice["cfg_weight"],
-            )
-        else:
-            wav = model.generate(
-                text,
-                audio_prompt_path=str(reference),
-                exaggeration=voice["exaggeration"],
-                cfg_weight=voice["cfg_weight"],
-            )
-        if wav.dim() == 1:
-            wav = wav.unsqueeze(0)
-        audio_store.ensure_dir()
-        torchaudio.save(str(output_path), wav, model.sr)
-        result["duration_ms"] = round(wav.shape[-1] / model.sr * 1000)
-    except Exception as exc:  # noqa: BLE001 - report cleanly, log the detail
-        logger.exception(
-            "segment TTS generation failed | doc=%s seg=%s route=%s",
-            document_id, segment_id, language)
-        raise TTSGenerationError(
-            f"Audio generation failed ({type(exc).__name__}).") from exc
+        try:
+            import torchaudio
+
+            model = _get_model(language)
+            if language == "ar":
+                wav = model.generate(
+                    text,
+                    language_id="ar",
+                    audio_prompt_path=str(reference),
+                    exaggeration=voice["exaggeration"],
+                    cfg_weight=voice["cfg_weight"],
+                )
+            else:
+                wav = model.generate(
+                    text,
+                    audio_prompt_path=str(reference),
+                    exaggeration=voice["exaggeration"],
+                    cfg_weight=voice["cfg_weight"],
+                )
+            if wav.dim() == 1:
+                wav = wav.unsqueeze(0)
+            audio_store.ensure_dir()
+            torchaudio.save(str(output_path), wav, model.sr)
+            result["duration_ms"] = round(wav.shape[-1] / model.sr * 1000)
+        except Exception as exc:  # noqa: BLE001 - report cleanly, log detail
+            logger.exception(
+                "segment TTS generation failed | doc=%s seg=%s route=%s",
+                document_id, segment_id, language)
+            raise TTSGenerationError(
+                f"Audio generation failed ({type(exc).__name__}).") from exc
 
     result["cached"] = False
     logger.info(

@@ -20,6 +20,14 @@ function statusText(p: PlaybackController): string {
   return "Ready";
 }
 
+/** A subtle, secondary hint about the upcoming segment — only while playing. */
+function preloadHint(p: PlaybackController): string | null {
+  if (!p.isPlaying) return null;
+  if (p.nextSegmentStatus === "preloading") return "Preloading next…";
+  if (p.nextSegmentStatus === "ready") return "Next ready";
+  return null;
+}
+
 function rateLabel(rate: number): string {
   return `${rate.toFixed(2).replace(/0$/, "")}×`;
 }
@@ -32,6 +40,7 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
     p.totalSegments > 0 && p.activeIndex >= 0
       ? ((p.activeIndex + 1) / p.totalSegments) * 100
       : 0;
+  const hint = preloadHint(p);
 
   function handleRateChange(event: ChangeEvent<HTMLSelectElement>) {
     p.changeRate(Number(event.target.value));
@@ -76,11 +85,24 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
       </div>
 
       <div className="playbar-main">
-        <span
-          className={p.playbackError ? "playbar-status error" : "playbar-status"}
-        >
-          {statusText(p)}
-        </span>
+        <div className="playbar-statusline">
+          <span
+            className={
+              p.playbackError ? "playbar-status error" : "playbar-status"
+            }
+          >
+            {statusText(p)}
+          </span>
+          {hint && (
+            <span className="playbar-preload">
+              <span
+                className={`preload-dot ${p.nextSegmentStatus}`}
+                aria-hidden="true"
+              />
+              {hint}
+            </span>
+          )}
+        </div>
         <div className="playbar-track" aria-hidden="true">
           <span className="playbar-fill" style={{ width: `${progress}%` }} />
         </div>
