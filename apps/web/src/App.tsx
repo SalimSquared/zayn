@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   applyDocumentFilters,
+  askDocument,
   getDocumentAudit,
   getDocumentFilters,
   getDocumentSegments,
   getHealth,
   getParserStatus,
+  getAssistantStatus,
   importDocument,
   listDocuments,
   reprocessDocument,
@@ -22,10 +24,12 @@ import {
   type ParserChoice,
   type ParserStatusResponse,
   type Segment,
+  type AssistantStatusResponse,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { AssistantPanel } from "./components/AssistantPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
@@ -52,6 +56,7 @@ export default function App() {
     DEFAULT_FILTER_SETTINGS,
   );
   const [parserStatus, setParserStatus] = useState<ParserStatusResponse | null>(null);
+  const [assistantStatus, setAssistantStatus] = useState<AssistantStatusResponse | null>(null);
   const [documentAudit, setDocumentAudit] = useState<DocumentAuditResponse | null>(null);
   const [isAuditing, setIsAuditing] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
@@ -110,6 +115,7 @@ export default function App() {
           setBackendStatus("connected");
           await loadDocuments();
           getParserStatus().then(setParserStatus).catch(() => {});
+          getAssistantStatus().then(setAssistantStatus).catch(() => {});
         } else {
           setBackendStatus("error");
         }
@@ -124,6 +130,7 @@ export default function App() {
         setBackendStatus("connected");
         await loadDocuments();
         getParserStatus().then(setParserStatus).catch(() => {});
+        getAssistantStatus().then(setAssistantStatus).catch(() => {});
       }
     })();
 
@@ -217,6 +224,19 @@ export default function App() {
     [selectedDocumentId, openDocument]
   );
 
+  const handleAsk = useCallback(
+    async (mode: "ask" | "explain" | "summarize" | "study_questions", question?: string) => {
+      if (!selectedDocumentId) return "";
+      const result = await askDocument(selectedDocumentId, {
+        mode,
+        question,
+        active_segment_id: playback.activeSegmentId ?? undefined,
+      });
+      return result.answer;
+    },
+    [selectedDocumentId, playback.activeSegmentId]
+  );
+
   const applyFilters = useCallback(async () => {
     if (!selectedDocumentId) return;
     setIsApplyingFilters(true);
@@ -295,6 +315,13 @@ export default function App() {
         parserStatus={parserStatus}
         onReprocess={handleReprocess}
         isReprocessing={isReprocessing}
+      />
+      <AssistantPanel
+        documentSelected={selectedDocumentId !== null}
+        documentId={selectedDocumentId}
+        activeSegmentId={playback.activeSegmentId}
+        status={assistantStatus}
+        onAsk={handleAsk}
       />
       <PlaybackBar playback={playback} />
 

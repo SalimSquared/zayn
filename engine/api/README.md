@@ -129,6 +129,25 @@ served; path traversal is rejected. Unknown file → `404`.
 curl -L http://127.0.0.1:8765/audio/segments/{audio_filename} -o segment.wav
 ```
 
+### `GET /assistant/status`
+
+Returns whether the study assistant is configured, along with its provider/model details if so.
+
+### `POST /documents/{document_id}/ask`
+
+Asks the document-aware study assistant a question based on extracted context.
+
+Request payload:
+```json
+{
+  "question": "Explain this section simply.",
+  "active_segment_id": "p1_b2_s1",
+  "mode": "ask"
+}
+```
+
+Available modes: `ask`, `explain`, `summarize`, `study_questions`.
+
 ## Storage (temporary, pre-database)
 
 | What | Where |

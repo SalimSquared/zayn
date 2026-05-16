@@ -83,6 +83,8 @@ npm run tauri:build    # desktop: build the Tauri app (Rust release build)
 - Plays segment-level Zayn TTS with play/pause, next/previous, speed control,
   auto-advance, active-sentence highlighting, and upcoming-segment preloading.
 - Reading Area margin crop and basic text/layout filters in the right panel.
+- Document Intelligence panel for extraction audits and recommendations.
+- "Ask Zayn" assistant panel for document-aware chat (explain, summarize, study questions).
 
 ## Structure
 

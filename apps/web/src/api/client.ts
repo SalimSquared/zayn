@@ -14,6 +14,9 @@ import type {
   ReprocessDocumentResponse,
   SegmentsResponse,
   SegmentTtsResponse,
+  AssistantStatusResponse,
+  AskDocumentRequest,
+  AskDocumentResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -127,6 +130,24 @@ export function reprocessDocument(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ parser }),
+    }
+  );
+}
+
+export function getAssistantStatus(): Promise<AssistantStatusResponse> {
+  return request<AssistantStatusResponse>("/assistant/status");
+}
+
+export function askDocument(
+  documentId: string,
+  payload: AskDocumentRequest
+): Promise<AskDocumentResponse> {
+  return request<AskDocumentResponse>(
+    `/documents/${encodeURIComponent(documentId)}/ask`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     }
   );
 }

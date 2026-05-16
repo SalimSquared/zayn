@@ -154,6 +154,34 @@ export interface ReprocessDocumentResponse {
   segment_count: number;
 }
 
+// --- Assistant Types ---
+
+export interface AssistantStatusResponse {
+  configured: boolean;
+  provider: string | null;
+  model: string | null;
+  reason: string;
+}
+
+export type AssistantMode = "ask" | "explain" | "summarize" | "study_questions";
+
+export interface AskDocumentRequest {
+  question?: string;
+  active_segment_id?: string;
+  mode: AssistantMode;
+}
+
+export interface AskDocumentResponse {
+  status: string;
+  answer: string;
+  mode: AssistantMode;
+  document_id: string;
+  active_segment_id?: string;
+  context_segment_ids: string[];
+  provider: string;
+  model: string;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {
