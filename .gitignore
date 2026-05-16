@@ -25,10 +25,13 @@ data/page_renders/*
 # Preserve existing nested placeholder directories under data/documents/
 !data/documents/extracted_json/
 !data/documents/original/
+!data/documents/audits/
 data/documents/extracted_json/*
 data/documents/original/*
+data/documents/audits/*
 !data/documents/extracted_json/.gitkeep
 !data/documents/original/.gitkeep
+!data/documents/audits/.gitkeep
 
 # Runtime document manifest — generated state, pre-SQLite (already covered by
 # data/documents/* above; listed explicitly so the intent is clear).
