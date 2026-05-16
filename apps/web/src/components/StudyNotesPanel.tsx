@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import type { Note, Highlight } from "../types";
-import { getNotes, createNote, deleteNote, getHighlights, createHighlight, deleteHighlight } from "../api/client";
+import { getNotes, createNote, deleteNote, getHighlights, createHighlight, deleteHighlight, exportNotesMarkdown, exportHighlightsMarkdown } from "../api/client";
 import { messageOf } from "../format";
 
 interface StudyNotesPanelProps {
@@ -86,6 +86,28 @@ export function StudyNotesPanel({
     }
   }
 
+  async function handleExportNotes() {
+    if (!documentId) return;
+    try {
+      const res = await exportNotesMarkdown(documentId, false);
+      await navigator.clipboard.writeText(res.markdown);
+      alert("Notes copied to clipboard!");
+    } catch (err) {
+      setError("Failed to copy notes: " + messageOf(err));
+    }
+  }
+
+  async function handleExportHighlights() {
+    if (!documentId) return;
+    try {
+      const res = await exportHighlightsMarkdown(documentId, false);
+      await navigator.clipboard.writeText(res.markdown);
+      alert("Highlights copied to clipboard!");
+    } catch (err) {
+      setError("Failed to copy highlights: " + messageOf(err));
+    }
+  }
+
   if (!documentSelected) return null;
 
   const activeIsHighlighted = activeSegmentId ? highlights.some(h => h.segment_id === activeSegmentId) : false;
@@ -94,6 +116,18 @@ export function StudyNotesPanel({
     <section className="panel-card">
       <div className="card-head">
         <h3 className="card-title">Study Notes</h3>
+        <div style={{ display: "flex", gap: "4px" }}>
+          {notes.length > 0 && (
+            <button title="Copy Notes" onClick={handleExportNotes} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.8rem", color: "#666" }}>
+              📋 N
+            </button>
+          )}
+          {highlights.length > 0 && (
+            <button title="Copy Highlights" onClick={handleExportHighlights} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.8rem", color: "#666" }}>
+              📋 H
+            </button>
+          )}
+        </div>
       </div>
       <div className="card-body">
         <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>

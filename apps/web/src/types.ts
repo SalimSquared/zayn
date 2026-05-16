@@ -289,6 +289,42 @@ export interface ExportArtifactMarkdownResponse {
   exported_path: string | null;
 }
 
+export interface ExportMarkdownResponse {
+  status: string;
+  document_id: string;
+  markdown: string;
+  suggested_filename: string;
+  exported_path: string | null;
+}
+
+export interface LocalSettings {
+  llm: {
+    provider: string;
+    base_url: string;
+    model: string;
+    api_key?: string;
+    api_key_configured?: boolean;
+  };
+  docling: {
+    python_path: string;
+  };
+  exports: {
+    markdown_export_dir: string;
+    obsidian_vault_path: string;
+    obsidian_root_folder: string;
+    write_to_obsidian: boolean;
+    overwrite_existing: boolean;
+  };
+}
+
+export interface TestSettingsResponse {
+  status: string;
+  configured?: boolean;
+  available?: boolean;
+  path?: string;
+  detail?: string;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {

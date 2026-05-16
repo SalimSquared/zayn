@@ -84,6 +84,7 @@ npm run tauri:build    # desktop: build the Tauri app (Rust release build)
   auto-advance, active-sentence highlighting, and upcoming-segment preloading.
 - Reading Area margin crop and basic text/layout filters in the right panel.
 - Document Intelligence panel for extraction audits and recommendations.
+- Global Settings modal allowing UI configuration of LLM providers, Docling worker paths, and Obsidian export paths without needing raw environment variables in the shell.
 - "Ask Zayn" assistant panel for document-aware chat (explain, summarize, study questions). It now uses lexical full-text retrieval behind the scenes for asking questions.
 - Study Artifacts panel to generate structured, Obsidian-ready Markdown exports (Study Guides, Flashcards, Key Terms, Checklists).
 - Workspace persistence: notes, highlights, and reading progress are saved across sessions.

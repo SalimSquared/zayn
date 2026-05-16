@@ -9,9 +9,38 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from engine.settings.local_settings import get_settings
+
 # Repo root -> engine/assistant/artifact_export.py -> parents[2]
 REPO_ROOT = Path(__file__).parents[2]
-EXPORT_DIR = REPO_ROOT / "data" / "exports" / "markdown"
+
+def _resolve_export_path(safe_artifact_type: str) -> Path:
+    """Determine the correct export directory based on settings."""
+    settings = get_settings().get("exports", {})
+    
+    if settings.get("write_to_obsidian") and settings.get("obsidian_vault_path"):
+        base = Path(settings["obsidian_vault_path"]) / settings.get("obsidian_root_folder", "Zayn")
+    else:
+        export_dir = settings.get("markdown_export_dir", "data/exports/markdown")
+        if Path(export_dir).is_absolute():
+            base = Path(export_dir)
+        else:
+            base = REPO_ROOT / export_dir
+            
+    # Obsidian folder mapping
+    type_folders = {
+        "Study Guide": "Study Guides",
+        "Summary": "Summaries",
+        "Review Questions": "Review Questions",
+        "Flashcards": "Flashcards",
+        "Key Terms": "Key Terms",
+        "Checklist": "Checklists",
+        "Notes": "Notes",
+        "Highlights": "Highlights"
+    }
+    
+    folder_name = type_folders.get(safe_artifact_type, safe_artifact_type)
+    return base / folder_name
 
 def _sanitize_filename(name: str) -> str:
     """Keep only safe characters for filenames."""
@@ -73,14 +102,142 @@ tags:
     
     exported_path = None
     if write_to_file:
-        EXPORT_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = EXPORT_DIR / suggested_filename
+        export_dir = _resolve_export_path(safe_artifact_type)
+        export_dir.mkdir(parents=True, exist_ok=True)
+        out_path = export_dir / suggested_filename
         
-        # Avoid simple overwrites if user edited it
-        if out_path.exists():
+        # Avoid simple overwrites if user edited it, unless allowed in settings
+        settings = get_settings().get("exports", {})
+        if out_path.exists() and not settings.get("overwrite_existing", False):
             counter = 1
             while True:
-                candidate = EXPORT_DIR / f"{safe_title} - {safe_artifact_type} - {date_str} ({counter}).md"
+                candidate = export_dir / f"{safe_title} - {safe_artifact_type} - {date_str} ({counter}).md"
+                if not candidate.exists():
+                    out_path = candidate
+                    suggested_filename = out_path.name
+                    break
+                counter += 1
+                
+        out_path.write_text(full_markdown, encoding="utf-8")
+        exported_path = str(out_path.resolve())
+        
+    return {
+        "markdown": full_markdown,
+        "suggested_filename": suggested_filename,
+        "exported_path": exported_path
+    }
+
+def export_notes_to_markdown(
+    notes: list[dict],
+    document_title: str,
+    original_pdf_name: str,
+    document_id: str,
+    write_to_file: bool = False
+) -> dict:
+    safe_title = _sanitize_filename(document_title) or "Document"
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    suggested_filename = f"{safe_title} - Notes - {date_str}.md"
+    
+    frontmatter = f"""---
+source: Zayn
+type: notes
+document_id: "{document_id}"
+document_title: "{document_title}"
+source_pdf: "{original_pdf_name}"
+created: "{datetime.now().isoformat()}"
+tags:
+  - zayn
+  - notes
+---
+
+# {safe_title} Notes
+
+"""
+    lines = [frontmatter]
+    for note in notes:
+        seg_info = f"**Segment:** `{note.get('segment_id')}`\n" if note.get('segment_id') else ""
+        lines.append(f"### {note.get('created_at', '')[:10]}\n{seg_info}{note.get('content', '')}\n\n---\n")
+        
+    full_markdown = "\n".join(lines)
+    
+    exported_path = None
+    if write_to_file:
+        export_dir = _resolve_export_path("Notes")
+        export_dir.mkdir(parents=True, exist_ok=True)
+        out_path = export_dir / suggested_filename
+        
+        settings = get_settings().get("exports", {})
+        if out_path.exists() and not settings.get("overwrite_existing", False):
+            counter = 1
+            while True:
+                candidate = export_dir / f"{safe_title} - Notes - {date_str} ({counter}).md"
+                if not candidate.exists():
+                    out_path = candidate
+                    suggested_filename = out_path.name
+                    break
+                counter += 1
+                
+        out_path.write_text(full_markdown, encoding="utf-8")
+        exported_path = str(out_path.resolve())
+        
+    return {
+        "markdown": full_markdown,
+        "suggested_filename": suggested_filename,
+        "exported_path": exported_path
+    }
+
+def export_highlights_to_markdown(
+    highlights: list[dict],
+    segments_by_id: dict,
+    document_title: str,
+    original_pdf_name: str,
+    document_id: str,
+    write_to_file: bool = False
+) -> dict:
+    safe_title = _sanitize_filename(document_title) or "Document"
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    suggested_filename = f"{safe_title} - Highlights - {date_str}.md"
+    
+    frontmatter = f"""---
+source: Zayn
+type: highlights
+document_id: "{document_id}"
+document_title: "{document_title}"
+source_pdf: "{original_pdf_name}"
+created: "{datetime.now().isoformat()}"
+tags:
+  - zayn
+  - highlights
+---
+
+# {safe_title} Highlights
+
+"""
+    lines = [frontmatter]
+    for hl in highlights:
+        seg_id = hl.get("segment_id")
+        text = segments_by_id.get(seg_id, {}).get("original_text", "[Text unavailable]")
+        page = segments_by_id.get(seg_id, {}).get("page_number", "")
+        
+        lines.append(f"> {text}")
+        lines.append(f"> — *Page {page}, {seg_id}*\n")
+        if hl.get("note"):
+            lines.append(f"**Note:** {hl['note']}\n")
+        lines.append("---\n")
+        
+    full_markdown = "\n".join(lines)
+    
+    exported_path = None
+    if write_to_file:
+        export_dir = _resolve_export_path("Highlights")
+        export_dir.mkdir(parents=True, exist_ok=True)
+        out_path = export_dir / suggested_filename
+        
+        settings = get_settings().get("exports", {})
+        if out_path.exists() and not settings.get("overwrite_existing", False):
+            counter = 1
+            while True:
+                candidate = export_dir / f"{safe_title} - Highlights - {date_str} ({counter}).md"
                 if not candidate.exists():
                     out_path = candidate
                     suggested_filename = out_path.name

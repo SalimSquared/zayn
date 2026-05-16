@@ -169,13 +169,24 @@ Request payload:
 
 Available modes: `ask`, `explain`, `summarize`, `study_questions`.
 
+### `GET /settings`
+Returns current settings. Masks API keys.
+
+### `POST /settings`
+Updates local settings.
+
 ### `POST /documents/{document_id}/artifacts/generate`
 
 Generates structured study artifacts based on document context. Saves them to the database.
 
 ### `POST /documents/{document_id}/artifacts/{artifact_id}/export-markdown`
 
-Exports a generated artifact to Markdown format. Includes Obsidian-ready YAML frontmatter.
+Exports a generated artifact to Markdown format. Includes Obsidian-ready YAML frontmatter. It can optionally write to an Obsidian vault folder if configured in settings.
+
+### `POST /documents/{document_id}/notes/export-markdown`
+### `POST /documents/{document_id}/highlights/export-markdown`
+
+Exports notes and highlights to Markdown.
 
 ## Storage
 

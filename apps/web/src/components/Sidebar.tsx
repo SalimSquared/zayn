@@ -25,6 +25,7 @@ interface SidebarProps {
   isUploading: boolean;
   onSelectDocument: (documentId: string) => void;
   onUpload: (file: File, parser: ParserChoice) => void;
+  onOpenSettings: () => void;
 }
 
 export function Sidebar({
@@ -34,6 +35,7 @@ export function Sidebar({
   isUploading,
   onSelectDocument,
   onUpload,
+  onOpenSettings,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parser, setParser] = useState<ParserChoice>("pymupdf");
@@ -57,13 +59,22 @@ export function Sidebar({
         </div>
       </div>
 
-      <div
-        className={`status status-${backendStatus}`}
-        role="status"
-        aria-live="polite"
-      >
-        <span className="status-dot" aria-hidden="true" />
-        <span>{STATUS_LABEL[backendStatus]}</span>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", padding: "0 4px" }}>
+        <div
+          className={`status status-${backendStatus}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="status-dot" aria-hidden="true" />
+          <span>{STATUS_LABEL[backendStatus]}</span>
+        </div>
+        <button 
+          onClick={onOpenSettings} 
+          style={{ background: "none", border: "none", cursor: "pointer", fontSize: "1.2rem", padding: "4px", color: "#666" }}
+          title="Settings"
+        >
+          ⚙️
+        </button>
       </div>
 
       <div className="upload-area">

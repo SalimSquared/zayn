@@ -18,23 +18,31 @@ import tempfile
 from pathlib import Path
 
 from .base import ParserError, ParserUnavailableError
+from engine.settings.local_settings import get_settings
 
 logger = logging.getLogger("zayn.documents")
 
 _WORKER_SCRIPT = Path(__file__).parents[1] / "document_worker" / "docling_worker.py"
 
 
+def _get_worker_python() -> str:
+    """Return configured worker Python path, if any."""
+    env_path = os.environ.get("ZAYN_DOCLING_PYTHON")
+    if env_path:
+        return env_path
+    return get_settings().get("docling", {}).get("python_path", "")
+
 def is_docling_available() -> bool:
-    """True if ZAYN_DOCLING_PYTHON is configured."""
-    return bool(os.environ.get("ZAYN_DOCLING_PYTHON"))
+    """True if ZAYN_DOCLING_PYTHON or local setting is configured."""
+    return bool(_get_worker_python())
 
 
 def unavailable_reason() -> str:
     """Reason Docling is not available."""
     if not is_docling_available():
         return (
-            "Docling worker is not configured. Set ZAYN_DOCLING_PYTHON to the "
-            "Python executable in an isolated Docling environment."
+            "Docling worker is not configured. Set ZAYN_DOCLING_PYTHON or configure "
+            "it in Settings to point to the Python executable in an isolated Docling environment."
         )
     return ""
 
@@ -45,7 +53,7 @@ def parse_pdf_to_document_json_docling(pdf_path: str | Path) -> dict:
     if not pdf_path.exists():
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
 
-    worker_python = os.environ.get("ZAYN_DOCLING_PYTHON")
+    worker_python = _get_worker_python()
     if not worker_python:
         raise ParserUnavailableError(unavailable_reason())
 

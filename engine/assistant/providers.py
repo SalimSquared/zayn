@@ -11,28 +11,32 @@ class AssistantConfigurationError(Exception):
 class AssistantGenerationError(Exception):
     pass
 
+from engine.settings.local_settings import get_settings
+
 def is_assistant_configured() -> bool:
     """Check if the necessary LLM env vars are set."""
-    return bool(os.environ.get("ZAYN_LLM_API_KEY"))
+    return bool(get_settings().get("llm", {}).get("api_key"))
 
 def get_assistant_status() -> dict:
     """Get the current configuration status of the assistant."""
+    settings = get_settings().get("llm", {})
     configured = is_assistant_configured()
     return {
         "configured": configured,
-        "provider": os.environ.get("ZAYN_LLM_PROVIDER", "openai-compatible") if configured else None,
-        "model": os.environ.get("ZAYN_LLM_MODEL", "gpt-3.5-turbo") if configured else None,
+        "provider": settings.get("provider", "openai-compatible") if configured else None,
+        "model": settings.get("model", "gpt-3.5-turbo") if configured else None,
         "reason": "" if configured else "Zayn assistant is not configured. Set ZAYN_LLM_API_KEY and provider settings."
     }
 
 async def generate_chat_response(system_prompt: str, user_prompt: str) -> str:
     """Generate a response using the configured LLM provider (OpenAI-compatible)."""
-    api_key = os.environ.get("ZAYN_LLM_API_KEY")
+    settings = get_settings().get("llm", {})
+    api_key = settings.get("api_key")
     if not api_key:
         raise AssistantConfigurationError("Zayn assistant is not configured. Set ZAYN_LLM_API_KEY and provider settings.")
     
-    base_url = os.environ.get("ZAYN_LLM_BASE_URL", "https://api.openai.com/v1")
-    model = os.environ.get("ZAYN_LLM_MODEL", "gpt-3.5-turbo")
+    base_url = settings.get("base_url", "https://api.openai.com/v1")
+    model = settings.get("model", "gpt-3.5-turbo")
     
     headers = {
         "Authorization": f"Bearer {api_key}",

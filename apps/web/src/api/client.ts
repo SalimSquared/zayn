@@ -27,6 +27,9 @@ import type {
   StudyArtifact,
   GenerateArtifactRequest,
   ExportArtifactMarkdownResponse,
+  LocalSettings,
+  TestSettingsResponse,
+  ExportMarkdownResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -185,7 +188,47 @@ export function searchDocumentSegments(
     });
 }
 
-// --- Workspace ---
+// --- Settings ---
+
+export function getSettings(): Promise<LocalSettings> {
+  return request<LocalSettings>("/settings");
+}
+
+export function updateSettings(settings: Partial<LocalSettings>): Promise<LocalSettings> {
+  return request<LocalSettings>("/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+}
+
+export function testLlmSettings(): Promise<TestSettingsResponse> {
+  return request<TestSettingsResponse>("/settings/test-llm", { method: "POST" });
+}
+
+export function testDoclingSettings(): Promise<TestSettingsResponse> {
+  return request<TestSettingsResponse>("/settings/test-docling", { method: "POST" });
+}
+
+export function testExportPath(): Promise<TestSettingsResponse> {
+  return request<TestSettingsResponse>("/settings/test-export-path", { method: "POST" });
+}
+
+export function exportNotesMarkdown(documentId: string, writeToFile: boolean = false): Promise<ExportMarkdownResponse> {
+  return request<ExportMarkdownResponse>(`/documents/${encodeURIComponent(documentId)}/notes/export-markdown`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ write_to_file: writeToFile }),
+  });
+}
+
+export function exportHighlightsMarkdown(documentId: string, writeToFile: boolean = false): Promise<ExportMarkdownResponse> {
+  return request<ExportMarkdownResponse>(`/documents/${encodeURIComponent(documentId)}/highlights/export-markdown`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ write_to_file: writeToFile }),
+  });
+}
 
 export function getProgress(documentId: string): Promise<ReadingProgress> {
   return request<ReadingProgress>(`/documents/${encodeURIComponent(documentId)}/progress`);

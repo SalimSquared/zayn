@@ -1,0 +1,145 @@
+"""Settings and Export API routes.
+
+  GET /settings
+  POST /settings
+  POST /settings/test-llm
+  POST /settings/test-docling
+  POST /settings/test-export-path
+  
+  POST /documents/{document_id}/notes/export-markdown
+  POST /documents/{document_id}/highlights/export-markdown
+"""
+
+import os
+from pathlib import Path
+from fastapi import APIRouter, HTTPException, Body
+from pydantic import BaseModel
+
+from engine.settings.local_settings import get_public_settings, save_settings_file, get_settings
+from engine.db import repository
+from engine.storage import document_store
+from engine.assistant.artifact_export import export_notes_to_markdown, export_highlights_to_markdown
+
+router = APIRouter(tags=["settings", "exports"])
+
+# --- Settings ---
+
+@router.get("/settings")
+def get_settings_api() -> dict:
+    """Return local settings, with API key masked."""
+    return get_public_settings()
+
+@router.post("/settings")
+def update_settings(payload: dict = Body(...)) -> dict:
+    """Update settings in local JSON file."""
+    # Start with existing settings (excluding env vars)
+    from engine.settings.local_settings import load_settings_file
+    current = load_settings_file()
+    
+    # Very basic nested merge
+    for section in ["llm", "docling", "exports"]:
+        if section in payload:
+            if section not in current:
+                current[section] = {}
+            for k, v in payload[section].items():
+                # Allow partial updates
+                current[section][k] = v
+                
+    save_settings_file(current)
+    return get_public_settings()
+
+@router.post("/settings/test-llm")
+def test_llm_settings() -> dict:
+    """Test if assistant provider is configured."""
+    from engine.assistant.providers import is_assistant_configured
+    if is_assistant_configured():
+        return {"status": "ok", "configured": True}
+    return {"status": "error", "configured": False, "detail": "API key not configured."}
+
+@router.post("/settings/test-docling")
+def test_docling_settings() -> dict:
+    """Test if Docling worker path exists."""
+    from engine.document_parser.docling_parser import is_docling_available, _get_worker_python
+    if is_docling_available():
+        path = _get_worker_python()
+        if Path(path).exists() and os.access(path, os.X_OK):
+            return {"status": "ok", "available": True}
+        return {"status": "error", "available": False, "detail": f"Path '{path}' is not an executable file."}
+    return {"status": "error", "available": False, "detail": "Docling python path not configured."}
+
+@router.post("/settings/test-export-path")
+def test_export_path() -> dict:
+    """Test if the configured export path is accessible."""
+    from engine.assistant.artifact_export import _resolve_export_path
+    try:
+        # Resolve the base path by checking a fake type
+        base_dir = _resolve_export_path("Test").parent
+        base_dir.mkdir(parents=True, exist_ok=True)
+        # Test write access
+        test_file = base_dir / ".write_test"
+        test_file.write_text("test")
+        test_file.unlink()
+        return {"status": "ok", "path": str(base_dir)}
+    except Exception as e:
+        return {"status": "error", "detail": f"Cannot write to path: {e}"}
+
+# --- Note & Highlight Exports ---
+
+class ExportRequest(BaseModel):
+    write_to_file: bool = False
+
+@router.post("/documents/{document_id}/notes/export-markdown")
+def export_notes(document_id: str, payload: ExportRequest) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+        
+    notes = repository.get_notes(document_id)
+    if not notes:
+        raise HTTPException(status_code=400, detail="No notes found to export.")
+        
+    result = export_notes_to_markdown(
+        notes=notes,
+        document_title=entry.get("original_filename", "Document"),
+        original_pdf_name=entry.get("original_filename", "Document"),
+        document_id=document_id,
+        write_to_file=payload.write_to_file
+    )
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        **result
+    }
+
+@router.post("/documents/{document_id}/highlights/export-markdown")
+def export_highlights(document_id: str, payload: ExportRequest) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+        
+    highlights = repository.get_highlights(document_id)
+    if not highlights:
+        raise HTTPException(status_code=400, detail="No highlights found to export.")
+        
+    # We need segments to get the text
+    json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
+    try:
+        parsed = document_store.load_extracted_json(json_path)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to load document segments.")
+        
+    segments_by_id = {s["id"]: s for s in parsed.get("segments", [])}
+        
+    result = export_highlights_to_markdown(
+        highlights=highlights,
+        segments_by_id=segments_by_id,
+        document_title=entry.get("original_filename", "Document"),
+        original_pdf_name=entry.get("original_filename", "Document"),
+        document_id=document_id,
+        write_to_file=payload.write_to_file
+    )
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        **result
+    }

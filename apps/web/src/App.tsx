@@ -35,6 +35,7 @@ import { SearchPanel } from "./components/SearchPanel";
 import { StudyNotesPanel } from "./components/StudyNotesPanel";
 import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
+import { AppSettingsModal } from "./components/AppSettingsModal";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -66,6 +67,7 @@ export default function App() {
   const [isAuditing, setIsAuditing] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -299,6 +301,7 @@ export default function App() {
         isUploading={isUploading}
         onSelectDocument={openDocument}
         onUpload={handleUpload}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
       <ReaderView
         document={selectedDocument}
@@ -360,6 +363,19 @@ export default function App() {
             ×
           </button>
         </div>
+      )}
+
+      {/* Global Settings Modal */}
+      {isSettingsOpen && (
+        <AppSettingsModal
+          isOpen={isSettingsOpen}
+          onClose={() => {
+            setIsSettingsOpen(false);
+            // Refresh statuses
+            getParserStatus().then(setParserStatus).catch(() => {});
+            getAssistantStatus().then(setAssistantStatus).catch(() => {});
+          }}
+        />
       )}
     </div>
   );
