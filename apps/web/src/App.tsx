@@ -25,11 +25,13 @@ import {
   type ParserStatusResponse,
   type Segment,
   type AssistantStatusResponse,
+  type Highlight,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { AssistantPanel } from "./components/AssistantPanel";
+import { StudyNotesPanel } from "./components/StudyNotesPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
@@ -58,6 +60,7 @@ export default function App() {
   const [parserStatus, setParserStatus] = useState<ParserStatusResponse | null>(null);
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatusResponse | null>(null);
   const [documentAudit, setDocumentAudit] = useState<DocumentAuditResponse | null>(null);
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [isAuditing, setIsAuditing] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -303,6 +306,7 @@ export default function App() {
         isLoadingSegments={isLoadingSegments}
         backendStatus={backendStatus}
         onSelectSegment={playback.selectSegment}
+        highlights={highlights}
       />
       <SettingsPanel
         documentSelected={selectedDocumentId !== null}
@@ -322,6 +326,13 @@ export default function App() {
         activeSegmentId={playback.activeSegmentId}
         status={assistantStatus}
         onAsk={handleAsk}
+      />
+      <StudyNotesPanel
+        documentSelected={selectedDocumentId !== null}
+        documentId={selectedDocumentId}
+        activeSegmentId={playback.activeSegmentId}
+        highlights={highlights}
+        onHighlightsChange={setHighlights}
       />
       <PlaybackBar playback={playback} />
 

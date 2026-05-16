@@ -1,0 +1,201 @@
+"""Database repository for Zayn workspace."""
+
+import json
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from .connection import get_connection
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+# --- Documents ---
+
+def get_document(document_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if not row:
+            return None
+        doc = dict(row)
+        # Rename id -> document_id for compatibility with old manifest format
+        doc["document_id"] = doc.pop("id")
+        
+        # Load settings
+        settings_row = conn.execute("SELECT filter_settings_json FROM document_settings WHERE document_id = ?", (document_id,)).fetchone()
+        if settings_row and settings_row["filter_settings_json"]:
+            doc["filter_settings"] = json.loads(settings_row["filter_settings_json"])
+            
+        return doc
+
+def list_documents() -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM documents ORDER BY created_at DESC").fetchall()
+        docs = []
+        for row in rows:
+            doc = dict(row)
+            doc["document_id"] = doc.pop("id")
+            docs.append(doc)
+        return docs
+
+def upsert_document(doc: Dict[str, Any]) -> None:
+    doc_id = doc.get("document_id") or doc.get("id")
+    now = doc.get("created_at") or _now_iso()
+    updated = doc.get("updated_at") or _now_iso()
+    
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO documents (
+                id, original_filename, stored_pdf_path, extracted_json_path, 
+                parser, page_count, block_count, segment_count, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                original_filename=excluded.original_filename,
+                stored_pdf_path=excluded.stored_pdf_path,
+                extracted_json_path=excluded.extracted_json_path,
+                parser=excluded.parser,
+                page_count=excluded.page_count,
+                block_count=excluded.block_count,
+                segment_count=excluded.segment_count,
+                updated_at=?
+        """, (
+            doc_id,
+            doc.get("original_filename"),
+            doc.get("stored_pdf_path"),
+            doc.get("extracted_json_path"),
+            doc.get("parser"),
+            doc.get("page_count"),
+            doc.get("block_count"),
+            doc.get("segment_count"),
+            now,
+            updated,
+            updated
+        ))
+        
+        if "filter_settings" in doc:
+            conn.execute("""
+                INSERT INTO document_settings (document_id, filter_settings_json)
+                VALUES (?, ?)
+                ON CONFLICT(document_id) DO UPDATE SET filter_settings_json=excluded.filter_settings_json
+            """, (doc_id, json.dumps(doc["filter_settings"])))
+
+# --- Reading Progress ---
+
+def get_reading_progress(document_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM reading_progress WHERE document_id = ?", (document_id,)).fetchone()
+        return dict(row) if row else None
+
+def save_reading_progress(document_id: str, active_segment_id: Optional[str], current_segment_index: int, playback_rate: float) -> Dict[str, Any]:
+    now = _now_iso()
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO reading_progress (document_id, active_segment_id, current_segment_index, playback_rate, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(document_id) DO UPDATE SET
+                active_segment_id=excluded.active_segment_id,
+                current_segment_index=excluded.current_segment_index,
+                playback_rate=excluded.playback_rate,
+                updated_at=excluded.updated_at
+        """, (document_id, active_segment_id, current_segment_index, playback_rate, now))
+    return get_reading_progress(document_id)
+
+# --- Assistant Messages ---
+
+def get_assistant_messages(document_id: str) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM assistant_messages WHERE document_id = ? ORDER BY created_at ASC", (document_id,)).fetchall()
+        msgs = []
+        for row in rows:
+            msg = dict(row)
+            if msg.get("context_segment_ids_json"):
+                msg["context_segment_ids"] = json.loads(msg["context_segment_ids_json"])
+            msgs.append(msg)
+        return msgs
+
+def save_assistant_message(
+    document_id: str, role: str, content: str, mode: str = "ask",
+    active_segment_id: str = None, context_segment_ids: List[str] = None,
+    provider: str = None, model: str = None
+) -> Dict[str, Any]:
+    msg_id = f"msg_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    ctx_json = json.dumps(context_segment_ids) if context_segment_ids else None
+    
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO assistant_messages (
+                id, document_id, role, mode, content, active_segment_id, 
+                context_segment_ids_json, provider, model, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            msg_id, document_id, role, mode, content, active_segment_id,
+            ctx_json, provider, model, now
+        ))
+        
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM assistant_messages WHERE id = ?", (msg_id,)).fetchone()
+        msg = dict(row)
+        if msg.get("context_segment_ids_json"):
+            msg["context_segment_ids"] = json.loads(msg["context_segment_ids_json"])
+        return msg
+
+# --- Notes ---
+
+def get_notes(document_id: str) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM notes WHERE document_id = ? ORDER BY created_at DESC", (document_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+def create_note(document_id: str, content: str, segment_id: str = None) -> Dict[str, Any]:
+    note_id = f"note_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO notes (id, document_id, segment_id, content, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (note_id, document_id, segment_id, content, now, now))
+        row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        return dict(row)
+
+def update_note(note_id: str, content: str) -> Optional[Dict[str, Any]]:
+    now = _now_iso()
+    with get_connection() as conn:
+        conn.execute("UPDATE notes SET content = ?, updated_at = ? WHERE id = ?", (content, now, note_id))
+        row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        return dict(row) if row else None
+
+def delete_note(note_id: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        return cursor.rowcount > 0
+
+# --- Highlights ---
+
+def get_highlights(document_id: str) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM highlights WHERE document_id = ? ORDER BY created_at DESC", (document_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+def create_highlight(document_id: str, segment_id: str, color: str, note: str = None) -> Dict[str, Any]:
+    hl_id = f"hl_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    
+    with get_connection() as conn:
+        # Enforce one highlight per segment for now (replace existing)
+        existing = conn.execute("SELECT id FROM highlights WHERE document_id = ? AND segment_id = ?", (document_id, segment_id)).fetchone()
+        if existing:
+            conn.execute("DELETE FROM highlights WHERE id = ?", (existing["id"],))
+            
+        conn.execute("""
+            INSERT INTO highlights (id, document_id, segment_id, color, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (hl_id, document_id, segment_id, color, note, now))
+        row = conn.execute("SELECT * FROM highlights WHERE id = ?", (hl_id,)).fetchone()
+        return dict(row)
+
+def delete_highlight(highlight_id: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
+        return cursor.rowcount > 0

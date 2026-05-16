@@ -148,19 +148,22 @@ Request payload:
 
 Available modes: `ask`, `explain`, `summarize`, `study_questions`.
 
-## Storage (temporary, pre-database)
+## Storage
+
+Zayn now uses a SQLite database (`data/zayn.sqlite3`) as the workspace index and persistence layer.
 
 | What | Where |
 | --- | --- |
 | Uploaded PDFs | `data/documents/original/{document_id}.pdf` |
 | Extracted JSON | `data/documents/extracted_json/{document_id}.json` |
-| Document manifest | `data/documents/document_manifest.json` |
+| Document Metadata | `documents` table in SQLite |
+| Document Settings | `document_settings` table in SQLite |
+| Reading Progress | `reading_progress` table in SQLite |
+| Assistant History | `assistant_messages` table in SQLite |
+| Notes & Highlights | `notes` & `highlights` tables in SQLite |
 | Segment audio cache | `data/audio_cache/segments/{document_id}__{segment_id}__zayn__{lang}__{hash}.wav` |
 
-All of this is generated runtime state and is git-ignored. The manifest is a
-deliberate stand-in for the SQLite `documents` table and will be replaced when
-the database lands (`engine/db/`). Storage logic is isolated in
-`engine/storage/document_store.py` to make that swap easy.
+The `document_manifest.json` is a legacy compatibility file; on first use, documents are automatically migrated to SQLite. SQLite now tracks metadata, progress, notes, highlights, and assistant messages. Future work will add search, embeddings, a global library, and note export.
 
 ## Validation
 

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel
 
 from engine.storage import document_store
+from engine.db import repository
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompts import SYSTEM_PROMPT, build_user_prompt
@@ -29,6 +30,13 @@ class AskRequest(BaseModel):
 def assistant_status() -> dict:
     """Return the configuration status of the LLM assistant."""
     return get_assistant_status()
+
+@router.get("/documents/{document_id}/assistant/messages")
+def get_assistant_messages(document_id: str) -> list[dict]:
+    """Return chronological message history for a document."""
+    if not document_store.get_manifest_entry(document_id):
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    return repository.get_assistant_messages(document_id)
 
 @router.post("/documents/{document_id}/ask")
 async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
@@ -75,6 +83,19 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         question=payload.question
     )
 
+    if payload.question:
+        # Save user message
+        repository.save_assistant_message(
+            document_id=document_id,
+            role="user",
+            content=payload.question,
+            mode=payload.mode,
+            active_segment_id=payload.active_segment_id,
+            context_segment_ids=included_ids,
+            provider=status["provider"],
+            model=status["model"]
+        )
+
     try:
         answer = await generate_chat_response(SYSTEM_PROMPT, user_prompt)
     except AssistantConfigurationError as exc:
@@ -82,6 +103,18 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     except AssistantGenerationError as exc:
         logger.exception("Assistant generation failed for document %s", document_id)
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    # Save assistant message
+    repository.save_assistant_message(
+        document_id=document_id,
+        role="assistant",
+        content=answer,
+        mode=payload.mode,
+        active_segment_id=payload.active_segment_id,
+        context_segment_ids=included_ids,
+        provider=status["provider"],
+        model=status["model"]
+    )
 
     return {
         "status": "ok",

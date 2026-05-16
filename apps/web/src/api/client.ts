@@ -17,6 +17,12 @@ import type {
   AssistantStatusResponse,
   AskDocumentRequest,
   AskDocumentResponse,
+  ReadingProgress,
+  AssistantMessage,
+  Note,
+  Highlight,
+  CreateNoteRequest,
+  CreateHighlightRequest,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -150,4 +156,66 @@ export function askDocument(
       body: JSON.stringify(payload),
     }
   );
+}
+
+// --- Workspace ---
+
+export function getProgress(documentId: string): Promise<ReadingProgress> {
+  return request<ReadingProgress>(`/documents/${encodeURIComponent(documentId)}/progress`);
+}
+
+export function saveProgress(documentId: string, payload: Partial<ReadingProgress>): Promise<ReadingProgress> {
+  return request<ReadingProgress>(`/documents/${encodeURIComponent(documentId)}/progress`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAssistantMessages(documentId: string): Promise<AssistantMessage[]> {
+  return request<AssistantMessage[]>(`/documents/${encodeURIComponent(documentId)}/assistant/messages`);
+}
+
+export function getNotes(documentId: string): Promise<Note[]> {
+  return request<Note[]>(`/documents/${encodeURIComponent(documentId)}/notes`);
+}
+
+export function createNote(documentId: string, payload: CreateNoteRequest): Promise<Note> {
+  return request<Note>(`/documents/${encodeURIComponent(documentId)}/notes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateNote(documentId: string, noteId: string, payload: { content: string }): Promise<Note> {
+  return request<Note>(`/documents/${encodeURIComponent(documentId)}/notes/${encodeURIComponent(noteId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteNote(documentId: string, noteId: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/documents/${encodeURIComponent(documentId)}/notes/${encodeURIComponent(noteId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function getHighlights(documentId: string): Promise<Highlight[]> {
+  return request<Highlight[]>(`/documents/${encodeURIComponent(documentId)}/highlights`);
+}
+
+export function createHighlight(documentId: string, payload: CreateHighlightRequest): Promise<Highlight> {
+  return request<Highlight>(`/documents/${encodeURIComponent(documentId)}/highlights`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteHighlight(documentId: string, highlightId: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/documents/${encodeURIComponent(documentId)}/highlights/${encodeURIComponent(highlightId)}`, {
+    method: "DELETE",
+  });
 }

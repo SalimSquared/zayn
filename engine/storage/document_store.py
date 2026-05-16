@@ -75,39 +75,48 @@ def load_extracted_json(path: str | Path) -> dict:
     return json.loads(resolve_repo_path(path).read_text(encoding="utf-8"))
 
 
-# --- manifest ---------------------------------------------------------------
-def load_manifest() -> dict:
-    """Load the document manifest, returning an empty dict if absent/corrupt."""
+# --- manifest / database ----------------------------------------------------
+def _migrate_manifest_if_needed() -> None:
+    """Migrate the legacy JSON manifest to SQLite on first use."""
+    from engine.db.schema import init_db
+    from engine.db.repository import list_documents, upsert_document
+
+    init_db()
     if not MANIFEST_PATH.exists():
-        return {}
+        return
+        
     try:
         data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return {}
-
-
-def save_manifest(manifest: dict) -> None:
-    """Persist the document manifest to disk."""
-    ensure_dirs()
-    MANIFEST_PATH.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-
+        if not isinstance(data, dict):
+            return
+            
+        existing_docs = {d["document_id"] for d in list_documents()}
+        
+        for doc_id, entry in data.items():
+            if doc_id not in existing_docs:
+                entry["document_id"] = doc_id
+                upsert_document(entry)
+                
+    except (json.JSONDecodeError, UnicodeDecodeError, Exception):
+        pass
 
 def add_manifest_entry(document_id: str, entry: dict) -> None:
-    """Add or replace a manifest entry for ``document_id``."""
-    manifest = load_manifest()
-    manifest[document_id] = entry
-    save_manifest(manifest)
+    """Add or replace a manifest entry for ``document_id`` in SQLite."""
+    from engine.db.repository import upsert_document
+    _migrate_manifest_if_needed()
+    entry["document_id"] = document_id
+    upsert_document(entry)
 
 
 def get_manifest_entry(document_id: str) -> dict | None:
-    """Return the manifest entry for ``document_id``, or None if absent."""
-    return load_manifest().get(document_id)
+    """Return the manifest entry for ``document_id`` from SQLite, or None if absent."""
+    from engine.db.repository import get_document
+    _migrate_manifest_if_needed()
+    return get_document(document_id)
 
 
 def list_manifest_entries() -> list[dict]:
-    """Return all manifest entries, newest first."""
-    entries = list(load_manifest().values())
-    entries.sort(key=lambda e: e.get("created_at", ""), reverse=True)
-    return entries
+    """Return all manifest entries from SQLite, newest first."""
+    from engine.db.repository import list_documents
+    _migrate_manifest_if_needed()
+    return list_documents()

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import type { AssistantMode, AssistantStatusResponse } from "../types";
+import type { AssistantMode, AssistantStatusResponse, AssistantMessage } from "../types";
+import { getAssistantMessages } from "../api/client";
 import { messageOf } from "../format";
 
 interface AssistantPanelProps {
@@ -19,17 +20,23 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<AssistantMode>("ask");
-  const [response, setResponse] = useState<string | null>(null);
+  const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [isAsking, setIsAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
   const endRef = useRef<HTMLDivElement>(null);
 
-  // Clear when switching documents
+  // Clear when switching documents and load history
   useEffect(() => {
-    setResponse(null);
     setQuestion("");
     setError(null);
+    setMessages([]);
+    
+    if (documentId) {
+      getAssistantMessages(documentId)
+        .then(setMessages)
+        .catch(err => console.warn("Failed to load assistant history", err));
+    }
   }, [documentId]);
 
   async function handleAsk(m: AssistantMode, q?: string) {
@@ -40,15 +47,35 @@ export function AssistantPanel({
 
     setIsAsking(true);
     setError(null);
-    setResponse(null);
+    
+    // Optimistic user message if it's a question
+    if (q?.trim()) {
+      const optimisticMsg: AssistantMessage = {
+        id: "temp_" + Date.now(),
+        document_id: documentId,
+        role: "user",
+        mode: m,
+        content: q,
+        active_segment_id: activeSegmentId,
+        context_segment_ids: null,
+        provider: null,
+        model: null,
+        created_at: new Date().toISOString()
+      };
+      setMessages(prev => [...prev, optimisticMsg]);
+      setQuestion(""); // clear input
+    }
+    
     try {
-      const answer = await onAsk(m, q);
-      setResponse(answer);
+      await onAsk(m, q);
+      // Reload history to get the saved user and assistant messages
+      const msgs = await getAssistantMessages(documentId);
+      setMessages(msgs);
     } catch (err) {
       setError(messageOf(err));
     } finally {
       setIsAsking(false);
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
+      setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
     }
   }
 
@@ -144,12 +171,39 @@ export function AssistantPanel({
               </div>
             )}
 
-            {response && (
-              <div className="assistant-response" style={{ marginTop: "16px", padding: "12px", backgroundColor: "#f5f5f5", borderRadius: "6px", fontSize: "0.9rem", lineHeight: "1.5" }}>
-                <div style={{ fontWeight: "bold", marginBottom: "8px" }}>Zayn says:</div>
-                <div style={{ whiteSpace: "pre-wrap" }}>{response}</div>
-              </div>
-            )}
+            <div className="assistant-history" style={{ marginTop: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+              {messages.length === 0 && !isAsking && (
+                <div style={{ color: "#999", fontSize: "0.85rem", fontStyle: "italic", textAlign: "center", padding: "16px 0" }}>
+                  Ask a question to start studying.
+                </div>
+              )}
+              {messages.map((msg) => (
+                <div 
+                  key={msg.id} 
+                  style={{ 
+                    padding: "12px", 
+                    borderRadius: "6px", 
+                    fontSize: "0.9rem", 
+                    lineHeight: "1.5",
+                    backgroundColor: msg.role === "user" ? "#e6f0ff" : "#f5f5f5",
+                    alignSelf: msg.role === "user" ? "flex-end" : "flex-start",
+                    maxWidth: "95%"
+                  }}
+                >
+                  <div style={{ fontWeight: "bold", marginBottom: "4px", fontSize: "0.8rem", color: "#555" }}>
+                    {msg.role === "user" ? "You" : "Zayn"} 
+                    {msg.mode !== "ask" && msg.role === "user" && <span style={{fontWeight: "normal", opacity: 0.7}}> ({msg.mode})</span>}
+                  </div>
+                  <div style={{ whiteSpace: "pre-wrap" }}>{msg.content}</div>
+                </div>
+              ))}
+              {isAsking && (
+                <div style={{ padding: "12px", borderRadius: "6px", fontSize: "0.9rem", backgroundColor: "#f5f5f5", alignSelf: "flex-start" }}>
+                  <div style={{ fontWeight: "bold", marginBottom: "4px", fontSize: "0.8rem", color: "#555" }}>Zayn</div>
+                  <div style={{ fontStyle: "italic", color: "#888" }}>Thinking...</div>
+                </div>
+              )}
+            </div>
             <div ref={endRef} />
           </div>
         )}

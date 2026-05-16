@@ -182,6 +182,58 @@ export interface AskDocumentResponse {
   model: string;
 }
 
+// --- Workspace Types ---
+
+export interface ReadingProgress {
+  document_id: string;
+  active_segment_id: string | null;
+  current_segment_index: number;
+  playback_rate: number;
+  updated_at: string | null;
+}
+
+export interface AssistantMessage {
+  id: string;
+  document_id: string;
+  role: "user" | "assistant" | "system";
+  mode: string;
+  content: string;
+  active_segment_id: string | null;
+  context_segment_ids: string[] | null;
+  provider: string | null;
+  model: string | null;
+  created_at: string;
+}
+
+export interface Note {
+  id: string;
+  document_id: string;
+  segment_id: string | null;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Highlight {
+  id: string;
+  document_id: string;
+  segment_id: string;
+  color: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CreateNoteRequest {
+  segment_id?: string | null;
+  content: string;
+}
+
+export interface CreateHighlightRequest {
+  segment_id: string;
+  color?: string;
+  note?: string | null;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
-import type { BackendStatus, DocumentSummary, Segment } from "../types";
+import type { BackendStatus, DocumentSummary, Segment, Highlight } from "../types";
 import { formatDate, prettyTitle } from "../format";
 import zaynLogo from "../assets/zayn-logo.png";
 
@@ -12,6 +12,7 @@ interface ReaderViewProps {
   isLoadingSegments: boolean;
   backendStatus: BackendStatus;
   onSelectSegment: (segmentId: string) => void;
+  highlights?: Highlight[];
 }
 
 interface BlockGroup {
@@ -68,6 +69,7 @@ export function ReaderView({
   isLoadingSegments,
   backendStatus,
   onSelectSegment,
+  highlights = [],
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -173,10 +175,16 @@ export function ReaderView({
                   <p key={block.blockId} className="paragraph">
                     {block.segments.map((segment) => {
                       const isActive = segment.id === activeSegmentId;
-                      const className =
+                      let className =
                         "sentence" +
                         (isActive ? " active" : "") +
                         (isActive && isPlaying ? " playing" : "");
+                        
+                      const highlight = highlights.find(h => h.segment_id === segment.id);
+                      if (highlight) {
+                        className += " highlighted";
+                      }
+                      
                       return (
                         <span
                           key={segment.id}
@@ -185,6 +193,7 @@ export function ReaderView({
                           role="button"
                           tabIndex={0}
                           className={className}
+                          style={highlight ? { backgroundColor: "#fffde7" } : undefined}
                           onClick={() => onSelectSegment(segment.id)}
                           onKeyDown={(event) =>
                             handleSegmentKeyDown(event, segment.id)

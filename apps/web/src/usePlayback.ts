@@ -6,7 +6,7 @@
 // Plain React state + refs, no store.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { generateSegmentTts } from "./api/client";
+import { generateSegmentTts, getProgress, saveProgress } from "./api/client";
 import { messageOf } from "./format";
 import type { Segment, SegmentTtsResponse } from "./types";
 
@@ -139,6 +139,45 @@ export function usePlayback(
     },
     [obtainSegmentAudio],
   );
+
+  // Load progress when document changes
+  useEffect(() => {
+    if (!documentId) return;
+    let cancelled = false;
+    
+    getProgress(documentId).then(progress => {
+      if (cancelled) return;
+      if (progress.active_segment_id) {
+        setActiveSegmentId(progress.active_segment_id);
+      }
+      if (progress.playback_rate && PLAYBACK_RATES.includes(progress.playback_rate as any)) {
+        setPlaybackRate(progress.playback_rate);
+        if (audioRef.current) {
+          audioRef.current.playbackRate = progress.playback_rate;
+        }
+      }
+    }).catch(err => {
+      console.warn("[Zayn] Failed to load reading progress", err);
+    });
+    
+    return () => { cancelled = true; };
+  }, [documentId]);
+
+  // Save progress when active segment or rate changes
+  useEffect(() => {
+    if (!documentId) return;
+    const currentRate = rateRef.current;
+    const currentActiveId = activeIdRef.current;
+    
+    const timer = setTimeout(() => {
+      saveProgress(documentId, {
+        active_segment_id: currentActiveId,
+        playback_rate: currentRate,
+      }).catch(err => console.warn("[Zayn] Failed to save progress", err));
+    }, 1000); // Debounce saves
+    
+    return () => clearTimeout(timer);
+  }, [documentId, activeSegmentId, playbackRate]);
 
   // After a segment starts playing, prepare the next PRELOAD_AHEAD segments.
   const schedulePreload = useCallback(

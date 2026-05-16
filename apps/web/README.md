@@ -85,6 +85,7 @@ npm run tauri:build    # desktop: build the Tauri app (Rust release build)
 - Reading Area margin crop and basic text/layout filters in the right panel.
 - Document Intelligence panel for extraction audits and recommendations.
 - "Ask Zayn" assistant panel for document-aware chat (explain, summarize, study questions).
+- Workspace persistence: notes, highlights, and reading progress are saved across sessions.
 
 ## Structure
 

@@ -69,3 +69,8 @@ data/voice_prompts/**/*.m4a
 !data/voice_prompts/profiles/zayn/.gitkeep
 !data/voice_prompts/profiles/zayn/profile.json
 backend.log
+
+data/zayn.sqlite3
+data/zayn.sqlite3-*
+*.sqlite3-wal
+*.sqlite3-shm
