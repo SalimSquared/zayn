@@ -1,7 +1,12 @@
 // Shared frontend types. These mirror the FastAPI backend response shapes
 // (see engine/api/routes/documents.py and engine/api/routes/health.py).
 
-export type BackendStatus = "checking" | "connected" | "offline";
+export type BackendStatus =
+  | "checking"
+  | "starting"
+  | "connected"
+  | "offline"
+  | "error";
 
 export interface HealthResponse {
   status: string;

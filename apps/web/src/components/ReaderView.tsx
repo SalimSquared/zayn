@@ -81,12 +81,12 @@ export function ReaderView({
             ك
           </div>
           <h2 className="reader-empty-title">
-            {backendStatus === "offline"
+            {(backendStatus === "offline" || backendStatus === "error")
               ? "The reading engine is offline"
               : "Welcome to KalamReader"}
           </h2>
           <p className="reader-empty-text">
-            {backendStatus === "offline"
+            {(backendStatus === "offline" || backendStatus === "error")
               ? "Start the local backend, then reload to import and read documents."
               : "Select a document from your library, or import a PDF to begin a calm, structured reading session."}
           </p>

@@ -5,8 +5,10 @@ import { prettyTitle } from "../format";
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
   checking: "Connecting…",
+  starting: "Starting backend…",
   connected: "Connected",
   offline: "Offline",
+  error: "Backend failed to start",
 };
 
 interface SidebarProps {

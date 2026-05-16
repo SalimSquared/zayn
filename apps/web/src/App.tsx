@@ -8,6 +8,7 @@ import {
   listDocuments,
 } from "./api/client";
 import { messageOf } from "./format";
+import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
 import { usePlayback } from "./usePlayback";
 import {
   DEFAULT_FILTER_SETTINGS,
@@ -58,25 +59,62 @@ export default function App() {
     [documents, selectedDocumentId],
   );
 
-  // Initial load: probe the backend, then fetch the document library.
+  // Initial load. In the desktop app, ask the Tauri shell to auto-launch the
+  // backend and poll until it answers; in the browser, a single health check.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        await getHealth();
-      } catch {
-        if (!cancelled) setBackendStatus("offline");
-        return;
-      }
-      if (cancelled) return;
-      setBackendStatus("connected");
+
+    async function loadDocuments(): Promise<void> {
       try {
         const docs = await listDocuments();
         if (!cancelled) setDocuments(docs);
       } catch (error) {
         if (!cancelled) setErrorMessage(messageOf(error));
       }
+    }
+
+    async function waitForHealth(timeoutMs: number): Promise<boolean> {
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline && !cancelled) {
+        try {
+          await getHealth();
+          return true;
+        } catch {
+          await new Promise((resolve) => window.setTimeout(resolve, 700));
+        }
+      }
+      return false;
+    }
+
+    (async () => {
+      if (isDesktopApp()) {
+        setBackendStatus("starting");
+        try {
+          await ensureBackendStarted();
+        } catch {
+          // Launch command failed — still poll, in case a backend is up.
+        }
+        const ready = await waitForHealth(25000);
+        if (cancelled) return;
+        if (ready) {
+          setBackendStatus("connected");
+          await loadDocuments();
+        } else {
+          setBackendStatus("error");
+        }
+      } else {
+        try {
+          await getHealth();
+        } catch {
+          if (!cancelled) setBackendStatus("offline");
+          return;
+        }
+        if (cancelled) return;
+        setBackendStatus("connected");
+        await loadDocuments();
+      }
     })();
+
     return () => {
       cancelled = true;
     };

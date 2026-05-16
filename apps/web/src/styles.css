@@ -140,6 +140,17 @@ button {
 .status-checking .status-dot {
   background: var(--accent);
 }
+.status-starting .status-dot {
+  background: var(--accent);
+  animation: preload-pulse 1.4s ease-in-out infinite;
+}
+.status-error {
+  color: #e0a99a;
+}
+.status-error .status-dot {
+  background: var(--red);
+  box-shadow: 0 0 0 3px rgba(185, 85, 74, 0.2);
+}
 
 .upload-btn {
   padding: 11px 14px;

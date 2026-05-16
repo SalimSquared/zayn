@@ -30,24 +30,36 @@ Then open **http://localhost:5173**.
 
 ## Run as a desktop app (dev)
 
-KalamReader can open in a native Mac window via Tauri. Two terminals:
+KalamReader can open in a native Mac window via Tauri — and it **auto-launches
+the Python backend** for you:
 
 ```
-# Terminal 1 — the backend (still started manually in this phase)
-python3.11 -m engine.api.main
-
-# Terminal 2 — the desktop app
 cd apps/web
 npm run tauri:dev
 ```
 
-`npm run tauri:dev` starts the Vite dev server and opens KalamReader in a
-desktop window. First run compiles the Rust shell and takes a few minutes;
-later runs are fast. Requires the Rust toolchain (`rustc` / `cargo`) and Xcode
-command-line tools.
+`npm run tauri:dev` starts the Vite dev server, opens KalamReader in a desktop
+window, and starts the Python backend automatically if it is not already
+running. The sidebar shows "Starting backend…", then "Connected". First run
+compiles the Rust shell and takes a few minutes; later runs are fast. Requires
+the Rust toolchain (`rustc` / `cargo`) and Xcode command-line tools.
 
-> The Python backend is **still started manually** in this phase. A future
-> mission will bundle and start it automatically as a Tauri sidecar.
+Backend lifecycle in desktop mode:
+
+- If a backend is already running on `127.0.0.1:8765`, the app uses it and does
+  **not** start a second one.
+- If the app started the backend, it stops it again when the app exits. A
+  backend you started yourself is left running.
+- The backend is launched as `python3.11 -m engine.api.main` from the repo
+  root, which the app finds automatically (it walks up to the folder
+  containing `engine/api/main.py`). If detection ever fails, set the repo path
+  explicitly: `KALAM_READER_ROOT=/path/to/kalam-reader npm run tauri:dev`.
+
+You can still run the backend manually if you prefer (e.g. for browser dev):
+
+```
+python3.11 -m engine.api.main
+```
 
 ## Build
 
@@ -106,5 +118,7 @@ State is intentionally simple — `useState` / `useEffect` in `App.tsx` and the
 
 ## Not implemented yet (by design)
 
-- The backend is not yet bundled as a Tauri sidecar — start it manually.
+- The backend auto-launches in dev, but it is not yet **bundled** as a
+  production Tauri sidecar — it still needs a local Python 3.11 environment
+  with the project dependencies installed.
 - No final `.dmg` packaging, no OCR, no Docling, no auth.
