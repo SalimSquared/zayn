@@ -42,3 +42,16 @@ export interface SegmentsResponse {
   document_id: string;
   segments: Segment[];
 }
+
+/** POST /tts/segments/{document_id}/{segment_id} response. */
+export interface SegmentTtsResponse {
+  status: string;
+  document_id: string;
+  segment_id: string;
+  voice_profile: string;
+  language: string;
+  cached: boolean;
+  audio_path: string;
+  audio_url: string;
+  duration_ms: number | null;
+}

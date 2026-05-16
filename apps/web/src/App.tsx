@@ -6,6 +6,7 @@ import {
   listDocuments,
 } from "./api/client";
 import { messageOf } from "./format";
+import { usePlayback } from "./usePlayback";
 import type { BackendStatus, DocumentSummary, Segment } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
@@ -19,11 +20,12 @@ export default function App() {
     null,
   );
   const [segments, setSegments] = useState<Segment[]>([]);
-  const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const playback = usePlayback(selectedDocumentId, segments);
 
   const selectedDocument = useMemo(
     () =>
@@ -64,7 +66,6 @@ export default function App() {
 
   const openDocument = useCallback(async (documentId: string) => {
     setSelectedDocumentId(documentId);
-    setActiveSegmentId(null);
     setSegments([]);
     setErrorMessage(null);
     setIsLoadingSegments(true);
@@ -100,11 +101,26 @@ export default function App() {
     [openDocument],
   );
 
-  const toast = errorMessage
-    ? { kind: "error" as const, text: errorMessage }
-    : successMessage
-      ? { kind: "success" as const, text: successMessage }
-      : null;
+  // One toast slot; playback errors take priority, then import errors/success.
+  const toast = playback.playbackError
+    ? {
+        kind: "error" as const,
+        text: playback.playbackError,
+        onClose: playback.dismissError,
+      }
+    : errorMessage
+      ? {
+          kind: "error" as const,
+          text: errorMessage,
+          onClose: () => setErrorMessage(null),
+        }
+      : successMessage
+        ? {
+            kind: "success" as const,
+            text: successMessage,
+            onClose: () => setSuccessMessage(null),
+          }
+        : null;
 
   return (
     <div className="app">
@@ -119,13 +135,14 @@ export default function App() {
       <ReaderView
         document={selectedDocument}
         segments={segments}
-        activeSegmentId={activeSegmentId}
+        activeSegmentId={playback.activeSegmentId}
+        isPlaying={playback.isPlaying}
         isLoadingSegments={isLoadingSegments}
         backendStatus={backendStatus}
-        onSelectSegment={setActiveSegmentId}
+        onSelectSegment={playback.selectSegment}
       />
       <SettingsPanel />
-      <PlaybackBar />
+      <PlaybackBar playback={playback} />
 
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status">
@@ -134,10 +151,7 @@ export default function App() {
             type="button"
             className="toast-close"
             aria-label="Dismiss"
-            onClick={() => {
-              setErrorMessage(null);
-              setSuccessMessage(null);
-            }}
+            onClick={toast.onClose}
           >
             ×
           </button>

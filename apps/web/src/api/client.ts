@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   ImportDocumentResponse,
   SegmentsResponse,
+  SegmentTtsResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -57,5 +58,16 @@ export function getDocumentSegments(
 ): Promise<SegmentsResponse> {
   return request<SegmentsResponse>(
     `/documents/${encodeURIComponent(documentId)}/segments`,
+  );
+}
+
+/** Generate (or reuse cached) Zayn TTS audio for a single segment. */
+export function generateSegmentTts(
+  documentId: string,
+  segmentId: string,
+): Promise<SegmentTtsResponse> {
+  return request<SegmentTtsResponse>(
+    `/tts/segments/${encodeURIComponent(documentId)}/${encodeURIComponent(segmentId)}`,
+    { method: "POST" },
   );
 }

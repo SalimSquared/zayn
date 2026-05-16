@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import type { BackendStatus, DocumentSummary, Segment } from "../types";
 import { formatDate, prettyTitle } from "../format";
@@ -6,6 +7,7 @@ interface ReaderViewProps {
   document: DocumentSummary | null;
   segments: Segment[];
   activeSegmentId: string | null;
+  isPlaying: boolean;
   isLoadingSegments: boolean;
   backendStatus: BackendStatus;
   onSelectSegment: (segmentId: string) => void;
@@ -44,10 +46,33 @@ export function ReaderView({
   document,
   segments,
   activeSegmentId,
+  isPlaying,
   isLoadingSegments,
   backendStatus,
   onSelectSegment,
 }: ReaderViewProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Keep the active segment in view as playback advances — but only scroll
+  // when it is actually off-screen, so clicking a visible segment is calm.
+  useEffect(() => {
+    if (!activeSegmentId) return;
+    const container = scrollRef.current;
+    if (!container) return;
+    const element = container.querySelector(
+      `[data-segment-id="${CSS.escape(activeSegmentId)}"]`,
+    );
+    if (!(element instanceof HTMLElement)) return;
+    const containerRect = container.getBoundingClientRect();
+    const elementRect = element.getBoundingClientRect();
+    const fullyVisible =
+      elementRect.top >= containerRect.top &&
+      elementRect.bottom <= containerRect.bottom;
+    if (!fullyVisible) {
+      element.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [activeSegmentId]);
+
   if (!document) {
     return (
       <main className="reader">
@@ -105,7 +130,7 @@ export function ReaderView({
         </div>
       </header>
 
-      <div className="reader-scroll">
+      <div className="reader-scroll" ref={scrollRef}>
         <div className="reader-inner">
           {isLoadingSegments ? (
             <p className="reader-loading">Loading the reading stream…</p>
@@ -128,6 +153,10 @@ export function ReaderView({
                   <p key={block.blockId} className="paragraph">
                     {block.segments.map((segment) => {
                       const isActive = segment.id === activeSegmentId;
+                      const className =
+                        "sentence" +
+                        (isActive ? " active" : "") +
+                        (isActive && isPlaying ? " playing" : "");
                       return (
                         <span
                           key={segment.id}
@@ -135,7 +164,7 @@ export function ReaderView({
                           dir="auto"
                           role="button"
                           tabIndex={0}
-                          className={`sentence${isActive ? " active" : ""}`}
+                          className={className}
                           onClick={() => onSelectSegment(segment.id)}
                           onKeyDown={(event) =>
                             handleSegmentKeyDown(event, segment.id)
