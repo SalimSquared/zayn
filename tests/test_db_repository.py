@@ -71,7 +71,8 @@ def test_notes_and_highlights():
     assert len(repository.get_highlights(doc_id)) == 0
 
 def test_assistant_messages():
-    doc_id = "test_doc_4"
+    import uuid
+    doc_id = f"test_doc_4_{uuid.uuid4().hex}"
     repository.upsert_document({"document_id": doc_id, "original_filename": "assistant.pdf"})
     
     msg = repository.save_assistant_message(

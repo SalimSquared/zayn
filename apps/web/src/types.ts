@@ -178,8 +178,27 @@ export interface AskDocumentResponse {
   document_id: string;
   active_segment_id?: string;
   context_segment_ids: string[];
+  retrieval_used: boolean;
+  retrieved_segment_ids: string[];
   provider: string;
   model: string;
+}
+
+// --- Search Types ---
+
+export interface SearchSegmentResult {
+  segment_id: string;
+  page_number: number;
+  block_id: string;
+  segment_index: number;
+  text: string;
+  score: number;
+}
+
+export interface DocumentSearchResponse {
+  document_id: string;
+  query: string;
+  results: SearchSegmentResult[];
 }
 
 // --- Workspace Types ---

@@ -22,6 +22,7 @@ from engine.document_parser.base import VALID_PARSERS, ParserUnavailableError
 from engine.document_parser.parser_registry import parse_pdf
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
+from engine.db import repository
 
 logger = logging.getLogger("zayn.documents")
 
@@ -115,6 +116,7 @@ async def import_document(
         "created_at": document_store.utc_now_iso(),
     }
     document_store.add_manifest_entry(document_id, entry)
+    repository.rebuild_segment_index(document_id, parsed.get("segments", []))
     return {"status": "ok", **entry}
 
 
@@ -170,6 +172,7 @@ def apply_document_filters(
     document_store.save_extracted_json(document_id, parsed)
     entry["filter_settings"] = result["settings"]
     document_store.add_manifest_entry(document_id, entry)
+    repository.rebuild_segment_index(document_id, parsed.get("segments", []))
 
     stats = result["stats"]
     logger.info(
@@ -265,6 +268,7 @@ def reprocess_document(
     entry["parser"] = parsed["document"].get("parser", parser)
     
     document_store.add_manifest_entry(document_id, entry)
+    repository.rebuild_segment_index(document_id, parsed.get("segments", []))
     
     return {
         "status": "ok",
@@ -272,4 +276,22 @@ def reprocess_document(
         "parser": entry["parser"],
         "page_count": entry["page_count"],
         "segment_count": entry["segment_count"],
+    }
+
+
+@router.get("/{document_id}/search")
+def search_document(document_id: str, q: str, limit: int = 10) -> dict:
+    """Search for text within a document's segments."""
+    if not q or not q.strip():
+        raise HTTPException(status_code=400, detail="Search query 'q' cannot be empty.")
+        
+    entry = document_store.get_manifest_entry(document_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+
+    results = repository.search_document_segments(document_id, q.strip(), limit=limit)
+    return {
+        "document_id": document_id,
+        "query": q.strip(),
+        "results": results
     }

@@ -65,6 +65,15 @@ CREATE TABLE IF NOT EXISTS highlights (
     created_at TEXT,
     FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE
 );
+
+CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
+    document_id UNINDEXED,
+    segment_id UNINDEXED,
+    page_number UNINDEXED,
+    block_id UNINDEXED,
+    segment_index UNINDEXED,
+    text
+);
 """
 
 def init_db():

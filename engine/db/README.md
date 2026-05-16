@@ -5,8 +5,8 @@ SQLite persistence layer for the Zayn workspace.
 Zayn is a persistent study workspace. When you import a document, its metadata, reading progress, assistant chat history, study notes, and highlights are stored locally in SQLite.
 
 - `connection.py` configures the SQLite connection.
-- `schema.py` defines the tables (documents, reading_progress, assistant_messages, notes, highlights).
-- `repository.py` provides the data access layer.
+- `schema.py` defines the tables (documents, reading_progress, assistant_messages, notes, highlights) and the FTS5 virtual table (`segments_fts`).
+- `repository.py` provides the data access layer and handles FTS indexing during import/filtering.
 
 ## Note on Files
 

@@ -195,12 +195,19 @@ export function AssistantPanel({
                     {msg.mode !== "ask" && msg.role === "user" && <span style={{fontWeight: "normal", opacity: 0.7}}> ({msg.mode})</span>}
                   </div>
                   <div style={{ whiteSpace: "pre-wrap" }}>{msg.content}</div>
+                  {msg.role === "assistant" && msg.context_segment_ids && msg.context_segment_ids.length > 0 && (
+                    <div style={{ marginTop: "6px", fontSize: "0.75rem", color: "#888", fontStyle: "italic" }}>
+                      Used {msg.context_segment_ids.length} document segment{msg.context_segment_ids.length === 1 ? "" : "s"}
+                    </div>
+                  )}
                 </div>
               ))}
               {isAsking && (
                 <div style={{ padding: "12px", borderRadius: "6px", fontSize: "0.9rem", backgroundColor: "#f5f5f5", alignSelf: "flex-start" }}>
                   <div style={{ fontWeight: "bold", marginBottom: "4px", fontSize: "0.8rem", color: "#555" }}>Zayn</div>
-                  <div style={{ fontStyle: "italic", color: "#888" }}>Thinking...</div>
+                  <div style={{ fontStyle: "italic", color: "#888" }}>
+                    {mode === "ask" ? "Searching document context..." : "Thinking..."}
+                  </div>
                 </div>
               )}
             </div>

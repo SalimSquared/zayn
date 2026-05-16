@@ -13,12 +13,12 @@ def test_context_builder():
     ]
     
     # Mode summarize without active segment gets start of doc
-    context, ids = build_context(segments, mode="summarize")
+    context, ids, retrieved = build_context(segments, document_id="doc_1", mode="summarize")
     assert "s0" in ids
     assert "s1" in ids
     
     # Ask mode with active segment targets neighborhood
-    context, ids = build_context(segments, active_segment_id="s10", mode="ask")
+    context, ids, retrieved = build_context(segments, document_id="doc_1", active_segment_id="s10", mode="ask")
     assert "s5" in ids  # 5 before
     assert "s10" in ids # the active one
     assert "s15" in ids # 5 after

@@ -23,6 +23,7 @@ import type {
   Highlight,
   CreateNoteRequest,
   CreateHighlightRequest,
+  DocumentSearchResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -156,6 +157,29 @@ export function askDocument(
       body: JSON.stringify(payload),
     }
   );
+}
+
+export function searchDocumentSegments(
+  documentId: string,
+  query: string,
+  limit: number = 10
+): Promise<DocumentSearchResponse> {
+  const url = new URL(`${API_BASE}/documents/${encodeURIComponent(documentId)}/search`);
+  url.searchParams.append("q", query);
+  url.searchParams.append("limit", limit.toString());
+  
+  return fetch(url.toString())
+    .then(async res => {
+      if (!res.ok) {
+        let detail = `Search failed (${res.status})`;
+        try {
+          const body = await res.json();
+          if (body && typeof body.detail === "string") detail = body.detail;
+        } catch {}
+        throw new Error(detail);
+      }
+      return res.json() as Promise<DocumentSearchResponse>;
+    });
 }
 
 // --- Workspace ---

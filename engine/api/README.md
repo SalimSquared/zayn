@@ -133,6 +133,27 @@ curl -L http://127.0.0.1:8765/audio/segments/{audio_filename} -o segment.wav
 
 Returns whether the study assistant is configured, along with its provider/model details if so.
 
+### `GET /documents/{document_id}/search`
+
+Search for text within a document's segments. Returns top matching segments with their text and page numbers. Uses SQLite FTS5.
+
+```json
+{
+  "document_id": "...",
+  "query": "hijrah",
+  "results": [
+    {
+      "segment_id": "p1_b2_s1",
+      "page_number": 1,
+      "block_id": "p1_b2",
+      "segment_index": 1,
+      "text": "The Concept of Hijrah",
+      "score": -0.8
+    }
+  ]
+}
+```
+
 ### `POST /documents/{document_id}/ask`
 
 Asks the document-aware study assistant a question based on extracted context.

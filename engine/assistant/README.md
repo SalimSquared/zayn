@@ -24,4 +24,4 @@ If no API key is provided, the assistant degrades gracefully and reports itself 
 
 ## Architecture
 
-This is "Study Assistant v1". It uses simple proximity-based context building (grabbing nearby segments) rather than full embeddings/RAG. This ensures fast, deterministic, and accurate responses for specific passages without needing a vector database. Future phases may introduce embeddings and full-document search.
+This is "Study Assistant v1". It uses simple proximity-based context building (grabbing nearby segments) for selections, and **SQLite FTS5** lexical full-text search to retrieve segments across the document when the user asks a specific question. This ensures fast, deterministic, and accurate responses for specific passages without needing an external vector database or complex embeddings yet. Future phases may introduce semantic embeddings and cross-document global research.

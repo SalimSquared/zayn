@@ -2,6 +2,7 @@
 
 import json
 import uuid
+import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -199,3 +200,57 @@ def delete_highlight(highlight_id: str) -> bool:
     with get_connection() as conn:
         cursor = conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
         return cursor.rowcount > 0
+
+# --- Search ---
+
+def rebuild_segment_index(document_id: str, segments: List[Dict[str, Any]]) -> None:
+    with get_connection() as conn:
+        try:
+            conn.execute("DELETE FROM segments_fts WHERE document_id = ?", (document_id,))
+            for seg in segments:
+                if seg.get("is_skipped"):
+                    continue
+                text = seg.get("clean_tts_text") or seg.get("display_text") or seg.get("original_text", "")
+                if not text.strip():
+                    continue
+                conn.execute("""
+                    INSERT INTO segments_fts (document_id, segment_id, page_number, block_id, segment_index, text)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                """, (
+                    document_id,
+                    seg.get("id"),
+                    seg.get("page_number"),
+                    seg.get("block_id"),
+                    seg.get("segment_index"),
+                    text
+                ))
+        except sqlite3.OperationalError as e:
+            import logging
+            logging.getLogger("zayn.db").warning(f"FTS5 rebuild failed (is FTS5 enabled?): {e}")
+
+def search_document_segments(document_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    if not query.strip():
+        return []
+    with get_connection() as conn:
+        # FTS5 search
+        clean_query = query.replace('"', '""')
+        match_expr = f'"{clean_query}"'
+        
+        try:
+            rows = conn.execute("""
+                SELECT document_id, segment_id, page_number, block_id, segment_index, text, rank as score
+                FROM segments_fts 
+                WHERE document_id = ? AND segments_fts MATCH ? 
+                ORDER BY rank 
+                LIMIT ?
+            """, (document_id, match_expr, limit)).fetchall()
+            return [dict(row) for row in rows]
+        except sqlite3.OperationalError:
+            # Fallback to LIKE if FTS5 syntax fails or table is missing
+            rows = conn.execute("""
+                SELECT document_id, segment_id, page_number, block_id, segment_index, text, 1.0 as score
+                FROM segments_fts
+                WHERE document_id = ? AND text LIKE ?
+                LIMIT ?
+            """, (document_id, f'%{query}%', limit)).fetchall()
+            return [dict(row) for row in rows]

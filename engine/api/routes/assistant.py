@@ -67,10 +67,12 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     
     document_title = parsed.get("document", {}).get("title", entry.get("original_filename", "Document"))
 
-    context_text, included_ids = build_context(
-        segments=segments, 
+    context_text, included_ids, retrieved_ids = build_context(
+        segments=segments,
+        document_id=document_id,
         active_segment_id=payload.active_segment_id, 
-        mode=payload.mode
+        mode=payload.mode,
+        question=payload.question
     )
 
     if not context_text:
@@ -123,6 +125,8 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "document_id": document_id,
         "active_segment_id": payload.active_segment_id,
         "context_segment_ids": included_ids,
+        "retrieval_used": len(retrieved_ids) > 0,
+        "retrieved_segment_ids": retrieved_ids,
         "provider": status["provider"],
         "model": status["model"]
     }

@@ -84,8 +84,9 @@ npm run tauri:build    # desktop: build the Tauri app (Rust release build)
   auto-advance, active-sentence highlighting, and upcoming-segment preloading.
 - Reading Area margin crop and basic text/layout filters in the right panel.
 - Document Intelligence panel for extraction audits and recommendations.
-- "Ask Zayn" assistant panel for document-aware chat (explain, summarize, study questions).
+- "Ask Zayn" assistant panel for document-aware chat (explain, summarize, study questions). It now uses lexical full-text retrieval behind the scenes for asking questions.
 - Workspace persistence: notes, highlights, and reading progress are saved across sessions.
+- In-document search using SQLite FTS5.
 
 ## Structure
 

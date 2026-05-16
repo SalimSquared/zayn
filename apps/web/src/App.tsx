@@ -31,6 +31,7 @@ import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { AssistantPanel } from "./components/AssistantPanel";
+import { SearchPanel } from "./components/SearchPanel";
 import { StudyNotesPanel } from "./components/StudyNotesPanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 
@@ -319,6 +320,11 @@ export default function App() {
         parserStatus={parserStatus}
         onReprocess={handleReprocess}
         isReprocessing={isReprocessing}
+      />
+      <SearchPanel 
+        documentSelected={selectedDocumentId !== null}
+        documentId={selectedDocumentId}
+        onSelectResult={(segmentId) => playback.selectSegment(segmentId)}
       />
       <AssistantPanel
         documentSelected={selectedDocumentId !== null}
