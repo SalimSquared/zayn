@@ -24,6 +24,10 @@ data/documents/original/*
 !data/documents/extracted_json/.gitkeep
 !data/documents/original/.gitkeep
 
+# Runtime document manifest — generated state, pre-SQLite (already covered by
+# data/documents/* above; listed explicitly so the intent is clear).
+data/documents/document_manifest.json
+
 # Voice Lab generated audio + reports — keep folder structure only.
 # (data/audio_cache/* above already ignores generated .wav files, including
 #  data/audio_cache/*.wav; these rules re-include the placeholder dirs.)
