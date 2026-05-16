@@ -20,14 +20,16 @@ Liveness check. Returns `{"status": "ok", "app": "Zayn"}`.
 
 ### `POST /documents/import`
 
-Upload a PDF as `multipart/form-data` with a field named `file`. The backend
-stores the original PDF, parses it with the PyMuPDF parser
+Upload a PDF as `multipart/form-data` with a field named `file`, and an
+optional `parser` field (`pymupdf` — default, `docling`, or `auto`). The
+backend stores the original PDF, parses it with the chosen backend
 (`engine/document_parser/`), saves the structured JSON, and records the
 document in the manifest.
 
 ```
 curl -X POST "http://127.0.0.1:8765/documents/import" \
-  -F "file=@tests/fixtures/pdfs/simple_two_page_test.pdf"
+  -F "file=@tests/fixtures/pdfs/simple_two_page_test.pdf" \
+  -F "parser=pymupdf"
 ```
 
 Response:

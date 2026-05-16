@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import type { BackendStatus, DocumentSummary } from "../types";
+import type { BackendStatus, DocumentSummary, ParserChoice } from "../types";
 import { prettyTitle } from "../format";
 import zaynLogo from "../assets/zayn-logo.png";
 
@@ -12,13 +12,19 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
   error: "Backend failed to start",
 };
 
+const PARSER_OPTIONS: { value: ParserChoice; label: string }[] = [
+  { value: "pymupdf", label: "Fast · PyMuPDF" },
+  { value: "docling", label: "Advanced · Docling" },
+  { value: "auto", label: "Auto" },
+];
+
 interface SidebarProps {
   backendStatus: BackendStatus;
   documents: DocumentSummary[];
   selectedDocumentId: string | null;
   isUploading: boolean;
   onSelectDocument: (documentId: string) => void;
-  onUpload: (file: File) => void;
+  onUpload: (file: File, parser: ParserChoice) => void;
 }
 
 export function Sidebar({
@@ -30,10 +36,11 @@ export function Sidebar({
   onUpload,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [parser, setParser] = useState<ParserChoice>("pymupdf");
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) onUpload(file);
+    if (file) onUpload(file, parser);
     // Reset so selecting the same file again still fires onChange.
     event.target.value = "";
   }
@@ -59,14 +66,32 @@ export function Sidebar({
         <span>{STATUS_LABEL[backendStatus]}</span>
       </div>
 
-      <button
-        type="button"
-        className="upload-btn"
-        onClick={() => fileInputRef.current?.click()}
-        disabled={uploadDisabled}
-      >
-        {isUploading ? "Importing…" : "Import PDF"}
-      </button>
+      <div className="upload-area">
+        <button
+          type="button"
+          className="upload-btn"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={uploadDisabled}
+        >
+          {isUploading ? "Importing…" : "Import PDF"}
+        </button>
+        <label className="parser-select-wrap">
+          <span className="parser-select-label">Parser</span>
+          <select
+            className="parser-select"
+            value={parser}
+            onChange={(event) =>
+              setParser(event.target.value as ParserChoice)}
+            disabled={uploadDisabled}
+          >
+            {PARSER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -102,6 +127,7 @@ export function Sidebar({
                     </span>
                     <span className="doc-meta">
                       {doc.page_count} pages · {doc.segment_count} segments
+                      {doc.parser ? ` · ${doc.parser}` : ""}
                     </span>
                   </button>
                 </li>

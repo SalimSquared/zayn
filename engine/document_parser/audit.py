@@ -19,6 +19,7 @@ Flags: --top --bottom --left --right (margin %), --apply-default-filters,
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import statistics
 import unicodedata
@@ -29,7 +30,8 @@ from pathlib import Path
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters
 from engine.filters.reading_area import looks_like_page_number, normalize_edge_text
 
-from .pymupdf_parser import parse_pdf_to_document_json
+from .base import PARSER_DOCLING, PARSER_PYMUPDF, VALID_PARSERS, ParserError
+from .parser_registry import parse_pdf
 
 # engine/document_parser/audit.py -> parents[2] = repo root
 REPO_ROOT = Path(__file__).parents[2]
@@ -563,16 +565,20 @@ def _repo_rel(path: Path) -> str:
         return str(path)
 
 
-def run_audit(pdf_path: Path, args: argparse.Namespace) -> tuple[Path, Path]:
-    """Parse, audit, and write the Markdown + JSON reports. Returns their paths."""
-    parsed = parse_pdf_to_document_json(pdf_path)
-    report = build_report(parsed, args)
-
+def _resolve_output_dir(args: argparse.Namespace) -> Path:
     output_dir = Path(args.output_dir)
     if not output_dir.is_absolute():
         output_dir = (Path.cwd() / output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
+    return output_dir
 
+
+def run_audit(pdf_path: Path, args: argparse.Namespace) -> tuple[Path, Path]:
+    """Parse, audit, and write the Markdown + JSON reports. Returns their paths."""
+    parsed = parse_pdf(pdf_path, parser=getattr(args, "parser", PARSER_PYMUPDF))
+    report = build_report(parsed, args)
+
+    output_dir = _resolve_output_dir(args)
     stem = pdf_path.stem
     md_path = output_dir / f"{stem}__audit.md"
     json_path = output_dir / f"{stem}__audit.json"
@@ -582,10 +588,110 @@ def run_audit(pdf_path: Path, args: argparse.Namespace) -> tuple[Path, Path]:
     return md_path, json_path
 
 
+def run_comparison(pdf_path: Path, args: argparse.Namespace) -> tuple[Path, Path]:
+    """Parse with PyMuPDF and Docling, write a side-by-side comparison report."""
+    comparison: dict = {
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "source_path": str(pdf_path),
+        "parsers": {},
+    }
+    for parser_name in (PARSER_PYMUPDF, PARSER_DOCLING):
+        try:
+            report = build_report(
+                parse_pdf(pdf_path, parser=parser_name), args)
+            comparison["parsers"][parser_name] = {
+                "ok": True,
+                "page_count": report["stats"]["page_count"],
+                "block_count": report["stats"]["block_count"],
+                "segment_count": report["stats"]["segment_count"],
+                "avg_chars_per_page": report["stats"]["avg_chars_per_page"],
+                "repeated_headers_footers":
+                    len(report["repeated_headers_footers"]),
+                "recommendation": report["recommendation"]["verdict"],
+                "sample_segments": report["sample_segments"][:3],
+            }
+        except ParserError as exc:
+            comparison["parsers"][parser_name] = {"ok": False,
+                                                  "error": str(exc)}
+
+    output_dir = _resolve_output_dir(args)
+    stem = pdf_path.stem
+    md_path = output_dir / f"{stem}__compare.md"
+    json_path = output_dir / f"{stem}__compare.json"
+    md_path.write_text(
+        render_comparison_markdown(comparison), encoding="utf-8")
+    json_path.write_text(
+        json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8")
+    return md_path, json_path
+
+
+def render_comparison_markdown(comparison: dict) -> str:
+    """Render a small side-by-side PyMuPDF vs Docling comparison report."""
+    esc = html.escape
+    lines: list[str] = []
+    lines.append("# Zayn Parser Comparison — PyMuPDF vs Docling")
+    lines.append("")
+    lines.append(f"- **Source PDF:** `{comparison['source_path']}`")
+    lines.append(f"- **Generated:** {comparison['generated_at']}")
+    lines.append("")
+
+    parsers = comparison["parsers"]
+    ok_parsers = [p for p in (PARSER_PYMUPDF, PARSER_DOCLING)
+                  if parsers.get(p, {}).get("ok")]
+
+    lines.append("## Summary")
+    lines.append("")
+    lines.append("| Metric | PyMuPDF | Docling |")
+    lines.append("| --- | --- | --- |")
+
+    def cell(parser_name: str, key: str) -> str:
+        info = parsers.get(parser_name, {})
+        return str(info.get(key, "—")) if info.get("ok") else "—"
+
+    for label, key in (
+        ("Pages", "page_count"),
+        ("Blocks", "block_count"),
+        ("Segments", "segment_count"),
+        ("Avg chars / page", "avg_chars_per_page"),
+        ("Repeated header/footer candidates", "repeated_headers_footers"),
+        ("Recommendation", "recommendation"),
+    ):
+        lines.append(
+            f"| {label} | {cell(PARSER_PYMUPDF, key)} | "
+            f"{cell(PARSER_DOCLING, key)} |")
+    lines.append("")
+
+    for parser_name in (PARSER_PYMUPDF, PARSER_DOCLING):
+        info = parsers.get(parser_name, {})
+        lines.append(f"## {parser_name}")
+        lines.append("")
+        if not info.get("ok"):
+            lines.append(f"Parser unavailable / failed: {esc(info.get('error', ''))}")
+            lines.append("")
+            continue
+        lines.append("First segments:")
+        for seg in info.get("sample_segments", []):
+            lines.append(
+                f"- `[{seg['id']}]` ({seg['language']}) "
+                f"{esc(_preview(seg['text']))}")
+        lines.append("")
+
+    if len(ok_parsers) < 2:
+        lines.append("> Only one parser produced a result — the comparison is "
+                     "partial. See the unavailable parser's note above.")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Audit a PDF's extraction quality with the PyMuPDF parser.")
+        description="Audit a PDF's extraction quality (PyMuPDF or Docling).")
     parser.add_argument("pdf_path", help="Path to the PDF file to audit.")
+    parser.add_argument("--parser", default=PARSER_PYMUPDF, choices=VALID_PARSERS,
+                        help="Parser backend to audit with (default: pymupdf).")
+    parser.add_argument("--compare-parsers", action="store_true",
+                        dest="compare_parsers",
+                        help="Audit with PyMuPDF and Docling and compare them.")
     parser.add_argument("--top", type=float, default=0.0,
                         help="Top Reading Area margin percent to simulate.")
     parser.add_argument("--bottom", type=float, default=0.0,
@@ -614,13 +720,20 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        md_path, json_path = run_audit(pdf_path, args)
+        if args.compare_parsers:
+            md_path, json_path = run_comparison(pdf_path, args)
+            print(f"Compared parsers: {pdf_path}")
+        else:
+            md_path, json_path = run_audit(pdf_path, args)
+            print(f"Audited ({args.parser}): {pdf_path}")
+    except ParserError as exc:
+        print(f"ERROR: {exc}")
+        return 1
     except Exception as exc:  # noqa: BLE001 - report cleanly
         print(f"ERROR: audit failed for {pdf_path}: "
               f"{type(exc).__name__}: {exc}")
         return 1
 
-    print(f"Audited: {pdf_path}")
     print(f"Markdown report: {_repo_rel(md_path)}")
     print(f"JSON report:     {_repo_rel(json_path)}")
     return 0

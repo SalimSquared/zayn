@@ -8,6 +8,9 @@ export type BackendStatus =
   | "offline"
   | "error";
 
+/** PDF parser backend chosen at import time. */
+export type ParserChoice = "pymupdf" | "docling" | "auto";
+
 export interface HealthResponse {
   status: string;
   app: string;

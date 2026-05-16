@@ -16,9 +16,10 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, File, HTTPException, UploadFile
+from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 
-from engine.document_parser.pymupdf_parser import parse_pdf_to_document_json
+from engine.document_parser.base import VALID_PARSERS, ParserUnavailableError
+from engine.document_parser.parser_registry import parse_pdf
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
 
@@ -57,14 +58,26 @@ def _load_document(document_id: str) -> tuple[dict, dict]:
 
 
 @router.post("/import")
-async def import_document(file: UploadFile | None = File(default=None)) -> dict:
-    """Import a PDF: store the original, parse it, save extracted JSON."""
+async def import_document(
+    file: UploadFile | None = File(default=None),
+    parser: str = Form(default="pymupdf"),
+) -> dict:
+    """Import a PDF: store the original, parse it, save extracted JSON.
+
+    The ``parser`` form field selects the backend: ``pymupdf`` (default),
+    ``docling``, or ``auto``.
+    """
     if file is None or not file.filename:
         raise HTTPException(status_code=400, detail="No file was uploaded.")
     original_filename = file.filename
     if not original_filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=400, detail="Only .pdf files are supported.")
+    if parser not in VALID_PARSERS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unknown parser '{parser}'. Valid parsers: "
+                   f"{', '.join(VALID_PARSERS)}.")
 
     try:
         contents = await file.read()
@@ -77,9 +90,13 @@ async def import_document(file: UploadFile | None = File(default=None)) -> dict:
     stored_pdf_path = document_store.save_original_pdf(document_id, contents)
 
     try:
-        parsed = parse_pdf_to_document_json(stored_pdf_path)
+        parsed = parse_pdf(stored_pdf_path, parser=parser)
+    except ParserUnavailableError as exc:
+        # e.g. parser=docling requested but Docling is not usable here.
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - report cleanly, log the detail
-        logger.exception("PDF parsing failed for %s", original_filename)
+        logger.exception(
+            "PDF parsing failed for %s (parser=%s)", original_filename, parser)
         raise HTTPException(
             status_code=500,
             detail=f"Failed to parse PDF ({type(exc).__name__}).") from exc
@@ -94,7 +111,7 @@ async def import_document(file: UploadFile | None = File(default=None)) -> dict:
         "page_count": parsed["document"]["page_count"],
         "block_count": sum(len(page["blocks"]) for page in parsed["pages"]),
         "segment_count": len(parsed["segments"]),
-        "parser": "pymupdf",
+        "parser": parsed["document"].get("parser", parser),
         "created_at": document_store.utc_now_iso(),
     }
     document_store.add_manifest_entry(document_id, entry)

@@ -1,12 +1,7 @@
 # engine/document_parser/
 
-Document parsing for Zayn. This folder currently holds the **Phase 0
-Spike C** parser: digital-PDF text extraction with **PyMuPDF**.
-
-## What this spike does
-
-Given a PDF, it extracts structured text into the non-negotiable Zayn
-shape — it never flattens the PDF into one giant string:
+Document parsing for Zayn. Every parser extracts a PDF into the
+non-negotiable Zayn shape — it never flattens the PDF into one giant string:
 
 ```
 document
@@ -15,12 +10,42 @@ document
             -> segments (sentence-like reading units)
 ```
 
+## Parser backends
+
+Zayn supports multiple parser backends behind one registry
+(`parse_pdf(pdf_path, parser=...)`):
+
+| Parser | When to use |
+| --- | --- |
+| `pymupdf` | **Fast default.** Clean, selectable-text PDFs. |
+| `docling` | **Advanced.** Complex layouts — multi-column, tables, headers/footers, harder academic/textbook PDFs. Optional backend. |
+| `auto` | Simple routing: PyMuPDF first, escalates to Docling if the result looks sparse *and* Docling is available. |
+
+PyMuPDF stays the fast default. Docling
+([docling-project/docling](https://github.com/docling-project/docling)) is
+**MIT-licensed** — preferred over GPL tools like Marker/Surya. A future phase
+adds an OCR / VLM fallback for scanned PDFs; the registry interface is built to
+accept it the same way.
+
+> **Docling availability:** Docling and Chatterbox-TTS pin **conflicting
+> `torch` versions** (Docling wants torch 2.12 / transformers 5.8 / numpy 2.x;
+> Chatterbox needs torch 2.6 / transformers 5.2 / numpy 1.x). They cannot share
+> one Python environment. In an environment set up for TTS, `parser=docling`
+> reports unavailable and Zayn keeps working on PyMuPDF. To use Docling,
+> install it in a **separate / isolated** Python environment. `docling` is
+> therefore **not** in `requirements.txt`.
+
 Files:
 
+- `base.py` — the parser contract: valid parser names, `ParserError`,
+  `ParserUnavailableError`.
+- `parser_registry.py` — `parse_pdf(pdf_path, parser=...)` dispatch + `auto`
+  routing, and `parser_status()`.
+- `pymupdf_parser.py` — the PyMuPDF backend. `parse_pdf_to_document_json()`.
+- `docling_parser.py` — the optional Docling adapter. `is_docling_available()`,
+  `parse_pdf_to_document_json_docling()`.
 - `schemas.py` — typed dataclasses for `BBox`, `Block`, `Page`, `Segment`,
   `DocumentMeta`, `ParsedDocument`.
-- `pymupdf_parser.py` — the parser and its CLI. Key function:
-  `parse_pdf_to_document_json(pdf_path) -> dict`.
 
 ## Install dependencies
 
@@ -67,11 +92,16 @@ It changes nothing in the pipeline — it just tells you what a document needs.
 ```
 python3.11 -m engine.document_parser.audit path/to/file.pdf
 python3.11 -m engine.document_parser.audit path/to/file.pdf --top 10 --bottom 8 --apply-default-filters
+python3.11 -m engine.document_parser.audit path/to/file.pdf --parser docling
+python3.11 -m engine.document_parser.audit path/to/file.pdf --compare-parsers
 ```
 
-Flags: `--top/--bottom/--left/--right` (Reading Area margin % to simulate),
-`--apply-default-filters` (also simulate the default text/layout filters),
-`--sample-segments N` (preview count, default 20), `--output-dir DIR`.
+Flags: `--parser pymupdf|docling|auto` (which backend to audit with),
+`--compare-parsers` (audit with PyMuPDF *and* Docling and write a side-by-side
+`{stem}__compare.md`/`.json`), `--top/--bottom/--left/--right` (Reading Area
+margin % to simulate), `--apply-default-filters`, `--sample-segments N`,
+`--output-dir DIR`. If Docling is unavailable, `--parser docling` and
+`--compare-parsers` report that clearly rather than crashing.
 
 Reports are written to:
 

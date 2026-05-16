@@ -167,6 +167,39 @@ button {
   cursor: not-allowed;
 }
 
+.upload-area {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.parser-select-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.parser-select-label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.parser-select {
+  flex: 1;
+  max-width: 62%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--ink-2);
+  border: 1px solid var(--ink-line);
+  color: var(--ink-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.parser-select:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .library {
   display: flex;
   flex-direction: column;

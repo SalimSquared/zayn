@@ -15,6 +15,7 @@ import {
   type BackendStatus,
   type DocumentSummary,
   type FilterSettings,
+  type ParserChoice,
   type Segment,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
@@ -150,16 +151,17 @@ export default function App() {
   }, []);
 
   const handleUpload = useCallback(
-    async (file: File) => {
+    async (file: File, parser: ParserChoice) => {
       setIsUploading(true);
       setErrorMessage(null);
       setSuccessMessage(null);
       try {
-        const imported = await importDocument(file);
+        const imported = await importDocument(file, parser);
         const docs = await listDocuments();
         setDocuments(docs);
         setSuccessMessage(
-          `Imported "${file.name}" — ${imported.page_count} pages, ${imported.segment_count} segments.`,
+          `Imported "${file.name}" with ${imported.parser} — ` +
+            `${imported.page_count} pages, ${imported.segment_count} segments.`,
         );
         await openDocument(imported.document_id);
       } catch (error) {

@@ -1,0 +1,17 @@
+# Docling requirements — SEPARATE PYTHON ENVIRONMENT ONLY
+#
+# Docling and Chatterbox-TTS cannot share a Python environment:
+#   - Docling requires torch >= 2.12, transformers >= 5.8, numpy >= 2.0
+#   - Chatterbox requires torch == 2.6, transformers == 5.2, numpy < 2.0
+#
+# To use the Docling parser adapter, create an isolated environment:
+#
+#   python3.11 -m venv .venv-docling
+#   source .venv-docling/bin/activate
+#   pip install -r requirements-docling.txt
+#
+# Then run the Zayn document-worker sidecar (future work) inside that env.
+# Do NOT install these into the main Zayn/TTS environment.
+#
+docling
+torchvision

@@ -8,6 +8,7 @@ import type {
   FilterSettings,
   HealthResponse,
   ImportDocumentResponse,
+  ParserChoice,
   SegmentsResponse,
   SegmentTtsResponse,
 } from "../types";
@@ -47,9 +48,13 @@ export function listDocuments(): Promise<DocumentSummary[]> {
   return request<DocumentSummary[]>("/documents");
 }
 
-export function importDocument(file: File): Promise<ImportDocumentResponse> {
+export function importDocument(
+  file: File,
+  parser: ParserChoice = "pymupdf",
+): Promise<ImportDocumentResponse> {
   const form = new FormData();
   form.append("file", file);
+  form.append("parser", parser);
   return request<ImportDocumentResponse>("/documents/import", {
     method: "POST",
     body: form,
