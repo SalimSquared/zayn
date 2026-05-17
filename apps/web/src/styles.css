@@ -92,6 +92,7 @@ p {
 /* ---------- app shell ---------- */
 .app-shell {
   height: 100vh;
+  overflow: hidden;
   display: grid;
   grid-template-columns: var(--rail-w) 1fr var(--workspace-w);
   grid-template-rows: 1fr var(--playbar-h);
@@ -106,6 +107,7 @@ p {
    ============================================================ */
 .rail {
   grid-area: rail;
+  min-height: 0;
   background: var(--rail);
   color: var(--rail-text);
   display: flex;
@@ -266,6 +268,12 @@ p {
   opacity: 0.4;
   cursor: not-allowed;
 }
+.rail-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--rail-dim);
+}
 
 /* library list */
 .library {
@@ -294,6 +302,7 @@ p {
 }
 .library-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -348,6 +357,7 @@ p {
    ============================================================ */
 .reader {
   grid-area: reader;
+  min-height: 0;
   background: var(--parchment);
   display: flex;
   flex-direction: column;
@@ -406,6 +416,7 @@ p {
 
 .reader-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 26px 0 80px;
 }
@@ -513,6 +524,7 @@ p {
    ============================================================ */
 .workspace {
   grid-area: workspace;
+  min-height: 0;
   background: var(--surface);
   border-left: 1px solid var(--line);
   display: flex;
@@ -522,8 +534,9 @@ p {
 
 .mode-switch {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
-  padding: 12px 12px 10px;
+  padding: 10px 10px 9px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
@@ -563,11 +576,28 @@ p {
 
 .workspace-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 14px;
+  overflow-x: hidden;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+.workspace-scroll > * {
+  flex-shrink: 0;
+}
+.workspace-scroll::-webkit-scrollbar,
+.result-list::-webkit-scrollbar,
+.artifact-content::-webkit-scrollbar {
+  width: 9px;
+}
+.workspace-scroll::-webkit-scrollbar-thumb,
+.result-list::-webkit-scrollbar-thumb,
+.artifact-content::-webkit-scrollbar-thumb {
+  background: #d2c7ad;
+  border-radius: 999px;
+  border: 2px solid var(--surface);
 }
 
 .workspace-empty {
@@ -597,6 +627,7 @@ p {
 
 /* a workspace section card */
 .ws-card {
+  flex-shrink: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -608,56 +639,84 @@ p {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 14px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--line-soft);
 }
 .ws-card-title {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-soft);
 }
 .ws-card-body {
-  padding: 14px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 .ws-note {
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--text-faint);
+}
+.parser-note {
+  display: block;
+  padding: 8px 10px;
+  background: #f6f2e7;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
 }
 
 /* recommendation banner (Clean mode) */
 .recommendation {
   background: var(--gold-soft);
   border: 1px solid #e7d9b6;
-  border-radius: var(--r-md);
-  padding: 14px;
+  border-radius: var(--r-sm);
+  padding: 11px 12px;
+}
+.recommendation-done {
+  display: grid;
+  gap: 2px;
+  background: #edf3e9;
+  border-color: #c9ddc1;
+  padding: 9px 11px;
+}
+.recommendation-done .recommendation-label {
+  color: #4d7044;
+  margin-bottom: 0;
+}
+.recommendation-done .recommendation-verdict {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  margin-bottom: 0;
+  color: #294421;
+}
+.recommendation-done .recommendation-reason {
+  font-size: 11.5px;
+  color: #4d7044;
 }
 .recommendation-label {
-  font-size: 10.5px;
+  font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--gold-deep);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 .recommendation-verdict {
   font-family: var(--font-serif);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 .recommendation-reason {
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--text-soft);
 }
 .audit-facts {
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
   display: flex;
@@ -779,8 +838,12 @@ textarea.field {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 24px;
   font-size: 12.5px;
   color: var(--text-soft);
+}
+.toggle-row span {
+  min-width: 0;
 }
 .switch {
   position: relative;
@@ -869,7 +932,7 @@ textarea.field {
 .page-preview {
   position: relative;
   width: 100%;
-  height: 112px;
+  height: 88px;
   border-radius: var(--r-sm);
   background: #d9cfb4;
   border: 1px solid var(--line);

@@ -2,9 +2,8 @@
 
 Local text-to-speech for Zayn, built on **Chatterbox**.
 
-This folder currently holds isolated **Phase 0 experiments**. None of it is wired
-into the FastAPI app, documents, OCR, the database, the frontend, or the playback
-engine yet. That integration happens in later phases.
+This folder contains the segment-level TTS service used by the FastAPI app,
+plus the local Voice Lab used to audition and tune Zayn's voice profile.
 
 ## Voice prompting — ethics and permitted use
 
@@ -33,6 +32,32 @@ document segment's text it routes by language, loads the right Chatterbox model
 `data/audio_cache/segments/`. It generates **one segment at a time** — never a
 whole document. The FastAPI route `POST /tts/segments/{document_id}/{segment_id}`
 (see `engine/api/routes/tts.py`) is the entry point.
+
+### `voice_profile.py`
+
+Initializes and reports the built-in `zayn` profile. In production the writable
+profile directory is:
+
+```
+~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/
+```
+
+In development it is usually:
+
+```
+data/voice_prompts/profiles/zayn/
+```
+
+If the runtime `profile.json` is missing, Zayn creates it with safe defaults.
+If local reference WAVs exist in the repo profile folder, Zayn copies them into
+the runtime profile folder. Reference clips are local/user-provided data and are
+git-ignored.
+
+Check setup status with:
+
+```
+GET /voice/profiles/zayn/status
+```
 
 ### `chatterbox_spike.py`
 
@@ -67,6 +92,13 @@ Place reference clips here (the Voice Lab will tell you if they are missing):
 ```
 data/voice_prompts/profiles/zayn/zayn_en_reference.wav   # clean 10-15s English narration
 data/voice_prompts/profiles/zayn/zayn_ar_reference.wav   # clean 8-15s Arabic reading
+```
+
+For the installed macOS app, place them here instead:
+
+```
+~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/zayn_en_reference.wav
+~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/zayn_ar_reference.wav
 ```
 
 WAV is preferred. MP3 and M4A are also accepted via `audio_prompt_path` if a WAV

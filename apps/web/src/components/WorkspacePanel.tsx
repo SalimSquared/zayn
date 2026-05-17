@@ -37,7 +37,9 @@ interface WorkspacePanelProps {
   filterSettings: FilterSettings;
   onSettingsChange: (settings: FilterSettings) => void;
   onApplyFilters: () => void;
+  onApplyRecommendedCleanup: () => void;
   isApplyingFilters: boolean;
+  recommendedCleanupApplied: boolean;
   documentAudit: DocumentAuditResponse | null;
   isAuditing: boolean;
   parserStatus: ParserStatusResponse | null;
@@ -88,7 +90,9 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
               settings={props.filterSettings}
               onSettingsChange={props.onSettingsChange}
               onApply={props.onApplyFilters}
+              onApplyRecommended={props.onApplyRecommendedCleanup}
               isApplying={props.isApplyingFilters}
+              recommendedCleanupApplied={props.recommendedCleanupApplied}
               documentAudit={props.documentAudit}
               isAuditing={props.isAuditing}
               parserStatus={props.parserStatus}

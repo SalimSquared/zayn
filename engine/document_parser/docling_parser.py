@@ -16,6 +16,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+import shutil
 
 from .base import ParserError, ParserUnavailableError
 from engine.settings.local_settings import get_settings
@@ -33,16 +34,58 @@ def _get_worker_python() -> str:
     return get_settings().get("docling", {}).get("python_path", "")
 
 def is_docling_available() -> bool:
-    """True if ZAYN_DOCLING_PYTHON or local setting is configured."""
-    return bool(_get_worker_python())
+    """True if a configured worker Python exists and can import Docling."""
+    worker_python = _get_worker_python()
+    if not worker_python:
+        return False
+    path = Path(worker_python)
+    if not path.is_file() or not os.access(path, os.X_OK):
+        return False
+    try:
+        result = subprocess.run(
+            [worker_python, "-c", "import docling"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except Exception:
+        return False
+    return result.returncode == 0
 
 
 def unavailable_reason() -> str:
     """Reason Docling is not available."""
-    if not is_docling_available():
+    worker_python = _get_worker_python()
+    if not worker_python:
         return (
-            "Docling worker is not configured. Set ZAYN_DOCLING_PYTHON or configure "
-            "it in Settings to point to the Python executable in an isolated Docling environment."
+            "Docling worker is not configured. Create an isolated worker with "
+            "scripts/setup_docling_worker_env.sh, then set the Docling Python "
+            "path in Settings or ZAYN_DOCLING_PYTHON."
+        )
+    path = Path(worker_python)
+    if not path.exists():
+        return f"Docling worker Python does not exist: {worker_python}"
+    if not path.is_file() or not os.access(path, os.X_OK):
+        return f"Docling worker Python is not executable: {worker_python}"
+    if shutil.which(worker_python) is None and not path.is_absolute():
+        return f"Docling worker Python is not on PATH: {worker_python}"
+    try:
+        result = subprocess.run(
+            [worker_python, "-c", "import docling"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except subprocess.TimeoutExpired:
+        return f"Docling import timed out in worker Python: {worker_python}"
+    except Exception as exc:  # noqa: BLE001
+        return f"Could not run Docling worker Python ({type(exc).__name__}): {exc}"
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout).strip()
+        return (
+            f"Docling is not installed in {worker_python}. Install it with: "
+            f"{worker_python} -m pip install -r requirements-docling.txt"
+            + (f" ({detail})" if detail else "")
         )
     return ""
 

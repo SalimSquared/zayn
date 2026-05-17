@@ -1,0 +1,41 @@
+# Zayn Development Workflow
+
+## Fast Iteration
+
+Run the desktop app in dev mode:
+
+```bash
+cd apps/web
+npm run tauri:dev
+```
+
+This uses Vite for the frontend and launches the local FastAPI backend.
+
+## Install Updated App
+
+To build and replace `/Applications/Zayn.app`:
+
+```bash
+bash scripts/build_and_install_zayn.sh
+```
+
+`npm run build` only builds the web frontend. It does not install or update the
+macOS app.
+
+## Optional Docling Parser
+
+PyMuPDF is the fast built-in parser. Docling is optional because it needs a
+separate Python environment from Chatterbox TTS.
+
+```bash
+bash scripts/setup_docling_worker_env.sh
+```
+
+Then set the Docling Python path in Zayn Settings:
+
+```text
+~/.venvs/zayn-docling/bin/python
+```
+
+The Advanced parser remains disabled until that worker Python exists and can
+import `docling`.

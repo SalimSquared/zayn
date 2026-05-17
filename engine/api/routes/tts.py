@@ -20,6 +20,7 @@ from engine.tts.chatterbox_service import (
     TTSGenerationError,
     generate_segment_audio,
 )
+from engine.tts.voice_profile import zayn_profile_status
 
 logger = logging.getLogger("zayn.tts")
 
@@ -89,6 +90,12 @@ def generate_segment_tts(document_id: str, segment_id: str) -> dict:
         "audio_url": f"{API_BASE}/audio/segments/{result['filename']}",
         "duration_ms": result["duration_ms"],
     }
+
+
+@router.get("/voice/profiles/zayn/status")
+def get_zayn_voice_profile_status() -> dict:
+    """Return whether the built-in Zayn voice profile is ready for TTS."""
+    return zayn_profile_status()
 
 
 @router.get("/audio/segments/{audio_filename}")

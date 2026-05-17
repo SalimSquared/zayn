@@ -19,18 +19,20 @@ import re
 import threading
 from pathlib import Path
 
-from engine.paths import DATA_DIR
 from engine.storage import audio_store
+from engine.tts.voice_profile import (
+    VOICE_PROFILE_ID,
+    ensure_zayn_profile,
+    missing_reference_message,
+    runtime_profile_dir,
+)
 
 logger = logging.getLogger("zayn.tts")
 
 # Serializes Chatterbox model loading + generation. Cache hits never take it.
 _generation_lock = threading.Lock()
 
-ZAYN_PROFILE_DIR = DATA_DIR / "voice_prompts" / "profiles" / "zayn"
-ZAYN_PROFILE_PATH = ZAYN_PROFILE_DIR / "profile.json"
-
-VOICE_PROFILE_ID = "zayn"
+ZAYN_PROFILE_DIR = runtime_profile_dir()
 
 # Arabic-script Unicode ranges (same set used by the PyMuPDF parser).
 _ARABIC_RE = re.compile("[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]")
@@ -49,11 +51,12 @@ class TTSGenerationError(Exception):
 
 
 def load_zayn_profile() -> dict:
-    """Load the Zayn voice profile JSON."""
-    if not ZAYN_PROFILE_PATH.exists():
+    """Load or initialize the Zayn voice profile JSON."""
+    try:
+        return ensure_zayn_profile()
+    except json.JSONDecodeError as exc:
         raise TTSGenerationError(
-            f"Zayn voice profile not found: {ZAYN_PROFILE_PATH}")
-    return json.loads(ZAYN_PROFILE_PATH.read_text(encoding="utf-8"))
+            f"Zayn voice profile is not valid JSON: {exc}") from exc
 
 
 def detect_language(text: str) -> str:
@@ -160,8 +163,7 @@ def generate_segment_audio(
     reference: Path = voice["reference"]
     if not reference.exists():
         raise MissingVoiceReferenceError(
-            f"Missing Zayn {language} voice reference clip. "
-            f"Place the WAV file here: {audio_store.repo_relative(reference)}")
+            missing_reference_message(language, reference))
 
     # --- generate ---
     # Serialized: Chatterbox model loading and generation are not thread-safe,

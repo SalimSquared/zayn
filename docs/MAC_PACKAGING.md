@@ -3,6 +3,15 @@
 This document outlines the process for building a standalone `Zayn.app` macOS bundle.
 
 ## Stage 1: Tauri Production Build
+For the usual build-and-replace workflow, run this from the repo root:
+
+```bash
+bash scripts/build_and_install_zayn.sh
+```
+
+That script builds the web frontend, builds the Tauri app, quits a running Zayn
+instance, replaces `/Applications/Zayn.app`, and prints a completion timestamp.
+
 To build the frontend and the Rust Tauri wrapper into a proper `.app`:
 
 ```bash
@@ -18,6 +27,18 @@ You can move this bundle directly to your `/Applications` folder:
 ```bash
 cp -r apps/web/src-tauri/target/release/bundle/macos/Zayn.app /Applications/
 ```
+
+`npm run build` only builds the web frontend. It does not update the installed
+app in `/Applications`.
+
+If the `.app` bundle is all you need, you can skip DMG packaging:
+
+```bash
+cd apps/web
+npm run tauri:build -- --bundles app
+```
+
+The install script uses this `.app`-only build path.
 
 This proper `Zayn.app` solves the issue of the Automator script spawning a new window every time it is clicked in the Dock. macOS natively manages this `.app` bundle as a single application instance.
 
@@ -40,3 +61,24 @@ In production (inside `.app`), the macOS read-only sandbox prevents Zayn from wr
 `~/Library/Application Support/com.zayn/data`
 
 In development, Zayn continues to write to `repo_root/data`.
+
+Zayn's built-in voice profile is initialized under the same production data
+directory:
+
+`~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn`
+
+Place local reference clips there when using the installed app:
+
+```bash
+~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/zayn_en_reference.wav
+~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/zayn_ar_reference.wav
+```
+
+## Development Loop
+
+For fast iteration, run:
+
+```bash
+cd apps/web
+npm run tauri:dev
+```

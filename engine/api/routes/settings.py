@@ -10,8 +10,6 @@
   POST /documents/{document_id}/highlights/export-markdown
 """
 
-import os
-from pathlib import Path
 from fastapi import APIRouter, HTTPException, Body
 from pydantic import BaseModel
 
@@ -59,13 +57,19 @@ def test_llm_settings() -> dict:
 @router.post("/settings/test-docling")
 def test_docling_settings() -> dict:
     """Test if Docling worker path exists."""
-    from engine.document_parser.docling_parser import is_docling_available, _get_worker_python
+    from engine.document_parser.docling_parser import (
+        _get_worker_python,
+        is_docling_available,
+        unavailable_reason,
+    )
     if is_docling_available():
         path = _get_worker_python()
-        if Path(path).exists() and os.access(path, os.X_OK):
-            return {"status": "ok", "available": True}
-        return {"status": "error", "available": False, "detail": f"Path '{path}' is not an executable file."}
-    return {"status": "error", "available": False, "detail": "Docling python path not configured."}
+        return {"status": "ok", "available": True, "path": path}
+    return {
+        "status": "error",
+        "available": False,
+        "detail": unavailable_reason(),
+    }
 
 @router.post("/settings/test-export-path")
 def test_export_path() -> dict:

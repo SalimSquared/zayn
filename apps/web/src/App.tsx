@@ -47,6 +47,40 @@ function skipReasonSummary(reasons: Record<string, number>): string {
     .join(" · ");
 }
 
+function recommendedCleanupSettings(settings: FilterSettings): FilterSettings {
+  return {
+    ...settings,
+    reading_area: {
+      ...settings.reading_area,
+      enabled: true,
+      top_percent: Math.max(settings.reading_area.top_percent, 8),
+      bottom_percent: Math.max(settings.reading_area.bottom_percent, 8),
+      left_percent: Math.max(settings.reading_area.left_percent, 2),
+      right_percent: Math.max(settings.reading_area.right_percent, 2),
+      overlap_threshold: settings.reading_area.overlap_threshold || 0.5,
+    },
+    layout_filters: {
+      ...settings.layout_filters,
+      skip_page_numbers: true,
+      skip_repeated_headers_footers: true,
+    },
+    text_filters: {
+      ...settings.text_filters,
+      remove_urls: true,
+      remove_repeated_whitespace: true,
+      skip_empty_segments: true,
+    },
+  };
+}
+
+function sameSettings(a: FilterSettings, b: FilterSettings): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function isRecommendedCleanupActive(settings: FilterSettings): boolean {
+  return sameSettings(settings, recommendedCleanupSettings(settings));
+}
+
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
@@ -70,6 +104,8 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
+  const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
+    useState<Record<string, boolean>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -80,6 +116,10 @@ export default function App() {
       documents.find((doc) => doc.document_id === selectedDocumentId) ?? null,
     [documents, selectedDocumentId],
   );
+
+  const recommendedCleanupApplied =
+    selectedDocumentId !== null &&
+    Boolean(recommendedCleanupAppliedByDoc[selectedDocumentId]);
 
   // Initial load. In the desktop app, ask the Tauri shell to auto-launch the
   // backend and poll until it answers; in the browser, a single health check.
@@ -154,6 +194,10 @@ export default function App() {
     setSegments([]);
     setFilterSettings(DEFAULT_FILTER_SETTINGS);
     setDocumentAudit(null);
+    setRecommendedCleanupAppliedByDoc((current) => ({
+      ...current,
+      [documentId]: false,
+    }));
     setErrorMessage(null);
     setIsLoadingSegments(true);
     setIsAuditing(true);
@@ -169,6 +213,10 @@ export default function App() {
     try {
       const filters = await getDocumentFilters(documentId);
       setFilterSettings(filters.settings);
+      setRecommendedCleanupAppliedByDoc((current) => ({
+        ...current,
+        [documentId]: isRecommendedCleanupActive(filters.settings),
+      }));
     } catch {
       setFilterSettings(DEFAULT_FILTER_SETTINGS);
     }
@@ -240,15 +288,31 @@ export default function App() {
     [selectedDocumentId, playback.activeSegmentId],
   );
 
-  const applyFilters = useCallback(async () => {
-    if (!selectedDocumentId) return;
+  const handleFilterSettingsChange = useCallback(
+    (nextSettings: FilterSettings) => {
+      setFilterSettings(nextSettings);
+      if (!selectedDocumentId) return;
+      const recommended = recommendedCleanupSettings(filterSettings);
+      if (!sameSettings(nextSettings, recommended)) {
+        setRecommendedCleanupAppliedByDoc((current) => ({
+          ...current,
+          [selectedDocumentId]: false,
+        }));
+      }
+    },
+    [filterSettings, selectedDocumentId],
+  );
+
+  const applyFilters = useCallback(async (overrideSettings?: FilterSettings) => {
+    if (!selectedDocumentId) return false;
+    const settingsToApply = overrideSettings ?? filterSettings;
     setIsApplyingFilters(true);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
       const result = await applyDocumentFilters(
         selectedDocumentId,
-        filterSettings,
+        settingsToApply,
       );
       // Replacing segments resets playback (see usePlayback): audio stops,
       // the preload cache clears, and no segment auto-plays.
@@ -260,12 +324,26 @@ export default function App() {
         `Filters applied — ${result.skipped_segment_count} segment${plural} skipped.` +
           (summary ? ` ${summary}.` : ""),
       );
+      return true;
     } catch (error) {
       setErrorMessage(messageOf(error));
+      return false;
     } finally {
       setIsApplyingFilters(false);
     }
   }, [selectedDocumentId, filterSettings]);
+
+  const applyRecommendedCleanup = useCallback(async () => {
+    if (!selectedDocumentId) return;
+    const recommended = recommendedCleanupSettings(filterSettings);
+    const applied = await applyFilters(recommended);
+    if (applied) {
+      setRecommendedCleanupAppliedByDoc((current) => ({
+        ...current,
+        [selectedDocumentId]: true,
+      }));
+    }
+  }, [applyFilters, filterSettings, selectedDocumentId]);
 
   // One toast slot; playback errors take priority, then import errors/success.
   const toast = playback.playbackError
@@ -295,6 +373,7 @@ export default function App() {
         documents={documents}
         selectedDocumentId={selectedDocumentId}
         isUploading={isUploading}
+        parserStatus={parserStatus}
         onSelectDocument={openDocument}
         onUpload={handleUpload}
         onOpenSettings={() => setIsSettingsOpen(true)}
@@ -314,9 +393,11 @@ export default function App() {
         documentId={selectedDocumentId}
         activeSegmentId={playback.activeSegmentId}
         filterSettings={filterSettings}
-        onSettingsChange={setFilterSettings}
-        onApplyFilters={applyFilters}
+        onSettingsChange={handleFilterSettingsChange}
+        onApplyFilters={() => applyFilters()}
+        onApplyRecommendedCleanup={applyRecommendedCleanup}
         isApplyingFilters={isApplyingFilters}
+        recommendedCleanupApplied={recommendedCleanupApplied}
         documentAudit={documentAudit}
         isAuditing={isAuditing}
         parserStatus={parserStatus}

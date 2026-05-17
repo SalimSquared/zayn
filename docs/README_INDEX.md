@@ -16,6 +16,8 @@ zayn/
     06_AGENT_WORKFLOW.md
     07_PHASE_0_1_BUILD_SPEC.md
     08_CURSOR_MASTER_PROMPTS.md
+    DEV_WORKFLOW.md
+    MAC_PACKAGING.md
 ```
 
 ## Read order for Cursor agents
@@ -30,6 +32,8 @@ Agents should read the documents in this order:
 6. `06_AGENT_WORKFLOW.md`
 7. `07_PHASE_0_1_BUILD_SPEC.md`
 8. `08_CURSOR_MASTER_PROMPTS.md`
+9. `DEV_WORKFLOW.md`
+10. `MAC_PACKAGING.md`
 
 ## Core build decision
 

@@ -16,7 +16,9 @@ interface SettingsPanelProps {
   settings: FilterSettings;
   onSettingsChange: (settings: FilterSettings) => void;
   onApply: () => void;
+  onApplyRecommended: () => void;
   isApplying: boolean;
+  recommendedCleanupApplied: boolean;
   documentAudit: DocumentAuditResponse | null;
   isAuditing: boolean;
   parserStatus: ParserStatusResponse | null;
@@ -113,7 +115,9 @@ export function SettingsPanel({
   settings,
   onSettingsChange,
   onApply,
+  onApplyRecommended,
   isApplying,
+  recommendedCleanupApplied,
   documentAudit,
   isAuditing,
   parserStatus,
@@ -167,50 +171,63 @@ export function SettingsPanel({
             <p className="ws-note">Analysing the document…</p>
           ) : documentAudit ? (
             <>
-              <div className="recommendation">
+              <div
+                className={`recommendation${
+                  recommendedCleanupApplied ? " recommendation-done" : ""
+                }`}
+              >
                 <div className="recommendation-label">Recommendation</div>
                 <div className="recommendation-verdict">
-                  {documentAudit.recommendation}
+                  {recommendedCleanupApplied
+                    ? "Cleanup applied"
+                    : documentAudit.recommendation}
                 </div>
                 <div className="recommendation-reason">
-                  {documentAudit.recommendation_reason}
+                  {recommendedCleanupApplied
+                    ? "Using recommended reading area and layout filters."
+                    : documentAudit.recommendation_reason}
                 </div>
-                <ul className="audit-facts">
-                  <li>Parser used: {documentAudit.parser}</li>
-                  <li>
-                    {documentAudit.page_count} pages ·{" "}
-                    {documentAudit.segment_count} segments
-                  </li>
-                  {documentAudit.repeated_headers_footers.length > 0 && (
-                    <li>
-                      {documentAudit.repeated_headers_footers.length} repeated
-                      header/footer text(s)
-                    </li>
-                  )}
-                  {documentAudit.edge_block_count > 0 && (
-                    <li>{documentAudit.edge_block_count} edge blocks</li>
-                  )}
-                  {documentAudit.possible_multi_column && (
-                    <li>Possible multi-column layout</li>
-                  )}
-                </ul>
-                {documentAudit.warnings.length > 0 && (
-                  <div className="audit-warning">
-                    <strong>Warnings</strong>
-                    <ul>
-                      {documentAudit.warnings.map((w, i) => (
-                        <li key={i}>{w}</li>
-                      ))}
+                {!recommendedCleanupApplied && (
+                  <>
+                    <ul className="audit-facts">
+                      <li>Parser used: {documentAudit.parser}</li>
+                      <li>
+                        {documentAudit.page_count} pages ·{" "}
+                        {documentAudit.segment_count} segments
+                      </li>
+                      {documentAudit.repeated_headers_footers.length > 0 && (
+                        <li>
+                          {documentAudit.repeated_headers_footers.length} repeated
+                          header/footer text(s)
+                        </li>
+                      )}
+                      {documentAudit.edge_block_count > 0 && (
+                        <li>{documentAudit.edge_block_count} edge blocks</li>
+                      )}
+                      {documentAudit.possible_multi_column && (
+                        <li>Possible multi-column layout</li>
+                      )}
                     </ul>
-                  </div>
+                    {documentAudit.warnings.length > 0 && (
+                      <div className="audit-warning">
+                        <strong>Warnings</strong>
+                        <ul>
+                          {documentAudit.warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 
-              {documentAudit.recommendation === "Try Reading Area margins" && (
+              {documentAudit.recommendation === "Try Reading Area margins" &&
+                !recommendedCleanupApplied && (
                 <button
                   type="button"
                   className="btn btn-accent btn-block"
-                  onClick={onApply}
+                  onClick={onApplyRecommended}
                   disabled={isApplying}
                 >
                   {isApplying ? "Applying…" : "Apply recommended cleanup"}
@@ -240,7 +257,7 @@ export function SettingsPanel({
                   <option value="auto">Auto</option>
                 </select>
                 {!doclingAvailable && parserStatus?.docling.reason && (
-                  <span className="ws-note">
+                  <span className="ws-note parser-note">
                     {parserStatus.docling.reason}
                   </span>
                 )}

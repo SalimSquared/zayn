@@ -49,6 +49,19 @@ def main() -> int:
         "GET /audio/segments/{audio_filename} is registered",
         "/audio/segments/{audio_filename}" in paths,
     )
+    check(
+        "GET /voice/profiles/zayn/status is registered",
+        "/voice/profiles/zayn/status" in paths,
+    )
+    resp = client.get("/voice/profiles/zayn/status")
+    check("voice profile status returns 200", resp.status_code == 200)
+    if resp.status_code == 200:
+        body = resp.json()
+        check("voice profile status reports zayn",
+              body.get("profile_id") == "zayn")
+        check("voice profile status includes setup paths",
+              bool(body.get("expected_english_reference"))
+              and bool(body.get("expected_arabic_reference")))
 
     # --- error handling (returns before any model loading) ---
     resp = client.post("/tts/segments/doc_missing/seg_missing")

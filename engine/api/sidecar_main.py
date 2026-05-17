@@ -15,6 +15,7 @@ from engine.api.routes.workspace import router as workspace_router
 from engine.api.routes.settings import router as settings_router
 from engine.api.settings import settings
 from engine.db.schema import init_db
+from engine.tts.voice_profile import ensure_zayn_profile
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,6 +24,11 @@ logging.basicConfig(
 
 def create_app() -> FastAPI:
     init_db()
+    try:
+        ensure_zayn_profile()
+    except Exception:
+        logging.getLogger("zayn.tts").exception(
+            "Failed to initialize the Zayn voice profile.")
     
     app = FastAPI(title=settings.APP_NAME)
 

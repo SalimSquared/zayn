@@ -3,7 +3,12 @@
 
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import type { BackendStatus, DocumentSummary, ParserChoice } from "../types";
+import type {
+  BackendStatus,
+  DocumentSummary,
+  ParserChoice,
+  ParserStatusResponse,
+} from "../types";
 import { prettyTitle } from "../format";
 import zaynLogo from "../assets/zayn-logo.png";
 
@@ -26,6 +31,7 @@ interface SidebarProps {
   documents: DocumentSummary[];
   selectedDocumentId: string | null;
   isUploading: boolean;
+  parserStatus: ParserStatusResponse | null;
   onSelectDocument: (documentId: string) => void;
   onUpload: (file: File, parser: ParserChoice) => void;
   onOpenSettings: () => void;
@@ -36,6 +42,7 @@ export function Sidebar({
   documents,
   selectedDocumentId,
   isUploading,
+  parserStatus,
   onSelectDocument,
   onUpload,
   onOpenSettings,
@@ -50,6 +57,7 @@ export function Sidebar({
   }
 
   const uploadDisabled = isUploading || backendStatus !== "connected";
+  const doclingAvailable = parserStatus?.docling.available ?? false;
 
   return (
     <aside className="rail">
@@ -102,12 +110,21 @@ export function Sidebar({
               aria-label="Parser backend"
             >
               {PARSER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
+                <option
+                  key={option.value}
+                  value={option.value}
+                  disabled={option.value === "docling" && !doclingAvailable}
+                >
+                  {option.value === "docling" && !doclingAvailable
+                    ? "Advanced · Docling (not configured)"
+                    : option.label}
                 </option>
               ))}
             </select>
           </div>
+          {!doclingAvailable && parser === "docling" && (
+            <p className="rail-hint">Docling can be enabled in Settings.</p>
+          )}
         </div>
         <input
           ref={fileInputRef}
