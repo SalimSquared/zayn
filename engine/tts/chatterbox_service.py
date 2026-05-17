@@ -224,6 +224,48 @@ def tts_status() -> dict:
     }
 
 
+def _result_metadata(
+    *,
+    filename: str,
+    output_path: Path,
+    language: str,
+    voice: dict,
+    configured: str,
+    resolved: str,
+    model_class: str,
+    text: str,
+) -> dict:
+    return {
+        "voice_profile": VOICE_PROFILE_ID,
+        "language": language,
+        "filename": filename,
+        "audio_path": audio_store.repo_relative(output_path),
+        "cfg_weight": voice["cfg_weight"],
+        "exaggeration": voice["exaggeration"],
+        "duration_ms": None,
+        "timings": {
+            "configured_device": configured,
+            "resolved_device": resolved,
+            "model_class": model_class,
+            "language": language,
+            "text_chars": len(text),
+            "model_load_ms": 0.0,
+            "generation_ms": 0.0,
+            "save_ms": 0.0,
+            "total_ms": 0.0,
+            "audio_duration_ms": None,
+            "real_time_factor": None,
+        },
+    }
+
+
+def _complete_real_time_factor(result: dict) -> None:
+    audio_duration_ms = result["timings"]["audio_duration_ms"]
+    if audio_duration_ms:
+        result["timings"]["real_time_factor"] = round(
+            result["timings"]["total_ms"] / audio_duration_ms, 2)
+
+
 def generate_segment_audio(
     document_id: str, segment_id: str, text: str,
 ) -> dict:
@@ -255,28 +297,16 @@ def generate_segment_audio(
     )
     output_path = audio_store.segment_audio_path(filename)
 
-    result = {
-        "voice_profile": VOICE_PROFILE_ID,
-        "language": language,
-        "filename": filename,
-        "audio_path": audio_store.repo_relative(output_path),
-        "cfg_weight": voice["cfg_weight"],
-        "exaggeration": voice["exaggeration"],
-        "duration_ms": None,
-        "timings": {
-            "configured_device": configured,
-            "resolved_device": resolved,
-            "model_class": model_class,
-            "language": language,
-            "text_chars": len(text),
-            "model_load_ms": 0.0,
-            "generation_ms": 0.0,
-            "save_ms": 0.0,
-            "total_ms": 0.0,
-            "audio_duration_ms": None,
-            "real_time_factor": None,
-        },
-    }
+    result = _result_metadata(
+        filename=filename,
+        output_path=output_path,
+        language=language,
+        voice=voice,
+        configured=configured,
+        resolved=resolved,
+        model_class=model_class,
+        text=text,
+    )
 
     # --- cache hit ---
     if output_path.exists():
@@ -360,10 +390,7 @@ def generate_segment_audio(
 
     result["cached"] = False
     result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
-    audio_duration_ms = result["timings"]["audio_duration_ms"]
-    if audio_duration_ms:
-        result["timings"]["real_time_factor"] = round(
-            result["timings"]["total_ms"] / audio_duration_ms, 2)
+    _complete_real_time_factor(result)
     logger.info(
         "segment TTS generated | doc=%s seg=%s route=%s model=%s device=%s "
         "chars=%s ref=%s cfg=%s exag=%s out=%s duration_ms=%s timings=%s",
@@ -371,5 +398,115 @@ def generate_segment_audio(
         result["timings"]["resolved_device"], result["timings"]["text_chars"],
         audio_store.repo_relative(reference), voice["cfg_weight"],
         voice["exaggeration"], result["audio_path"], result["duration_ms"],
+        result["timings"])
+    return result
+
+
+def generate_benchmark_audio(text: str, language: str | None = "en") -> dict:
+    """Generate or reuse a short Zayn benchmark clip with normal diagnostics."""
+    text = (text or "").strip()
+    if not text:
+        raise TTSGenerationError("Benchmark text cannot be empty.")
+    if language not in {"en", "ar", None}:
+        raise TTSGenerationError("Benchmark language must be 'en' or 'ar'.")
+
+    profile = load_zayn_profile()
+    route = language or detect_language(text)
+    voice = _resolve_voice(profile, route)
+    model_class = _model_class_name(route)
+    configured = configured_device()
+    resolved = resolve_device(configured)
+    total_started = _now_ms()
+
+    filename = audio_store.benchmark_cache_filename(
+        text=text,
+        voice_profile_id=VOICE_PROFILE_ID,
+        language=route,
+        cfg_weight=voice["cfg_weight"],
+        exaggeration=voice["exaggeration"],
+    )
+    output_path = audio_store.benchmark_audio_path(filename)
+    result = _result_metadata(
+        filename=filename,
+        output_path=output_path,
+        language=route,
+        voice=voice,
+        configured=configured,
+        resolved=resolved,
+        model_class=model_class,
+        text=text,
+    )
+
+    if output_path.exists():
+        result["cached"] = True
+        result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+        logger.info(
+            "benchmark TTS cache hit | route=%s model=%s device=%s out=%s "
+            "total_ms=%s",
+            route, model_class, result["timings"]["resolved_device"],
+            result["audio_path"], result["timings"]["total_ms"])
+        return result
+
+    reference: Path = voice["reference"]
+    if not reference.exists():
+        raise MissingVoiceReferenceError(
+            missing_reference_message(route, reference))
+
+    with _generation_lock:
+        if output_path.exists():
+            result["cached"] = True
+            result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+            return result
+
+        try:
+            import torchaudio
+
+            model, load_ms, model_device = _get_model(route, resolved)
+            result["timings"]["model_load_ms"] = load_ms
+            result["timings"]["resolved_device"] = model_device
+            generation_started = _now_ms()
+            try:
+                wav = _generate_wav(model, route, text, reference, voice)
+            except Exception as exc:
+                if model_device == "cpu":
+                    raise
+                logger.warning(
+                    "Benchmark generation on %s failed (%s); retrying CPU.",
+                    model_device,
+                    exc,
+                )
+                _models.pop(route, None)
+                _model_devices.pop(route, None)
+                model, fallback_load_ms, model_device = _get_model(
+                    route, "cpu")
+                result["timings"]["model_load_ms"] += fallback_load_ms
+                result["timings"]["resolved_device"] = model_device
+                generation_started = _now_ms()
+                wav = _generate_wav(model, route, text, reference, voice)
+            result["timings"]["generation_ms"] = round(
+                _now_ms() - generation_started, 2)
+            if wav.dim() == 1:
+                wav = wav.unsqueeze(0)
+            audio_store.ensure_benchmark_dir()
+            save_started = _now_ms()
+            torchaudio.save(str(output_path), wav, model.sr)
+            result["timings"]["save_ms"] = round(_now_ms() - save_started, 2)
+            result["duration_ms"] = round(wav.shape[-1] / model.sr * 1000)
+            result["timings"]["audio_duration_ms"] = result["duration_ms"]
+        except Exception as exc:  # noqa: BLE001 - report cleanly, log detail
+            logger.exception("benchmark TTS generation failed | route=%s",
+                             route)
+            raise TTSGenerationError(
+                f"Benchmark audio generation failed ({type(exc).__name__})."
+            ) from exc
+
+    result["cached"] = False
+    result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+    _complete_real_time_factor(result)
+    logger.info(
+        "benchmark TTS generated | route=%s model=%s device=%s chars=%s "
+        "duration_ms=%s timings=%s",
+        route, model_class, result["timings"]["resolved_device"],
+        result["timings"]["text_chars"], result["duration_ms"],
         result["timings"])
     return result

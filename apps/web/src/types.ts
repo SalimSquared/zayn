@@ -81,6 +81,57 @@ export interface SegmentTtsTimings {
   real_time_factor: number | null;
 }
 
+export interface TtsDiagnosticEntry {
+  timestamp: string;
+  source: "playback" | "benchmark";
+  document_id: string | null;
+  segment_id: string | null;
+  cached: boolean;
+  duration_ms: number | null;
+  timings: SegmentTtsTimings;
+}
+
+export interface TtsVoiceProfileStatus {
+  profile_id: string;
+  profile_json_exists: boolean;
+  english_reference_exists: boolean;
+  arabic_reference_exists: boolean;
+  profile_dir: string;
+  expected_english_reference: string;
+  expected_arabic_reference: string;
+  ready_for_english: boolean;
+  ready_for_arabic: boolean;
+  data_dir?: string;
+}
+
+export interface TtsStatusResponse {
+  configured_device: string;
+  resolved_device: string;
+  english_model_loaded: boolean;
+  arabic_model_loaded: boolean;
+  loaded_model_devices: Record<string, string>;
+  voice_profile_ready: boolean;
+  data_dir: string;
+  voice_profile: TtsVoiceProfileStatus;
+}
+
+export interface TtsBenchmarkRequest {
+  text: string;
+  language: "en" | "ar";
+  voice_profile: "zayn";
+}
+
+export interface TtsBenchmarkResponse {
+  status: string;
+  voice_profile: string;
+  language: string;
+  cached: boolean;
+  audio_path: string;
+  audio_url: string;
+  duration_ms: number | null;
+  timings: SegmentTtsTimings;
+}
+
 // --- document filter settings (Reading Area + text/layout filters) ---
 
 export interface ReadingAreaSettings {

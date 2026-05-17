@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { generateSegmentTts, getProgress, saveProgress } from "./api/client";
 import { messageOf } from "./format";
-import type { Segment, SegmentTtsResponse } from "./types";
+import type { Segment, SegmentTtsResponse, TtsDiagnosticEntry } from "./types";
 
 export const PLAYBACK_RATES = [0.85, 1, 1.15, 1.25, 1.5] as const;
 
@@ -33,6 +33,8 @@ export interface PlaybackController {
   nextSegmentStatus: NextSegmentStatus;
   playbackRate: number;
   playbackError: string | null;
+  latestTtsDiagnostic: TtsDiagnosticEntry | null;
+  ttsDiagnosticsHistory: TtsDiagnosticEntry[];
   /** Select a segment: jump-and-play while listening, select-only when idle. */
   selectSegment: (segmentId: string) => void;
   /** Play / pause / resume / start-from-first depending on current state. */
@@ -54,6 +56,11 @@ export function usePlayback(
   const [hasFinished, setHasFinished] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [latestTtsDiagnostic, setLatestTtsDiagnostic] =
+    useState<TtsDiagnosticEntry | null>(null);
+  const [ttsDiagnosticsHistory, setTtsDiagnosticsHistory] = useState<
+    TtsDiagnosticEntry[]
+  >([]);
   const [nextSegmentStatus, setNextSegmentStatus] =
     useState<NextSegmentStatus>("none");
   const [autoAdvanceEnabled] = useState(true);
@@ -91,13 +98,33 @@ export function usePlayback(
     return audioRef.current;
   }
 
+  const recordTtsDiagnostic = useCallback((entry: TtsDiagnosticEntry) => {
+    setLatestTtsDiagnostic(entry);
+    setTtsDiagnosticsHistory((current) => [entry, ...current].slice(0, 5));
+  }, []);
+
   // Get TTS for a segment, reusing a completed or in-flight request so the
   // same segment is never POSTed twice at once.
-    const obtainSegmentAudio = useCallback(
+  const obtainSegmentAudio = useCallback(
     (docId: string, segmentId: string): Promise<SegmentTtsResponse> => {
       const key = cacheKey(docId, segmentId);
       const cached = preloadCacheRef.current.get(key);
-      if (cached) return Promise.resolve(cached);
+      if (cached) {
+        return Promise.resolve({
+          ...cached,
+          cached: true,
+          timings: cached.timings
+            ? {
+                ...cached.timings,
+                model_load_ms: 0,
+                generation_ms: 0,
+                save_ms: 0,
+                total_ms: 0,
+                real_time_factor: null,
+              }
+            : cached.timings,
+        });
+      }
       const existing = inflightRef.current.get(key);
       if (existing) return existing;
       const promise = generateSegmentTts(docId, segmentId);
@@ -125,7 +152,18 @@ export function usePlayback(
       }
       if (inflightRef.current.has(key)) return; // already preparing
       void obtainSegmentAudio(docId, segmentId)
-        .then(() => {
+        .then((response) => {
+          if (response.timings) {
+            recordTtsDiagnostic({
+              timestamp: new Date().toISOString(),
+              source: "playback",
+              document_id: docId,
+              segment_id: segmentId,
+              cached: response.cached,
+              duration_ms: response.duration_ms,
+              timings: response.timings,
+            });
+          }
           console.info(`[Zayn] preloaded segment ${segmentId}.`);
           if (segmentId === immediateNextIdRef.current) {
             setNextSegmentStatus("ready");
@@ -137,7 +175,7 @@ export function usePlayback(
           }
         });
     },
-    [obtainSegmentAudio],
+    [obtainSegmentAudio, recordTtsDiagnostic],
   );
 
   // Load progress when document changes
@@ -230,6 +268,15 @@ export function usePlayback(
         if (requestId !== requestIdRef.current) return;
         if (response.timings) {
           console.info(`[Zayn] segment ${segmentId} TTS timings`, response.timings);
+          recordTtsDiagnostic({
+            timestamp: new Date().toISOString(),
+            source: "playback",
+            document_id: docId,
+            segment_id: segmentId,
+            cached: response.cached,
+            duration_ms: response.duration_ms,
+            timings: response.timings,
+          });
         }
         if (response.cached) {
           console.info(
@@ -251,7 +298,7 @@ export function usePlayback(
         setPlaybackError(messageOf(error));
       }
     },
-    [obtainSegmentAudio, schedulePreload],
+    [obtainSegmentAudio, recordTtsDiagnostic, schedulePreload],
   );
 
   // Attach audio event handlers once.
@@ -416,6 +463,8 @@ export function usePlayback(
     nextSegmentStatus,
     playbackRate,
     playbackError,
+    latestTtsDiagnostic,
+    ttsDiagnosticsHistory,
     selectSegment,
     togglePlay,
     next,

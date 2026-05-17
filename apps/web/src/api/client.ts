@@ -30,6 +30,9 @@ import type {
   LocalSettings,
   TestSettingsResponse,
   ExportMarkdownResponse,
+  TtsBenchmarkRequest,
+  TtsBenchmarkResponse,
+  TtsStatusResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -97,6 +100,25 @@ export function generateSegmentTts(
     `/tts/segments/${encodeURIComponent(documentId)}/${encodeURIComponent(segmentId)}`,
     { method: "POST" },
   );
+}
+
+export function getTtsStatus(): Promise<TtsStatusResponse> {
+  return request<TtsStatusResponse>("/tts/status");
+}
+
+export function runTtsBenchmark(
+  payload: Partial<TtsBenchmarkRequest> = {},
+): Promise<TtsBenchmarkResponse> {
+  return request<TtsBenchmarkResponse>("/tts/benchmark", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text: "The morning was quiet, and Zayn began to read.",
+      language: "en",
+      voice_profile: "zayn",
+      ...payload,
+    }),
+  });
 }
 
 /** Get a document's saved filter settings (or the defaults). */

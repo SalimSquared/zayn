@@ -62,6 +62,14 @@ def main() -> int:
         "GET /tts/status is registered",
         "/tts/status" in paths,
     )
+    check(
+        "POST /tts/benchmark is registered",
+        "/tts/benchmark" in paths,
+    )
+    check(
+        "GET /audio/benchmarks/{audio_filename} is registered",
+        "/audio/benchmarks/{audio_filename}" in paths,
+    )
     resp = client.get("/tts/status")
     check("TTS status returns 200", resp.status_code == 200)
     if resp.status_code == 200:
@@ -90,8 +98,22 @@ def main() -> int:
     resp = client.post("/tts/segments/doc_missing/seg_missing")
     check("TTS for unknown document returns 404", resp.status_code == 404)
 
+    resp = client.post("/tts/benchmark", json={"text": ""})
+    check("empty TTS benchmark returns 400", resp.status_code == 400)
+
+    resp = client.post("/tts/benchmark", json={
+        "text": "The morning was quiet.",
+        "language": "fr",
+        "voice_profile": "zayn",
+    })
+    check("invalid TTS benchmark language returns 400",
+          resp.status_code == 400)
+
     resp = client.get("/audio/segments/does_not_exist.wav")
     check("missing audio file returns 404", resp.status_code == 404)
+
+    resp = client.get("/audio/benchmarks/does_not_exist.wav")
+    check("missing benchmark audio file returns 404", resp.status_code == 404)
 
     # --- path-traversal guard ---
     check(
@@ -105,6 +127,10 @@ def main() -> int:
     check(
         "unknown bare filename resolves to None",
         audio_store.resolve_segment_file("nope.wav") is None,
+    )
+    check(
+        "benchmark traversal filename is rejected",
+        audio_store.resolve_benchmark_file("../../etc/passwd") is None,
     )
 
     # --- deterministic cache filenames ---
@@ -123,6 +149,24 @@ def main() -> int:
     check("cache filename has the expected shape",
           name_a.startswith("doc_x__p1_b1_s1__zayn__en__")
           and name_a.endswith(".wav"))
+    bench_a = audio_store.benchmark_cache_filename(
+        text="The morning was quiet.",
+        voice_profile_id="zayn",
+        language="en",
+        cfg_weight=0.5,
+        exaggeration=0.5,
+    )
+    bench_b = audio_store.benchmark_cache_filename(
+        text="The morning was quiet.",
+        voice_profile_id="zayn",
+        language="en",
+        cfg_weight=0.5,
+        exaggeration=0.5,
+    )
+    check("benchmark cache filename is deterministic", bench_a == bench_b)
+    check("benchmark cache filename has expected shape",
+          bench_a.startswith("benchmark__zayn__en__")
+          and bench_a.endswith(".wav"))
 
     # --- language routing ---
     check("Arabic text routes to 'ar'",

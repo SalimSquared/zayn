@@ -457,6 +457,8 @@ export default function App() {
       {isSettingsOpen && (
         <AppSettingsModal
           isOpen={isSettingsOpen}
+          latestTtsDiagnostic={playback.latestTtsDiagnostic}
+          ttsDiagnosticsHistory={playback.ttsDiagnosticsHistory}
           onClose={() => {
             setIsSettingsOpen(false);
             getParserStatus().then(setParserStatus).catch(() => {});

@@ -37,7 +37,14 @@ existing fields plus a `timings` object:
 - voice profile readiness
 - App Support data directory and expected reference paths
 
-Use browser console logs or backend logs to inspect timings while pressing Play.
+Use **Settings -> TTS Diagnostics** to inspect and copy the latest timing record.
+The same timings are still present in backend responses and logs.
+
+The diagnostics panel also includes:
+
+- `GET /tts/status` visibility for device/model/profile readiness
+- a short benchmark button that speaks a fixed phrase through the Zayn voice
+- a copyable text block that can be pasted into ChatGPT for analysis
 
 ## Device Selection
 
@@ -75,9 +82,38 @@ much time on setup and scheduling relative to the amount of audio produced.
 Sentence-level playback is precise, but it is not always the fastest way to
 prepare audiobook-like listening.
 
+## TTS Modes
+
+### Zayn Premium Voice
+
+This is the current Chatterbox reference voice. It uses the Zayn voice profile
+and English/Arabic reference clips. It has the best personalized quality, but it
+can be slow for live, uncached reading. It is best suited to prepared audio and
+high-quality narration.
+
+### Fast Reading Voice
+
+This is planned, not active yet. It should use a faster local/system/default
+voice for live reading when immediacy matters more than the cloned Zayn voice.
+Possible candidates include macOS system voices, a faster local TTS engine, or
+optional cloud/streaming TTS if the user explicitly chooses that later.
+
+### Prepared Audio Mode
+
+This is planned, not active yet. It should generate a page, chapter, or document
+ahead of time so playback does not pause between new chunks. Prepared audio
+should use larger chunks where appropriate:
+
+- paragraph
+- parser block
+- roughly 500-900 character chunks
+
+Each prepared chunk should be cached, progress should be visible, and playback
+should become instant once preparation is complete.
+
 ## Future Prepared Audio Mode
 
-The likely product shape is two modes:
+The likely product shape is:
 
 - Live Mode: generate the active segment and preload the next few.
 - Prepare Audio Mode: generate a page, chapter, or document ahead of time.

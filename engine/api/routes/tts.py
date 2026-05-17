@@ -12,12 +12,14 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from engine.api.settings import settings
 from engine.storage import audio_store, document_store
 from engine.tts.chatterbox_service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
+    generate_benchmark_audio,
     generate_segment_audio,
     tts_status,
 )
@@ -28,6 +30,12 @@ logger = logging.getLogger("zayn.tts")
 router = APIRouter(tags=["tts"])
 
 API_BASE = f"http://{settings.HOST}:{settings.PORT}"
+
+
+class TtsBenchmarkRequest(BaseModel):
+    text: str = "The morning was quiet, and Zayn began to read."
+    language: str = "en"
+    voice_profile: str = "zayn"
 
 
 def _find_segment(document_id: str, segment_id: str) -> dict:
@@ -100,6 +108,38 @@ def get_tts_status() -> dict:
     return tts_status()
 
 
+@router.post("/tts/benchmark")
+def run_tts_benchmark(payload: TtsBenchmarkRequest) -> dict:
+    """Generate a short diagnostic clip without needing an open document."""
+    text = (payload.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Benchmark text is empty.")
+    if payload.voice_profile != "zayn":
+        raise HTTPException(
+            status_code=400, detail="Only the Zayn voice profile is supported.")
+    if payload.language not in {"en", "ar"}:
+        raise HTTPException(
+            status_code=400, detail="Benchmark language must be 'en' or 'ar'.")
+
+    try:
+        result = generate_benchmark_audio(text, payload.language)
+    except MissingVoiceReferenceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TTSGenerationError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return {
+        "status": "ok",
+        "voice_profile": result["voice_profile"],
+        "language": result["language"],
+        "cached": result["cached"],
+        "audio_path": result["audio_path"],
+        "audio_url": f"{API_BASE}/audio/benchmarks/{result['filename']}",
+        "duration_ms": result["duration_ms"],
+        "timings": result["timings"],
+    }
+
+
 @router.get("/voice/profiles/zayn/status")
 def get_zayn_voice_profile_status() -> dict:
     """Return whether the built-in Zayn voice profile is ready for TTS."""
@@ -110,6 +150,16 @@ def get_zayn_voice_profile_status() -> dict:
 def get_segment_audio(audio_filename: str) -> FileResponse:
     """Serve a cached segment WAV from data/audio_cache/segments/ only."""
     path = audio_store.resolve_segment_file(audio_filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Audio file not found.")
+    return FileResponse(
+        path, media_type="audio/wav", filename=audio_filename)
+
+
+@router.get("/audio/benchmarks/{audio_filename}")
+def get_benchmark_audio(audio_filename: str) -> FileResponse:
+    """Serve a cached benchmark WAV from data/audio_cache/benchmarks/ only."""
+    path = audio_store.resolve_benchmark_file(audio_filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Audio file not found.")
     return FileResponse(

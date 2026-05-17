@@ -13,11 +13,17 @@ from engine.paths import REPO_ROOT, DATA_DIR
 
 AUDIO_CACHE_DIR = DATA_DIR / "audio_cache"
 SEGMENTS_DIR = AUDIO_CACHE_DIR / "segments"
+BENCHMARKS_DIR = AUDIO_CACHE_DIR / "benchmarks"
 
 
 def ensure_dir() -> None:
     """Create the segment audio cache directory if it does not exist."""
     SEGMENTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def ensure_benchmark_dir() -> None:
+    """Create the benchmark audio cache directory if it does not exist."""
+    BENCHMARKS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def repo_relative(path: str | Path) -> str:
@@ -56,6 +62,26 @@ def segment_audio_path(filename: str) -> Path:
     return SEGMENTS_DIR / filename
 
 
+def benchmark_cache_filename(
+    *,
+    text: str,
+    voice_profile_id: str,
+    language: str,
+    cfg_weight: float,
+    exaggeration: float,
+) -> str:
+    """Build a deterministic cache filename for a short diagnostic benchmark."""
+    key = (f"{text}|{voice_profile_id}|{language}"
+           f"|{cfg_weight}|{exaggeration}")
+    text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    return f"benchmark__{voice_profile_id}__{language}__{text_hash}.wav"
+
+
+def benchmark_audio_path(filename: str) -> Path:
+    """Absolute path for a benchmark audio file inside the cache."""
+    return BENCHMARKS_DIR / filename
+
+
 def resolve_segment_file(filename: str) -> Path | None:
     """Safely resolve a requested audio filename for serving.
 
@@ -69,6 +95,19 @@ def resolve_segment_file(filename: str) -> Path | None:
     candidate = (SEGMENTS_DIR / filename).resolve()
     segments_root = SEGMENTS_DIR.resolve()
     if candidate.parent != segments_root:
+        return None
+    if not candidate.is_file():
+        return None
+    return candidate
+
+
+def resolve_benchmark_file(filename: str) -> Path | None:
+    """Safely resolve a requested benchmark WAV for serving."""
+    if not filename or filename != Path(filename).name:
+        return None
+    candidate = (BENCHMARKS_DIR / filename).resolve()
+    benchmarks_root = BENCHMARKS_DIR.resolve()
+    if candidate.parent != benchmarks_root:
         return None
     if not candidate.is_file():
         return None

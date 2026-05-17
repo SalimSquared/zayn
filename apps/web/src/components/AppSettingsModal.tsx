@@ -4,9 +4,15 @@
 
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
-import type { LocalSettings } from "../types";
+import type {
+  LocalSettings,
+  TtsDiagnosticEntry,
+  TtsStatusResponse,
+} from "../types";
 import {
   getSettings,
+  getTtsStatus,
+  runTtsBenchmark,
   updateSettings,
   testLlmSettings,
   testDoclingSettings,
@@ -17,6 +23,8 @@ import { messageOf } from "../format";
 interface AppSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  latestTtsDiagnostic: TtsDiagnosticEntry | null;
+  ttsDiagnosticsHistory: TtsDiagnosticEntry[];
 }
 
 type ModelOption = {
@@ -122,7 +130,40 @@ function applyProviderDefaults(
   return { ...llm, provider: provider.id, base_url: provider.baseUrl, model };
 }
 
-export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
+function ms(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "n/a";
+  return `${Math.round(value)} ms`;
+}
+
+function diagnosticToText(entry: TtsDiagnosticEntry): string {
+  const timings = entry.timings;
+  return [
+    "Zayn TTS Diagnostics",
+    `Timestamp: ${entry.timestamp}`,
+    `Source: ${entry.source}`,
+    `Document: ${entry.document_id ?? "n/a"}`,
+    `Segment: ${entry.segment_id ?? "n/a"}`,
+    `Cached: ${entry.cached ? "hit" : "miss"}`,
+    `Configured device: ${timings.configured_device}`,
+    `Resolved device: ${timings.resolved_device}`,
+    `Model: ${timings.model_class}`,
+    `Language: ${timings.language}`,
+    `Text chars: ${timings.text_chars}`,
+    `Model load ms: ${timings.model_load_ms}`,
+    `Generation ms: ${timings.generation_ms}`,
+    `Save ms: ${timings.save_ms}`,
+    `Total ms: ${timings.total_ms}`,
+    `Audio duration ms: ${timings.audio_duration_ms ?? "n/a"}`,
+    `Real-time factor: ${timings.real_time_factor ?? "n/a"}`,
+  ].join("\n");
+}
+
+export function AppSettingsModal({
+  isOpen,
+  onClose,
+  latestTtsDiagnostic,
+  ttsDiagnosticsHistory,
+}: AppSettingsModalProps) {
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,14 +174,26 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
     null,
   );
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
+  const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
+  const [ttsStatusMessage, setTtsStatusMessage] = useState<string | null>(null);
+  const [isRefreshingTtsStatus, setIsRefreshingTtsStatus] = useState(false);
+  const [isBenchmarking, setIsBenchmarking] = useState(false);
+  const [benchmarkDiagnostic, setBenchmarkDiagnostic] =
+    useState<TtsDiagnosticEntry | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       loadSettings();
+      void handleRefreshTtsStatus();
     } else {
       setTestLlmResult(null);
       setTestDoclingResult(null);
       setTestExportResult(null);
+      setTtsStatus(null);
+      setTtsStatusMessage(null);
+      setBenchmarkDiagnostic(null);
+      setCopyMessage(null);
       setError(null);
       setSuccess(null);
     }
@@ -224,11 +277,56 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
     }
   }
 
+  async function handleRefreshTtsStatus() {
+    setIsRefreshingTtsStatus(true);
+    setTtsStatusMessage(null);
+    try {
+      setTtsStatus(await getTtsStatus());
+    } catch (err) {
+      setTtsStatusMessage(messageOf(err));
+    } finally {
+      setIsRefreshingTtsStatus(false);
+    }
+  }
+
+  async function handleRunBenchmark() {
+    setIsBenchmarking(true);
+    setTtsStatusMessage(null);
+    setCopyMessage(null);
+    try {
+      const result = await runTtsBenchmark();
+      setBenchmarkDiagnostic({
+        timestamp: new Date().toISOString(),
+        source: "benchmark",
+        document_id: null,
+        segment_id: "short-benchmark",
+        cached: result.cached,
+        duration_ms: result.duration_ms,
+        timings: result.timings,
+      });
+      void handleRefreshTtsStatus();
+    } catch (err) {
+      setTtsStatusMessage(messageOf(err));
+    } finally {
+      setIsBenchmarking(false);
+    }
+  }
+
+  async function handleCopyDiagnostics(entry: TtsDiagnosticEntry) {
+    try {
+      await navigator.clipboard.writeText(diagnosticToText(entry));
+      setCopyMessage("Diagnostics copied.");
+    } catch {
+      setCopyMessage("Could not copy diagnostics.");
+    }
+  }
+
   if (!isOpen || !settings) return null;
 
   const providerId = resolveProviderId(settings.llm.provider);
   const selectedProvider = findProvider(providerId) ?? findProvider("custom")!;
   const selectedModel = findModel(selectedProvider, settings.llm.model);
+  const visibleDiagnostic = benchmarkDiagnostic ?? latestTtsDiagnostic;
 
   return (
     <div
@@ -426,6 +524,147 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
                 )}
               </div>
             </section>
+
+            {/* TTS diagnostics */}
+            <details className="settings-section diagnostics-section">
+              <summary className="settings-section-title diagnostics-summary">
+                TTS Diagnostics
+              </summary>
+
+              <div className="diagnostics-mode">
+                <div>
+                  <strong>Current mode: Zayn Premium Voice</strong>
+                  <span>
+                    Chatterbox reference voice is active. Fast voice and Prepare
+                    Audio modes are planned.
+                  </span>
+                </div>
+              </div>
+
+              <div className="diagnostics-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRefreshTtsStatus}
+                  disabled={isRefreshingTtsStatus}
+                >
+                  {isRefreshingTtsStatus ? "Refreshing..." : "Refresh TTS status"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRunBenchmark}
+                  disabled={isBenchmarking}
+                >
+                  {isBenchmarking ? "Benchmarking..." : "Run short TTS benchmark"}
+                </button>
+              </div>
+
+              {ttsStatus && (
+                <div className="diagnostics-card">
+                  <div className="diagnostics-card-title">TTS Status</div>
+                  <div className="diagnostics-grid">
+                    <span>Voice profile</span>
+                    <strong>{ttsStatus.voice_profile_ready ? "Ready" : "Needs setup"}</strong>
+                    <span>English reference</span>
+                    <strong>
+                      {ttsStatus.voice_profile.english_reference_exists
+                        ? "Present"
+                        : "Missing"}
+                    </strong>
+                    <span>Arabic reference</span>
+                    <strong>
+                      {ttsStatus.voice_profile.arabic_reference_exists
+                        ? "Present"
+                        : "Missing"}
+                    </strong>
+                    <span>Configured device</span>
+                    <strong>{ttsStatus.configured_device}</strong>
+                    <span>Resolved device</span>
+                    <strong>{ttsStatus.resolved_device}</strong>
+                    <span>English model</span>
+                    <strong>{ttsStatus.english_model_loaded ? "Loaded" : "Not loaded"}</strong>
+                    <span>Arabic model</span>
+                    <strong>{ttsStatus.arabic_model_loaded ? "Loaded" : "Not loaded"}</strong>
+                    <span>Data dir</span>
+                    <strong className="diagnostics-path">{ttsStatus.data_dir}</strong>
+                  </div>
+                </div>
+              )}
+
+              {ttsStatusMessage && (
+                <div className="inline-error">{ttsStatusMessage}</div>
+              )}
+
+              {visibleDiagnostic ? (
+                <div className="diagnostics-card">
+                  <div className="diagnostics-card-title">Latest Timing</div>
+                  <div className="diagnostics-grid">
+                    <span>Device</span>
+                    <strong>{visibleDiagnostic.timings.resolved_device}</strong>
+                    <span>Configured device</span>
+                    <strong>{visibleDiagnostic.timings.configured_device}</strong>
+                    <span>Cache</span>
+                    <strong>{visibleDiagnostic.cached ? "hit" : "miss"}</strong>
+                    <span>Model</span>
+                    <strong>{visibleDiagnostic.timings.model_class}</strong>
+                    <span>Language</span>
+                    <strong>{visibleDiagnostic.timings.language}</strong>
+                    <span>Text length</span>
+                    <strong>{visibleDiagnostic.timings.text_chars} chars</strong>
+                    <span>Model load</span>
+                    <strong>{ms(visibleDiagnostic.timings.model_load_ms)}</strong>
+                    <span>Generation</span>
+                    <strong>{ms(visibleDiagnostic.timings.generation_ms)}</strong>
+                    <span>Save</span>
+                    <strong>{ms(visibleDiagnostic.timings.save_ms)}</strong>
+                    <span>Total</span>
+                    <strong>{ms(visibleDiagnostic.timings.total_ms)}</strong>
+                    <span>Audio duration</span>
+                    <strong>{ms(visibleDiagnostic.timings.audio_duration_ms)}</strong>
+                    <span>Real-time factor</span>
+                    <strong>
+                      {visibleDiagnostic.timings.real_time_factor ?? "n/a"}
+                    </strong>
+                  </div>
+                  <div className="diagnostics-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => handleCopyDiagnostics(visibleDiagnostic)}
+                    >
+                      Copy diagnostics
+                    </button>
+                    {copyMessage && (
+                      <span className="test-result">{copyMessage}</span>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="diagnostics-empty">
+                  Play an uncached segment to collect diagnostics.
+                </div>
+              )}
+
+              {ttsDiagnosticsHistory.length > 0 && (
+                <div className="diagnostics-history">
+                  <div className="diagnostics-card-title">
+                    Recent playback timings
+                  </div>
+                  {ttsDiagnosticsHistory.slice(0, 5).map((entry) => (
+                    <div
+                      className="diagnostics-history-row"
+                      key={`${entry.timestamp}-${entry.segment_id}`}
+                    >
+                      <span>{new Date(entry.timestamp).toLocaleTimeString()}</span>
+                      <span>{entry.cached ? "cache hit" : "cache miss"}</span>
+                      <span>{entry.timings.resolved_device}</span>
+                      <strong>{ms(entry.timings.total_ms)}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </details>
 
             {/* Export / Obsidian */}
             <section className="settings-section">
