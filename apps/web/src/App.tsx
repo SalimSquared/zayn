@@ -11,6 +11,7 @@ import {
   importDocument,
   listDocuments,
   reprocessDocument,
+  setupDoclingWorker,
 } from "./api/client";
 import { messageOf } from "./format";
 import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
@@ -100,6 +101,7 @@ export default function App() {
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [isAuditing, setIsAuditing] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
+  const [isSettingUpDocling, setIsSettingUpDocling] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
@@ -286,6 +288,25 @@ export default function App() {
     [selectedDocumentId, openDocument],
   );
 
+  const handleSetupDocling = useCallback(async () => {
+    setIsSettingUpDocling(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const status = await setupDoclingWorker();
+      setParserStatus(status);
+      if (status.docling.available) {
+        setSuccessMessage("Advanced parser is ready.");
+      } else {
+        setErrorMessage(status.docling.reason ?? "Docling setup did not complete.");
+      }
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsSettingUpDocling(false);
+    }
+  }, []);
+
   const handleAsk = useCallback(
     async (mode: AssistantMode, question?: string) => {
       if (!selectedDocumentId) return "";
@@ -432,6 +453,8 @@ export default function App() {
         parserStatus={parserStatus}
         onReprocess={handleReprocess}
         isReprocessing={isReprocessing}
+        onSetupDocling={handleSetupDocling}
+        isSettingUpDocling={isSettingUpDocling}
         assistantStatus={assistantStatus}
         onAsk={handleAsk}
         highlights={highlights}

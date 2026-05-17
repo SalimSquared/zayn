@@ -21,6 +21,14 @@ logger = logging.getLogger("zayn.assistant")
 
 router = APIRouter(tags=["assistant"])
 
+
+def _assistant_http_error(exc: Exception, status_code: int) -> HTTPException:
+    detail = getattr(exc, "detail", None)
+    return HTTPException(
+        status_code=status_code,
+        detail=detail if isinstance(detail, dict) else str(exc),
+    )
+
 class AskRequest(BaseModel):
     question: str | None = None
     active_segment_id: str | None = None
@@ -101,10 +109,10 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     try:
         answer = await generate_chat_response(SYSTEM_PROMPT, user_prompt)
     except AssistantConfigurationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise _assistant_http_error(exc, 400) from exc
     except AssistantGenerationError as exc:
         logger.exception("Assistant generation failed for document %s", document_id)
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _assistant_http_error(exc, 503) from exc
 
     # Save assistant message
     repository.save_assistant_message(

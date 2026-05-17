@@ -10,6 +10,7 @@ import type {
   TtsStatusResponse,
 } from "../types";
 import {
+  ApiError,
   getSettings,
   getTtsStatus,
   runTtsBenchmark,
@@ -30,9 +31,6 @@ interface AppSettingsModalProps {
 type ModelOption = {
   id: string;
   name: string;
-  useCase: string;
-  inputCost: number;
-  outputCost: number;
 };
 
 type ProviderOption = {
@@ -48,69 +46,31 @@ const PROVIDERS: ProviderOption[] = [
     name: "Claude (Anthropic)",
     baseUrl: "https://api.anthropic.com/v1",
     models: [
-      {
-        id: "claude-sonnet-4-6",
-        name: "Claude Sonnet 4.6",
-        useCase: "Best Value / Coding",
-        inputCost: 3.0,
-        outputCost: 15.0,
-      },
-      {
-        id: "claude-opus-4-7",
-        name: "Claude Opus 4.7",
-        useCase: "Deep Research",
-        inputCost: 5.0,
-        outputCost: 25.0,
-      },
     ],
+  },
+  {
+    id: "openai",
+    name: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    models: [],
   },
   {
     id: "deepseek",
     name: "DeepSeek",
     baseUrl: "https://api.deepseek.com/v1",
-    models: [
-      {
-        id: "deepseek-v4-pro",
-        name: "DeepSeek V4 Pro",
-        useCase: "Open-weight Flagship",
-        inputCost: 0.44,
-        outputCost: 3.48,
-      },
-      {
-        id: "deepseek-v4-flash",
-        name: "DeepSeek V4 Flash",
-        useCase: "Background Tasks",
-        inputCost: 0.14,
-        outputCost: 0.28,
-      },
-    ],
+    models: [],
   },
   {
-    id: "google",
+    id: "gemini",
     name: "Google Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    models: [
-      {
-        id: "gemini-3.1-pro",
-        name: "Gemini 3.1 Pro",
-        useCase: "Best Value Flagship / Multimodal",
-        inputCost: 2.0,
-        outputCost: 12.0,
-      },
-    ],
+    models: [],
   },
   { id: "custom", name: "Custom / OpenAI-compatible", baseUrl: "", models: [] },
 ];
 
 function findProvider(providerId: string): ProviderOption | undefined {
   return PROVIDERS.find((p) => p.id === providerId);
-}
-
-function findModel(
-  provider: ProviderOption,
-  modelId: string,
-): ModelOption | undefined {
-  return provider.models.find((m) => m.id === modelId);
 }
 
 function resolveProviderId(providerId: string): string {
@@ -125,9 +85,24 @@ function applyProviderDefaults(
   if (!provider || provider.id === "custom") {
     return { ...llm, provider: "custom" };
   }
+  if (provider.models.length === 0) {
+    return { ...llm, provider: provider.id, base_url: provider.baseUrl };
+  }
   const modelStillValid = provider.models.some((m) => m.id === llm.model);
   const model = modelStillValid ? llm.model : (provider.models[0]?.id ?? "");
   return { ...llm, provider: provider.id, base_url: provider.baseUrl, model };
+}
+
+function llmErrorText(error: unknown): string {
+  if (error instanceof ApiError && error.detail && typeof error.detail === "object") {
+    const detail = error.detail as Record<string, unknown>;
+    return [
+      detail.message,
+      detail.provider_error,
+      detail.hint,
+    ].filter(Boolean).join(" ");
+  }
+  return messageOf(error);
 }
 
 function ms(value: number | null | undefined): string {
@@ -172,6 +147,7 @@ export function AppSettingsModal({
   const [success, setSuccess] = useState<string | null>(null);
 
   const [testLlmResult, setTestLlmResult] = useState<string | null>(null);
+  const [llmErrorDetails, setLlmErrorDetails] = useState<string | null>(null);
   const [testDoclingResult, setTestDoclingResult] = useState<string | null>(
     null,
   );
@@ -191,6 +167,7 @@ export function AppSettingsModal({
       void handleRefreshTtsStatus();
     } else {
       setTestLlmResult(null);
+      setLlmErrorDetails(null);
       setTestDoclingResult(null);
       setTestTtsResult(null);
       setTestExportResult(null);
@@ -254,13 +231,34 @@ export function AppSettingsModal({
   async function handleTestLlm() {
     try {
       setTestLlmResult("Testing…");
+      setLlmErrorDetails(null);
       const res = await testLlmSettings();
-      if (res.status === "ok")
-        setTestLlmResult("✅ Assistant is configured and ready.");
-      else setTestLlmResult("❌ " + res.detail);
+      if (res.status === "ok") {
+        setTestLlmResult(
+          `Assistant ready (${res.provider}, ${res.model}) in ${res.response_time_ms ?? "?"} ms.`,
+        );
+      } else {
+        const details = JSON.stringify(res, null, 2);
+        setLlmErrorDetails(details);
+        setTestLlmResult(
+          [
+            res.message ?? "Assistant connection failed.",
+            res.provider_error,
+            res.hint,
+          ].filter(Boolean).join(" "),
+        );
+      }
     } catch (err) {
-      setTestLlmResult("❌ " + messageOf(err));
+      setTestLlmResult(llmErrorText(err));
+      if (err instanceof ApiError) {
+        setLlmErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
     }
+  }
+
+  async function handleCopyLlmError() {
+    if (!llmErrorDetails) return;
+    await navigator.clipboard.writeText(llmErrorDetails);
   }
 
   async function handleTestDocling() {
@@ -344,8 +342,6 @@ export function AppSettingsModal({
   if (!isOpen || !settings) return null;
 
   const providerId = resolveProviderId(settings.llm.provider);
-  const selectedProvider = findProvider(providerId) ?? findProvider("custom")!;
-  const selectedModel = findModel(selectedProvider, settings.llm.model);
   const visibleDiagnostic = benchmarkDiagnostic ?? latestTtsDiagnostic;
   const ttsProvider = settings.tts.provider;
   const azureConfigured = Boolean(
@@ -543,53 +539,26 @@ export function AppSettingsModal({
 
                 <label className="settings-field">
                   <span className="field-label">Model</span>
-                  {selectedProvider.models.length > 0 ? (
-                    <select
-                      className="field"
-                      value={settings.llm.model}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          llm: { ...settings.llm, model: e.target.value },
-                        })
-                      }
-                    >
-                      {selectedProvider.models.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      className="field"
-                      value={settings.llm.model}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          llm: { ...settings.llm, model: e.target.value },
-                        })
-                      }
-                    />
-                  )}
+                  <input
+                    type="text"
+                    className="field"
+                    placeholder="Paste the exact model name from your provider"
+                    value={settings.llm.model}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        llm: { ...settings.llm, model: e.target.value },
+                      })
+                    }
+                  />
                 </label>
               </div>
 
-              {selectedModel && (
-                <div className="model-card">
-                  <div className="model-card-name">{selectedModel.name}</div>
-                  <div className="model-card-use">{selectedModel.useCase}</div>
-                  <div className="model-card-cost">
-                    Output <strong>${selectedModel.outputCost.toFixed(2)}</strong>{" "}
-                    / 1M tokens
-                    <span className="model-card-input">
-                      {" "}
-                      · Input ${selectedModel.inputCost.toFixed(2)} / 1M
-                    </span>
-                  </div>
-                </div>
-              )}
+              <p className="settings-help">
+                Zayn now uses provider-specific request formats. Enter the
+                exact model name from your provider dashboard, then test the
+                connection before using Ask or Study.
+              </p>
 
               {providerId === "custom" && (
                 <label className="settings-field">
@@ -645,6 +614,15 @@ export function AppSettingsModal({
                 {testLlmResult && (
                   <span className="test-result">{testLlmResult}</span>
                 )}
+                {llmErrorDetails && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleCopyLlmError}
+                  >
+                    Copy error details
+                  </button>
+                )}
               </div>
             </section>
 
@@ -653,14 +631,20 @@ export function AppSettingsModal({
               <h3 className="settings-section-title">
                 Advanced Layout Parser · Docling
               </h3>
+              <p className="settings-help">
+                Zayn automatically looks for Docling at{" "}
+                <code>~/.venvs/zayn-docling/bin/python</code>. Use the Clean
+                panel’s Set up Advanced Parser button to create it; this field
+                is only for a manual override if automatic setup fails.
+              </p>
               <label className="settings-field">
                 <span className="field-label">
-                  Docling Python path (isolated worker)
+                  Docling Python path override
                 </span>
                 <input
                   type="text"
                   className="field"
-                  placeholder="e.g. /Users/name/.venvs/zayn-docling/bin/python"
+                  placeholder="Leave blank to use ~/.venvs/zayn-docling/bin/python"
                   value={settings.docling.python_path}
                   onChange={(e) =>
                     setSettings({

@@ -19,11 +19,12 @@ from pathlib import Path
 import shutil
 
 from .base import ParserError, ParserUnavailableError
-from engine.settings.local_settings import get_settings
+from engine.settings.local_settings import get_settings, load_settings_file, save_settings_file
 
 logger = logging.getLogger("zayn.documents")
 
 _WORKER_SCRIPT = Path(__file__).parents[1] / "document_worker" / "docling_worker.py"
+DEFAULT_WORKER_PYTHON = Path.home() / ".venvs" / "zayn-docling" / "bin" / "python"
 
 
 def _get_worker_python() -> str:
@@ -31,7 +32,43 @@ def _get_worker_python() -> str:
     env_path = os.environ.get("ZAYN_DOCLING_PYTHON")
     if env_path:
         return env_path
-    return get_settings().get("docling", {}).get("python_path", "")
+    configured = get_settings().get("docling", {}).get("python_path", "")
+    if configured:
+        return configured
+    return str(DEFAULT_WORKER_PYTHON)
+
+
+def worker_python_path() -> str:
+    return _get_worker_python()
+
+
+def save_worker_path(path: str | Path = DEFAULT_WORKER_PYTHON) -> None:
+    current = load_settings_file()
+    current.setdefault("docling", {})
+    current["docling"]["python_path"] = str(path)
+    save_settings_file(current)
+
+
+def docling_version() -> str | None:
+    worker_python = _get_worker_python()
+    if not worker_python:
+        return None
+    try:
+        result = subprocess.run(
+            [
+                worker_python,
+                "-c",
+                "import importlib.metadata as m; print(m.version('docling'))",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except Exception:
+        return None
+    if result.returncode == 0:
+        return result.stdout.strip() or None
+    return None
 
 def is_docling_available() -> bool:
     """True if a configured worker Python exists and can import Docling."""
@@ -56,15 +93,9 @@ def is_docling_available() -> bool:
 def unavailable_reason() -> str:
     """Reason Docling is not available."""
     worker_python = _get_worker_python()
-    if not worker_python:
-        return (
-            "Docling worker is not configured. Create an isolated worker with "
-            "scripts/setup_docling_worker_env.sh, then set the Docling Python "
-            "path in Settings or ZAYN_DOCLING_PYTHON."
-        )
     path = Path(worker_python)
     if not path.exists():
-        return f"Docling worker Python does not exist: {worker_python}"
+        return "Docling worker environment not found."
     if not path.is_file() or not os.access(path, os.X_OK):
         return f"Docling worker Python is not executable: {worker_python}"
     if shutil.which(worker_python) is None and not path.is_absolute():

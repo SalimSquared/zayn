@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import type { StudyArtifact, ArtifactType, ArtifactSourceMode } from "../types";
 import {
+  ApiError,
   listStudyArtifacts,
   generateStudyArtifact,
   deleteStudyArtifact,
@@ -34,6 +35,7 @@ export function StudyArtifactsPanel({
   const [artifacts, setArtifacts] = useState<StudyArtifact[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [okMessage, setOkMessage] = useState<string | null>(null);
 
   const [type, setType] = useState<ArtifactType>("summary");
@@ -74,6 +76,7 @@ export function StudyArtifactsPanel({
 
     setIsGenerating(true);
     setError(null);
+    setErrorDetails(null);
     try {
       const newArtifact = await generateStudyArtifact(documentId, {
         artifact_type: type,
@@ -85,6 +88,9 @@ export function StudyArtifactsPanel({
       setExpandedId(newArtifact.id);
     } catch (err) {
       setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -188,7 +194,23 @@ export function StudyArtifactsPanel({
           </button>
         </form>
 
-        {error && <div className="inline-error">{error}</div>}
+        {error && (
+          <div className="inline-error">
+            <div>{error}</div>
+            <div className="ws-note">
+              Check Settings → Assistant and use Test connection.
+            </div>
+            {errorDetails && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => navigator.clipboard.writeText(errorDetails)}
+              >
+                Copy error details
+              </button>
+            )}
+          </div>
+        )}
         {okMessage && <div className="inline-ok">{okMessage}</div>}
 
         <div className="artifact-list">

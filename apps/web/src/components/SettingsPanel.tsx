@@ -26,6 +26,8 @@ interface SettingsPanelProps {
   parserStatus: ParserStatusResponse | null;
   onReprocess: (parser: ParserChoice) => void;
   isReprocessing: boolean;
+  onSetupDocling: () => void;
+  isSettingUpDocling: boolean;
 }
 
 const LAYOUT_OPTIONS: { key: keyof LayoutFilterSettings; label: string }[] = [
@@ -127,6 +129,8 @@ export function SettingsPanel({
   parserStatus,
   onReprocess,
   isReprocessing,
+  onSetupDocling,
+  isSettingUpDocling,
 }: SettingsPanelProps) {
   const area = settings.reading_area;
   const marginsDisabled = isApplying || !area.enabled;
@@ -280,12 +284,36 @@ export function SettingsPanel({
           </div>
           {!doclingAvailable && (
             <div className="parser-note">
-              <div>Set up Docling only if you need it:</div>
-              <code>bash scripts/setup_docling_worker_env.sh</code>
               <div>
-                Then set the Docling Python path in Settings or
-                ZAYN_DOCLING_PYTHON.
+                Zayn will create a local Docling worker at{" "}
+                <code>
+                  {parserStatus?.docling.default_worker_path ??
+                    "~/.venvs/zayn-docling/bin/python"}
+                </code>{" "}
+                so advanced parsing works automatically.
               </div>
+              {parserStatus?.docling.reason && (
+                <div>{parserStatus.docling.reason}</div>
+              )}
+              <button
+                type="button"
+                className="btn"
+                onClick={onSetupDocling}
+                disabled={isSettingUpDocling || !parserStatus?.docling.setup_available}
+              >
+                {isSettingUpDocling ? "Setting up…" : "Set up Advanced Parser"}
+              </button>
+            </div>
+          )}
+          {doclingAvailable && (
+            <div className="parser-note parser-note-ready">
+              <div>Advanced parser ready.</div>
+              {parserStatus?.docling.version && (
+                <div>Docling {parserStatus.docling.version}</div>
+              )}
+              {parserStatus?.docling.worker_path && (
+                <code>{parserStatus.docling.worker_path}</code>
+              )}
             </div>
           )}
           <div className="settings-field">

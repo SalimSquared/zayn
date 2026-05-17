@@ -27,7 +27,7 @@ DEFAULT_SETTINGS = {
     "llm": {
         "provider": "anthropic",
         "base_url": "https://api.anthropic.com/v1",
-        "model": "claude-sonnet-4-6",
+        "model": "",
         "api_key": ""
     },
     "docling": {

@@ -27,7 +27,8 @@ def build_user_prompt(mode: str, document_title: str, context_text: str, questio
     else:
         # Fallback to ask
         base += f"User's Request: {question}\n\nPlease help the user based on the context."
-        
+    return base
+
 def build_artifact_system_prompt(artifact_type: str) -> str:
     base = """You are Zayn, a helpful document-aware study assistant.
 Your goal is to help the user understand the document they are currently reading by generating a structured study artifact.
@@ -63,21 +64,4 @@ def build_artifact_user_prompt(artifact_type: str, document_title: str, context_
         base += f"Focus the artifact specifically on this query: {query}\n\n"
         
     base += f"Please generate the {artifact_type.replace('_', ' ')} based on the context above."
-    return base
-    """Build the user prompt based on the mode."""
-    base = f"Document Title: {document_title}\n\n"
-    base += f"Document Context (with segment IDs):\n---\n{context_text}\n---\n\n"
-    
-    if mode == "ask":
-        base += f"User's Question: {question}\n\nAnswer the question based strictly on the context provided."
-    elif mode == "explain":
-        base += "Explain the provided context in simple, layered terms, as if explaining to someone studying the material."
-    elif mode == "summarize":
-        base += "Provide a clear and concise summary of the provided context. Highlight the main arguments and key points."
-    elif mode == "study_questions":
-        base += "Create 3-5 useful study questions based on the provided context. Include brief answers to help the user review."
-    else:
-        # Fallback to ask
-        base += f"User's Request: {question}\n\nPlease help the user based on the context."
-        
     return base

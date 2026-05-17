@@ -47,6 +47,8 @@ interface WorkspacePanelProps {
   parserStatus: ParserStatusResponse | null;
   onReprocess: (parser: ParserChoice) => void;
   isReprocessing: boolean;
+  onSetupDocling: () => void;
+  isSettingUpDocling: boolean;
   assistantStatus: AssistantStatusResponse | null;
   onAsk: (mode: AssistantMode, question?: string) => Promise<string>;
   highlights: Highlight[];
@@ -102,6 +104,8 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
               parserStatus={props.parserStatus}
               onReprocess={props.onReprocess}
               isReprocessing={props.isReprocessing}
+              onSetupDocling={props.onSetupDocling}
+              isSettingUpDocling={props.isSettingUpDocling}
             />
           )}
           {mode === "ask" && (

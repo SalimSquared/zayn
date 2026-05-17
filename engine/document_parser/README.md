@@ -35,13 +35,21 @@ accept it the same way.
 > install it in a **separate / isolated** Python environment. `docling` is
 > therefore **not** in `requirements.txt`.
 
-Set up the optional worker from the repo root:
+The desktop UI can set up the optional worker automatically from
+**Clean -> Advanced Parser -> Set up Advanced Parser**. Zayn creates and
+verifies:
+
+```
+~/.venvs/zayn-docling/bin/python
+```
+
+Under the hood it runs this repo-root command:
 
 ```
 bash scripts/setup_docling_worker_env.sh
 ```
 
-Then open Zayn Settings and set **Docling Python path** to:
+Manual settings are only needed if automatic setup fails. The standard path is:
 
 ```
 ~/.venvs/zayn-docling/bin/python

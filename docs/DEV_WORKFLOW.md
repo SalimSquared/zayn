@@ -27,18 +27,21 @@ macOS app.
 PyMuPDF is the fast built-in parser. Docling is optional because it needs a
 separate Python environment from Chatterbox TTS.
 
-```bash
-bash scripts/setup_docling_worker_env.sh
-```
-
-Then set the Docling Python path in Zayn Settings:
+Zayn now auto-detects the standard worker path:
 
 ```text
 ~/.venvs/zayn-docling/bin/python
 ```
 
-The Advanced parser remains disabled until that worker Python exists and can
-import `docling`.
+In the app, open **Clean -> Advanced Parser** and click **Set up Advanced
+Parser**. Zayn runs:
+
+```bash
+bash scripts/setup_docling_worker_env.sh
+```
+
+then verifies that the worker can import `docling` and saves the path locally.
+Run the script manually only if automatic setup fails.
 
 ## TTS Diagnostics
 

@@ -213,6 +213,11 @@ export interface ParserStatus {
   available: boolean;
   label: string;
   reason?: string;
+  configured?: boolean;
+  worker_path?: string;
+  default_worker_path?: string;
+  setup_available?: boolean;
+  version?: string | null;
 }
 
 export interface ParserStatusResponse {
@@ -252,6 +257,7 @@ export interface ReprocessDocumentResponse {
 export interface AssistantStatusResponse {
   configured: boolean;
   provider: string | null;
+  provider_label?: string | null;
   model: string | null;
   reason: string;
 }
@@ -429,6 +435,13 @@ export interface TestSettingsResponse {
   available?: boolean;
   path?: string;
   detail?: string;
+  provider?: string;
+  model?: string;
+  response_time_ms?: number;
+  message?: string;
+  http_status?: number | null;
+  provider_error?: string | null;
+  hint?: string | null;
 }
 
 /** Default filter settings, mirroring the backend defaults. */

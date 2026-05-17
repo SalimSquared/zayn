@@ -37,6 +37,34 @@ import type {
 
 const API_BASE = "http://127.0.0.1:8765";
 
+export class ApiError extends Error {
+  detail: unknown;
+  status: number;
+
+  constructor(message: string, status: number, detail: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+function detailMessage(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object") {
+    const data = detail as Record<string, unknown>;
+    const message = typeof data.message === "string" ? data.message : fallback;
+    const providerError =
+      typeof data.provider_error === "string" && data.provider_error
+        ? ` ${data.provider_error}`
+        : "";
+    const hint =
+      typeof data.hint === "string" && data.hint ? ` ${data.hint}` : "";
+    return `${message}${providerError}${hint}`.trim();
+  }
+  return fallback;
+}
+
 /** Perform a request and surface backend error details cleanly. */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
@@ -49,14 +77,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!response.ok) {
-    let detail = `Request failed (HTTP ${response.status}).`;
+    let detail: unknown = `Request failed (HTTP ${response.status}).`;
     try {
-      const body = (await response.json()) as { detail?: string };
-      if (body && typeof body.detail === "string") detail = body.detail;
+      const body = (await response.json()) as { detail?: unknown };
+      if (body && body.detail !== undefined) detail = body.detail;
     } catch {
       // Response had no JSON body; keep the generic message.
     }
-    throw new Error(detail);
+    throw new ApiError(
+      detailMessage(detail, `Request failed (HTTP ${response.status}).`),
+      response.status,
+      detail,
+    );
   }
 
   return (await response.json()) as T;
@@ -148,6 +180,12 @@ export function applyDocumentFilters(
 
 export function getParserStatus(): Promise<ParserStatusResponse> {
   return request<ParserStatusResponse>("/parsers/status");
+}
+
+export function setupDoclingWorker(): Promise<ParserStatusResponse> {
+  return request<ParserStatusResponse>("/parsers/docling/setup", {
+    method: "POST",
+  });
 }
 
 export function getDocumentAudit(documentId: string): Promise<DocumentAuditResponse> {

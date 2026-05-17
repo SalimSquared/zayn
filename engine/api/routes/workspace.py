@@ -29,6 +29,14 @@ from engine.assistant.artifact_export import export_artifact_to_markdown
 
 router = APIRouter(prefix="/documents", tags=["workspace"])
 
+
+def _assistant_http_error(exc: Exception, status_code: int) -> HTTPException:
+    detail = getattr(exc, "detail", None)
+    return HTTPException(
+        status_code=status_code,
+        detail=detail if isinstance(detail, dict) else str(exc),
+    )
+
 # --- Progress ---
 
 class ProgressRequest(BaseModel):
@@ -202,9 +210,9 @@ async def generate_artifact(document_id: str, payload: GenerateArtifactRequest) 
     try:
         content = await generate_chat_response(system_prompt, user_prompt)
     except AssistantConfigurationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise _assistant_http_error(exc, 400) from exc
     except AssistantGenerationError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raise _assistant_http_error(exc, 503) from exc
 
     title = payload.title or payload.artifact_type.replace("_", " ").title()
 

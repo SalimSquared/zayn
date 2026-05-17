@@ -9,7 +9,7 @@ import type {
   AssistantStatusResponse,
   AssistantMessage,
 } from "../types";
-import { getAssistantMessages } from "../api/client";
+import { ApiError, getAssistantMessages } from "../api/client";
 import { messageOf } from "../format";
 
 interface AssistantPanelProps {
@@ -30,6 +30,7 @@ export function AssistantPanel({
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [isAsking, setIsAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -51,6 +52,7 @@ export function AssistantPanel({
 
     setIsAsking(true);
     setError(null);
+    setErrorDetails(null);
 
     // Optimistic user message when the request carries a question.
     if (q?.trim()) {
@@ -77,6 +79,9 @@ export function AssistantPanel({
       setMessages(msgs);
     } catch (err) {
       setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
     } finally {
       setIsAsking(false);
       setTimeout(
@@ -187,7 +192,23 @@ export function AssistantPanel({
           </button>
         </form>
 
-        {error && <div className="inline-error">{error}</div>}
+        {error && (
+          <div className="inline-error">
+            <div>{error}</div>
+            <div className="ws-note">
+              Check Settings → Assistant and use Test connection.
+            </div>
+            {errorDetails && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => navigator.clipboard.writeText(errorDetails)}
+              >
+                Copy error details
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="chat-list">
           {messages.length === 0 && !isAsking && (

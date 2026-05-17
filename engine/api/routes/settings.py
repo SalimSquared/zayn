@@ -54,12 +54,10 @@ def update_settings(payload: dict = Body(...)) -> dict:
     return get_public_settings()
 
 @router.post("/settings/test-llm")
-def test_llm_settings() -> dict:
-    """Test if assistant provider is configured."""
-    from engine.assistant.providers import is_assistant_configured
-    if is_assistant_configured():
-        return {"status": "ok", "configured": True}
-    return {"status": "error", "configured": False, "detail": "API key not configured."}
+async def test_llm_settings() -> dict:
+    """Test the configured assistant provider with a tiny real request."""
+    from engine.assistant.providers import test_connection
+    return await test_connection()
 
 @router.post("/settings/test-docling")
 def test_docling_settings() -> dict:
