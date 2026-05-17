@@ -8,6 +8,13 @@ interface AppSettingsModalProps {
   onClose: () => void;
 }
 
+const PROVIDERS = [
+  { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", models: ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"] },
+  { id: "anthropic", name: "Claude (Anthropic)", baseUrl: "https://api.anthropic.com/v1", models: ["claude-3-5-sonnet-20240620", "claude-3-opus-20240229", "claude-3-haiku-20240307"] },
+  { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-coder"] },
+  { id: "custom", name: "Custom / OpenAI-compatible", baseUrl: "", models: [] }
+];
+
 export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -132,19 +139,45 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
               <label>
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Provider</div>
-                <input 
-                  type="text" className="parser-select" style={{ width: "100%", padding: "6px" }}
-                  value={settings.llm.provider} 
-                  onChange={e => setSettings({...settings, llm: {...settings.llm, provider: e.target.value}})} 
-                />
+                <select
+                  className="parser-select" style={{ width: "100%", padding: "6px" }}
+                  value={PROVIDERS.find(p => p.id === settings.llm.provider) ? settings.llm.provider : "custom"}
+                  onChange={e => {
+                    const p = PROVIDERS.find(prov => prov.id === e.target.value);
+                    if (p && p.id !== "custom") {
+                      setSettings({...settings, llm: {...settings.llm, provider: p.id, base_url: p.baseUrl, model: p.models[0] || ""}});
+                    } else {
+                      setSettings({...settings, llm: {...settings.llm, provider: "custom", base_url: ""}});
+                    }
+                  }}
+                >
+                  {PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
               </label>
+              
               <label>
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Model</div>
-                <input 
-                  type="text" className="parser-select" style={{ width: "100%", padding: "6px" }}
-                  value={settings.llm.model} 
-                  onChange={e => setSettings({...settings, llm: {...settings.llm, model: e.target.value}})} 
-                />
+                {(() => {
+                  const selectedProvider = PROVIDERS.find(p => p.id === settings.llm.provider) || PROVIDERS.find(p => p.id === "custom")!;
+                  if (selectedProvider.models.length > 0) {
+                    return (
+                      <select
+                        className="parser-select" style={{ width: "100%", padding: "6px" }}
+                        value={settings.llm.model}
+                        onChange={e => setSettings({...settings, llm: {...settings.llm, model: e.target.value}})}
+                      >
+                        {selectedProvider.models.map(m => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    );
+                  }
+                  return (
+                    <input 
+                      type="text" className="parser-select" style={{ width: "100%", padding: "6px" }}
+                      value={settings.llm.model} 
+                      onChange={e => setSettings({...settings, llm: {...settings.llm, model: e.target.value}})} 
+                    />
+                  );
+                })()}
               </label>
               <label style={{ gridColumn: "1 / -1" }}>
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Base URL</div>

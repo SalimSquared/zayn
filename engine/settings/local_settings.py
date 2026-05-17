@@ -35,9 +35,9 @@ DEFAULT_SETTINGS = {
     },
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
-        "obsidian_vault_path": "",
+        "obsidian_vault_path": "/Users/salim/Zayn Vault",
         "obsidian_root_folder": "Zayn",
-        "write_to_obsidian": False,
+        "write_to_obsidian": True,
         "overwrite_existing": False
     }
 }
