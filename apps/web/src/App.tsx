@@ -17,23 +17,20 @@ import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
 import { usePlayback } from "./usePlayback";
 import {
   DEFAULT_FILTER_SETTINGS,
+  type AssistantMode,
+  type AssistantStatusResponse,
   type BackendStatus,
   type DocumentAuditResponse,
   type DocumentSummary,
   type FilterSettings,
+  type Highlight,
   type ParserChoice,
   type ParserStatusResponse,
   type Segment,
-  type AssistantStatusResponse,
-  type Highlight,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
-import { SettingsPanel } from "./components/SettingsPanel";
-import { AssistantPanel } from "./components/AssistantPanel";
-import { SearchPanel } from "./components/SearchPanel";
-import { StudyNotesPanel } from "./components/StudyNotesPanel";
-import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
+import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
 
@@ -60,9 +57,12 @@ export default function App() {
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     DEFAULT_FILTER_SETTINGS,
   );
-  const [parserStatus, setParserStatus] = useState<ParserStatusResponse | null>(null);
-  const [assistantStatus, setAssistantStatus] = useState<AssistantStatusResponse | null>(null);
-  const [documentAudit, setDocumentAudit] = useState<DocumentAuditResponse | null>(null);
+  const [parserStatus, setParserStatus] =
+    useState<ParserStatusResponse | null>(null);
+  const [assistantStatus, setAssistantStatus] =
+    useState<AssistantStatusResponse | null>(null);
+  const [documentAudit, setDocumentAudit] =
+    useState<DocumentAuditResponse | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [isAuditing, setIsAuditing] = useState(false);
   const [isReprocessing, setIsReprocessing] = useState(false);
@@ -118,13 +118,9 @@ export default function App() {
         }
         const ready = await waitForHealth(25000);
         if (cancelled) return;
-        if (ready) {
-          setBackendStatus("connected");
-          await loadDocuments();
-          getParserStatus().then(setParserStatus).catch(() => {});
-          getAssistantStatus().then(setAssistantStatus).catch(() => {});
-        } else {
+        if (!ready) {
           setBackendStatus("error");
+          return;
         }
       } else {
         try {
@@ -134,11 +130,11 @@ export default function App() {
           return;
         }
         if (cancelled) return;
-        setBackendStatus("connected");
-        await loadDocuments();
-        getParserStatus().then(setParserStatus).catch(() => {});
-        getAssistantStatus().then(setAssistantStatus).catch(() => {});
       }
+      setBackendStatus("connected");
+      await loadDocuments();
+      getParserStatus().then(setParserStatus).catch(() => {});
+      getAssistantStatus().then(setAssistantStatus).catch(() => {});
     })();
 
     return () => {
@@ -169,7 +165,7 @@ export default function App() {
     } finally {
       setIsLoadingSegments(false);
     }
-    
+
     try {
       const filters = await getDocumentFilters(documentId);
       setFilterSettings(filters.settings);
@@ -181,7 +177,7 @@ export default function App() {
       const audit = await getDocumentAudit(documentId);
       setDocumentAudit(audit);
     } catch {
-      // Background failure is fine, don't crash the reader
+      // A background audit failure should not break the reader.
     } finally {
       setIsAuditing(false);
     }
@@ -220,7 +216,7 @@ export default function App() {
         await reprocessDocument(selectedDocumentId, parser);
         const docs = await listDocuments();
         setDocuments(docs);
-        setSuccessMessage(`Document successfully reprocessed with ${parser}.`);
+        setSuccessMessage(`Document reprocessed with ${parser}.`);
         await openDocument(selectedDocumentId);
       } catch (error) {
         setErrorMessage(messageOf(error));
@@ -228,11 +224,11 @@ export default function App() {
         setIsReprocessing(false);
       }
     },
-    [selectedDocumentId, openDocument]
+    [selectedDocumentId, openDocument],
   );
 
   const handleAsk = useCallback(
-    async (mode: "ask" | "explain" | "summarize" | "study_questions", question?: string) => {
+    async (mode: AssistantMode, question?: string) => {
       if (!selectedDocumentId) return "";
       const result = await askDocument(selectedDocumentId, {
         mode,
@@ -241,7 +237,7 @@ export default function App() {
       });
       return result.answer;
     },
-    [selectedDocumentId, playback.activeSegmentId]
+    [selectedDocumentId, playback.activeSegmentId],
   );
 
   const applyFilters = useCallback(async () => {
@@ -293,7 +289,7 @@ export default function App() {
         : null;
 
   return (
-    <div className="app">
+    <div className="app-shell">
       <Sidebar
         backendStatus={backendStatus}
         documents={documents}
@@ -313,41 +309,24 @@ export default function App() {
         onSelectSegment={playback.selectSegment}
         highlights={highlights}
       />
-      <SettingsPanel
+      <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
-        settings={filterSettings}
+        documentId={selectedDocumentId}
+        activeSegmentId={playback.activeSegmentId}
+        filterSettings={filterSettings}
         onSettingsChange={setFilterSettings}
-        onApply={applyFilters}
-        isApplying={isApplyingFilters}
+        onApplyFilters={applyFilters}
+        isApplyingFilters={isApplyingFilters}
         documentAudit={documentAudit}
         isAuditing={isAuditing}
         parserStatus={parserStatus}
         onReprocess={handleReprocess}
         isReprocessing={isReprocessing}
-      />
-      <SearchPanel 
-        documentSelected={selectedDocumentId !== null}
-        documentId={selectedDocumentId}
-        onSelectResult={(segmentId) => playback.selectSegment(segmentId)}
-      />
-      <AssistantPanel
-        documentSelected={selectedDocumentId !== null}
-        documentId={selectedDocumentId}
-        activeSegmentId={playback.activeSegmentId}
-        status={assistantStatus}
+        assistantStatus={assistantStatus}
         onAsk={handleAsk}
-      />
-      <StudyArtifactsPanel
-        documentSelected={selectedDocumentId !== null}
-        documentId={selectedDocumentId}
-        activeSegmentId={playback.activeSegmentId}
-      />
-      <StudyNotesPanel
-        documentSelected={selectedDocumentId !== null}
-        documentId={selectedDocumentId}
-        activeSegmentId={playback.activeSegmentId}
         highlights={highlights}
         onHighlightsChange={setHighlights}
+        onSelectSegment={playback.selectSegment}
       />
       <PlaybackBar playback={playback} />
 
@@ -365,13 +344,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Global Settings Modal */}
       {isSettingsOpen && (
         <AppSettingsModal
           isOpen={isSettingsOpen}
           onClose={() => {
             setIsSettingsOpen(false);
-            // Refresh statuses
             getParserStatus().then(setParserStatus).catch(() => {});
             getAssistantStatus().then(setAssistantStatus).catch(() => {});
           }}

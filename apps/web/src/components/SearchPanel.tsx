@@ -1,22 +1,25 @@
+// Study mode — full-text search across the document. A hit jumps the reader
+// to that segment. Rendered inside the Workspace panel.
+
 import { useState } from "react";
+import type { FormEvent } from "react";
 import type { SearchSegmentResult } from "../types";
 import { searchDocumentSegments } from "../api/client";
 import { messageOf } from "../format";
 
 interface SearchPanelProps {
-  documentSelected: boolean;
   documentId: string | null;
   onSelectResult: (segmentId: string) => void;
 }
 
-export function SearchPanel({ documentSelected, documentId, onSelectResult }: SearchPanelProps) {
+export function SearchPanel({ documentId, onSelectResult }: SearchPanelProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchSegmentResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
 
-  async function handleSearch(e: React.FormEvent) {
+  async function handleSearch(e: FormEvent) {
     e.preventDefault();
     if (!documentId || !query.trim()) return;
 
@@ -34,59 +37,60 @@ export function SearchPanel({ documentSelected, documentId, onSelectResult }: Se
     }
   }
 
-  // Clear when document changes
-  if (!documentSelected) return null;
-
   return (
-    <section className="panel-card search-panel">
-      <div className="card-head">
-        <h3 className="card-title">Search Document</h3>
+    <section className="ws-card">
+      <div className="ws-card-head">
+        <span className="ws-card-title">Search</span>
       </div>
-      <div className="card-body">
-        <form onSubmit={handleSearch} style={{ display: "flex", gap: "8px", marginBottom: "12px" }}>
+      <div className="ws-card-body">
+        <form onSubmit={handleSearch} className="search-form">
           <input
             type="text"
-            className="parser-select"
+            className="field"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search this document..."
-            style={{ flex: 1, padding: "6px" }}
+            placeholder="Search this document…"
             disabled={isSearching}
           />
-          <button type="submit" className="upload-btn" disabled={isSearching || !query.trim()}>
-            {isSearching ? "Searching..." : "Search"}
+          <button
+            type="submit"
+            className="btn btn-accent"
+            disabled={isSearching || !query.trim()}
+          >
+            {isSearching ? "…" : "Search"}
           </button>
         </form>
 
-        {error && (
-          <div style={{ color: "#d9534f", fontSize: "0.85rem", padding: "8px", backgroundColor: "#fdf0ef", borderRadius: "4px" }}>
-            {error}
-          </div>
-        )}
+        {error && <div className="inline-error">{error}</div>}
 
         {hasSearched && !isSearching && results.length === 0 && !error && (
-          <div style={{ color: "#999", fontSize: "0.85rem", fontStyle: "italic", textAlign: "center" }}>
-            No results found.
-          </div>
+          <p className="list-empty">No results found.</p>
         )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "300px", overflowY: "auto" }}>
-          {results.map((r, i) => (
-            <div 
-              key={i} 
-              style={{ padding: "8px", backgroundColor: "#f9f9f9", borderRadius: "4px", cursor: "pointer" }}
-              onClick={() => onSelectResult(r.segment_id)}
-            >
-              <div style={{ fontSize: "0.75rem", color: "#888", marginBottom: "4px", display: "flex", justifyContent: "space-between" }}>
-                <span>Page {r.page_number}</span>
-                <span style={{opacity: 0.5}}>Score: {Math.round(r.score * 100) / 100}</span>
-              </div>
-              <div style={{ fontSize: "0.85rem" }}>
-                {r.text.length > 100 ? r.text.substring(0, 100) + "..." : r.text}
-              </div>
-            </div>
-          ))}
-        </div>
+        {results.length > 0 && (
+          <div className="result-list">
+            {results.map((r, i) => (
+              <button
+                key={i}
+                type="button"
+                className="result-row"
+                onClick={() => onSelectResult(r.segment_id)}
+              >
+                <div className="result-meta">
+                  <span>Page {r.page_number}</span>
+                  <span className="result-score">
+                    {Math.round(r.score * 100) / 100}
+                  </span>
+                </div>
+                <div className="result-text">
+                  {r.text.length > 120
+                    ? r.text.slice(0, 120) + "…"
+                    : r.text}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

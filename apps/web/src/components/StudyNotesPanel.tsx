@@ -1,10 +1,23 @@
+// Study mode — notes & highlights for the document. Notes can be anchored to
+// the active segment; highlights toggle on the active segment and surface in
+// the reader. Both export to Markdown via the clipboard.
+
 import { useState, useEffect } from "react";
+import type { FormEvent } from "react";
 import type { Note, Highlight } from "../types";
-import { getNotes, createNote, deleteNote, getHighlights, createHighlight, deleteHighlight, exportNotesMarkdown, exportHighlightsMarkdown } from "../api/client";
+import {
+  getNotes,
+  createNote,
+  deleteNote,
+  getHighlights,
+  createHighlight,
+  deleteHighlight,
+  exportNotesMarkdown,
+  exportHighlightsMarkdown,
+} from "../api/client";
 import { messageOf } from "../format";
 
 interface StudyNotesPanelProps {
-  documentSelected: boolean;
   documentId: string | null;
   activeSegmentId: string | null;
   highlights: Highlight[];
@@ -12,7 +25,6 @@ interface StudyNotesPanelProps {
 }
 
 export function StudyNotesPanel({
-  documentSelected,
   documentId,
   activeSegmentId,
   highlights,
@@ -22,24 +34,26 @@ export function StudyNotesPanel({
   const [newNoteContent, setNewNoteContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [okMessage, setOkMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setNewNoteContent("");
     setError(null);
+    setOkMessage(null);
     if (documentId) {
       getNotes(documentId)
         .then(setNotes)
-        .catch(err => console.warn("Failed to load notes", err));
+        .catch((err) => console.warn("Failed to load notes", err));
       getHighlights(documentId)
         .then(onHighlightsChange)
-        .catch(err => console.warn("Failed to load highlights", err));
+        .catch((err) => console.warn("Failed to load highlights", err));
     } else {
       setNotes([]);
       onHighlightsChange([]);
     }
   }, [documentId]);
 
-  async function handleSaveNote(e: React.FormEvent) {
+  async function handleSaveNote(e: FormEvent) {
     e.preventDefault();
     if (!documentId || !newNoteContent.trim()) return;
 
@@ -48,7 +62,7 @@ export function StudyNotesPanel({
     try {
       const note = await createNote(documentId, {
         content: newNoteContent,
-        segment_id: activeSegmentId
+        segment_id: activeSegmentId,
       });
       setNotes([note, ...notes]);
       setNewNoteContent("");
@@ -63,7 +77,7 @@ export function StudyNotesPanel({
     if (!documentId) return;
     try {
       await deleteNote(documentId, noteId);
-      setNotes(notes.filter(n => n.id !== noteId));
+      setNotes(notes.filter((n) => n.id !== noteId));
     } catch (err) {
       console.warn("Failed to delete note", err);
     }
@@ -71,14 +85,17 @@ export function StudyNotesPanel({
 
   async function handleToggleHighlight() {
     if (!documentId || !activeSegmentId) return;
-    
-    const existing = highlights.find(h => h.segment_id === activeSegmentId);
+
+    const existing = highlights.find((h) => h.segment_id === activeSegmentId);
     try {
       if (existing) {
         await deleteHighlight(documentId, existing.id);
-        onHighlightsChange(highlights.filter(h => h.id !== existing.id));
+        onHighlightsChange(highlights.filter((h) => h.id !== existing.id));
       } else {
-        const highlight = await createHighlight(documentId, { segment_id: activeSegmentId, color: "gold" });
+        const highlight = await createHighlight(documentId, {
+          segment_id: activeSegmentId,
+          color: "gold",
+        });
         onHighlightsChange([...highlights, highlight]);
       }
     } catch (err) {
@@ -86,12 +103,17 @@ export function StudyNotesPanel({
     }
   }
 
+  function flashOk(message: string) {
+    setOkMessage(message);
+    setTimeout(() => setOkMessage(null), 3000);
+  }
+
   async function handleExportNotes() {
     if (!documentId) return;
     try {
       const res = await exportNotesMarkdown(documentId, false);
       await navigator.clipboard.writeText(res.markdown);
-      alert("Notes copied to clipboard!");
+      flashOk("Notes copied to clipboard.");
     } catch (err) {
       setError("Failed to copy notes: " + messageOf(err));
     }
@@ -102,89 +124,98 @@ export function StudyNotesPanel({
     try {
       const res = await exportHighlightsMarkdown(documentId, false);
       await navigator.clipboard.writeText(res.markdown);
-      alert("Highlights copied to clipboard!");
+      flashOk("Highlights copied to clipboard.");
     } catch (err) {
       setError("Failed to copy highlights: " + messageOf(err));
     }
   }
 
-  if (!documentSelected) return null;
-
-  const activeIsHighlighted = activeSegmentId ? highlights.some(h => h.segment_id === activeSegmentId) : false;
+  const activeIsHighlighted = activeSegmentId
+    ? highlights.some((h) => h.segment_id === activeSegmentId)
+    : false;
 
   return (
-    <section className="panel-card">
-      <div className="card-head">
-        <h3 className="card-title">Study Notes</h3>
-        <div style={{ display: "flex", gap: "4px" }}>
+    <section className="ws-card">
+      <div className="ws-card-head">
+        <span className="ws-card-title">Notes &amp; Highlights</span>
+        <div className="chip-row chip-row-tight">
           {notes.length > 0 && (
-            <button title="Copy Notes" onClick={handleExportNotes} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.8rem", color: "#666" }}>
-              📋 N
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleExportNotes}
+            >
+              Copy notes
             </button>
           )}
           {highlights.length > 0 && (
-            <button title="Copy Highlights" onClick={handleExportHighlights} style={{ background: "none", border: "none", cursor: "pointer", fontSize: "0.8rem", color: "#666" }}>
-              📋 H
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={handleExportHighlights}
+            >
+              Copy highlights
             </button>
           )}
         </div>
       </div>
-      <div className="card-body">
-        <div style={{ marginBottom: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div style={{ fontSize: "0.8rem", color: "#666" }}>
-            {activeSegmentId ? `Segment: ${activeSegmentId}` : "Document Note"}
-          </div>
+      <div className="ws-card-body">
+        <div className="context-hint context-hint-row">
+          <span>
+            {activeSegmentId
+              ? "Notes will anchor to the selected segment."
+              : "No segment selected — saving a document note."}
+          </span>
           {activeSegmentId && (
             <button
               type="button"
-              className="upload-btn"
-              style={{ padding: "4px 8px", fontSize: "0.75rem", backgroundColor: activeIsHighlighted ? "#ffd700" : undefined, color: activeIsHighlighted ? "#000" : undefined }}
+              className={`btn btn-sm${activeIsHighlighted ? " btn-accent" : ""}`}
               onClick={handleToggleHighlight}
             >
-              {activeIsHighlighted ? "Highlighted" : "Highlight selected"}
+              {activeIsHighlighted ? "Highlighted" : "Highlight"}
             </button>
           )}
         </div>
 
-        <form onSubmit={handleSaveNote} style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
+        <form onSubmit={handleSaveNote} className="note-form">
           <textarea
+            className="field field-textarea"
             value={newNoteContent}
             onChange={(e) => setNewNoteContent(e.target.value)}
-            placeholder={activeSegmentId ? "Add a note about this segment..." : "Add a document note..."}
-            className="parser-select"
-            style={{ minHeight: "60px", resize: "vertical", fontFamily: "inherit", padding: "8px" }}
+            placeholder={
+              activeSegmentId
+                ? "Add a note about this segment…"
+                : "Add a document note…"
+            }
             disabled={isSaving}
           />
           <button
             type="submit"
-            className="apply-btn"
+            className="btn btn-accent btn-block"
             disabled={isSaving || !newNoteContent.trim()}
           >
-            {isSaving ? "Saving..." : "Save Note"}
+            {isSaving ? "Saving…" : "Save note"}
           </button>
         </form>
 
-        {error && (
-          <div style={{ marginBottom: "12px", color: "#d9534f", fontSize: "0.85rem", padding: "8px", backgroundColor: "#fdf0ef", borderRadius: "4px" }}>
-            {error}
-          </div>
-        )}
+        {error && <div className="inline-error">{error}</div>}
+        {okMessage && <div className="inline-ok">{okMessage}</div>}
 
-        <div className="notes-list" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div className="note-list">
           {notes.length === 0 ? (
-            <div style={{ color: "#999", fontSize: "0.85rem", fontStyle: "italic", textAlign: "center" }}>
-              No notes saved yet.
-            </div>
+            <p className="list-empty">No notes saved yet.</p>
           ) : (
-            notes.map(note => (
-              <div key={note.id} style={{ padding: "10px", backgroundColor: "#f9f9f9", borderRadius: "4px", fontSize: "0.85rem" }}>
-                {note.segment_id && <div style={{ fontSize: "0.75rem", color: "#888", marginBottom: "4px" }}>Segment {note.segment_id}</div>}
-                <div style={{ whiteSpace: "pre-wrap" }}>{note.content}</div>
-                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "4px" }}>
+            notes.map((note) => (
+              <div key={note.id} className="note-row">
+                {note.segment_id && (
+                  <div className="note-anchor">Anchored to a segment</div>
+                )}
+                <div className="note-body">{note.content}</div>
+                <div className="note-actions">
                   <button
                     type="button"
+                    className="btn btn-danger-ghost btn-sm"
                     onClick={() => handleDeleteNote(note.id)}
-                    style={{ background: "none", border: "none", color: "#d9534f", fontSize: "0.75rem", cursor: "pointer" }}
                   >
                     Delete
                   </button>

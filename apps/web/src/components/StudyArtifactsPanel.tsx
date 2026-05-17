@@ -1,15 +1,19 @@
+// Study mode — generated study artifacts (study guides, summaries, review
+// questions, flashcards, key terms, checklists). Each artifact expands inline
+// and exports to Markdown via the clipboard.
+
 import { useState, useEffect } from "react";
+import type { FormEvent } from "react";
 import type { StudyArtifact, ArtifactType, ArtifactSourceMode } from "../types";
-import { 
-  listStudyArtifacts, 
-  generateStudyArtifact, 
-  deleteStudyArtifact, 
-  exportStudyArtifactMarkdown 
+import {
+  listStudyArtifacts,
+  generateStudyArtifact,
+  deleteStudyArtifact,
+  exportStudyArtifactMarkdown,
 } from "../api/client";
 import { messageOf } from "../format";
 
 interface StudyArtifactsPanelProps {
-  documentSelected: boolean;
   documentId: string | null;
   activeSegmentId: string | null;
 }
@@ -24,16 +28,17 @@ const ARTIFACT_TYPES: { value: ArtifactType; label: string }[] = [
 ];
 
 export function StudyArtifactsPanel({
-  documentSelected,
   documentId,
   activeSegmentId,
 }: StudyArtifactsPanelProps) {
   const [artifacts, setArtifacts] = useState<StudyArtifact[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+  const [okMessage, setOkMessage] = useState<string | null>(null);
+
   const [type, setType] = useState<ArtifactType>("summary");
-  const [sourceMode, setSourceMode] = useState<ArtifactSourceMode>("current_context");
+  const [sourceMode, setSourceMode] =
+    useState<ArtifactSourceMode>("current_context");
   const [query, setQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -44,6 +49,7 @@ export function StudyArtifactsPanel({
       setArtifacts([]);
     }
     setError(null);
+    setOkMessage(null);
     setExpandedId(null);
   }, [documentId]);
 
@@ -57,7 +63,7 @@ export function StudyArtifactsPanel({
     }
   }
 
-  async function handleGenerate(e: React.FormEvent) {
+  async function handleGenerate(e: FormEvent) {
     e.preventDefault();
     if (!documentId) return;
 
@@ -68,7 +74,6 @@ export function StudyArtifactsPanel({
 
     setIsGenerating(true);
     setError(null);
-
     try {
       const newArtifact = await generateStudyArtifact(documentId, {
         artifact_type: type,
@@ -99,129 +104,137 @@ export function StudyArtifactsPanel({
   async function handleCopy(artifact: StudyArtifact) {
     if (!documentId) return;
     try {
-      const res = await exportStudyArtifactMarkdown(documentId, artifact.id, false);
+      const res = await exportStudyArtifactMarkdown(
+        documentId,
+        artifact.id,
+        false,
+      );
       await navigator.clipboard.writeText(res.markdown);
-      alert("Markdown copied to clipboard!");
+      setOkMessage("Markdown copied to clipboard.");
+      setTimeout(() => setOkMessage(null), 3000);
     } catch (err) {
       setError("Failed to copy markdown: " + messageOf(err));
     }
   }
 
-  if (!documentSelected) return null;
-
   return (
-    <section className="panel-card artifacts-panel">
-      <div className="card-head">
-        <h3 className="card-title">Study Artifacts</h3>
+    <section className="ws-card">
+      <div className="ws-card-head">
+        <span className="ws-card-title">Study Artifacts</span>
       </div>
-      <div className="card-body">
-        <form onSubmit={handleGenerate} style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
-          
-          <div style={{ display: "flex", gap: "8px" }}>
-            <div style={{ flex: 1 }}>
-              <label style={{ fontSize: "0.75rem", color: "#666", display: "block", marginBottom: "4px" }}>Artifact Type</label>
-              <select 
-                value={type} 
+      <div className="ws-card-body">
+        <form onSubmit={handleGenerate} className="artifact-form">
+          <div className="settings-grid">
+            <label className="settings-field">
+              <span className="field-label">Artifact</span>
+              <select
+                className="field"
+                value={type}
                 onChange={(e) => setType(e.target.value as ArtifactType)}
-                className="parser-select"
                 disabled={isGenerating}
-                style={{ width: "100%" }}
               >
-                {ARTIFACT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {ARTIFACT_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
               </select>
-            </div>
-            
-            <div style={{ flex: 1 }}>
-              <label style={{ fontSize: "0.75rem", color: "#666", display: "block", marginBottom: "4px" }}>Source Context</label>
-              <select 
-                value={sourceMode} 
-                onChange={(e) => setSourceMode(e.target.value as ArtifactSourceMode)}
-                className="parser-select"
+            </label>
+            <label className="settings-field">
+              <span className="field-label">Source</span>
+              <select
+                className="field"
+                value={sourceMode}
+                onChange={(e) =>
+                  setSourceMode(e.target.value as ArtifactSourceMode)
+                }
                 disabled={isGenerating}
-                style={{ width: "100%" }}
               >
                 <option value="current_context">Current context</option>
                 <option value="whole_document">Whole document (start)</option>
-                <option value="selected_segment" disabled={!activeSegmentId}>Selected segment</option>
-                <option value="search_query">Search query...</option>
+                <option value="selected_segment" disabled={!activeSegmentId}>
+                  Selected segment
+                </option>
+                <option value="search_query">Search query…</option>
               </select>
-            </div>
+            </label>
           </div>
 
           {sourceMode === "search_query" && (
             <input
               type="text"
-              placeholder="Topic to search and generate from..."
+              className="field"
+              placeholder="Topic to search and generate from…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="parser-select"
               disabled={isGenerating}
-              style={{ padding: "6px" }}
             />
           )}
 
           {sourceMode === "current_context" && activeSegmentId && (
-            <div style={{ fontSize: "0.75rem", color: "#888", fontStyle: "italic" }}>
-              Will use selected segment neighborhood.
-            </div>
+            <p className="ws-note">
+              Will use the selected segment's neighbourhood.
+            </p>
           )}
 
-          <button 
-            type="submit" 
-            className="apply-btn" 
-            disabled={isGenerating || (sourceMode === "search_query" && !query.trim())}
+          <button
+            type="submit"
+            className="btn btn-accent btn-block"
+            disabled={
+              isGenerating || (sourceMode === "search_query" && !query.trim())
+            }
           >
-            {isGenerating ? "Generating..." : "Generate Artifact"}
+            {isGenerating ? "Generating…" : "Generate artifact"}
           </button>
         </form>
 
-        {error && (
-          <div style={{ marginBottom: "12px", color: "#d9534f", fontSize: "0.85rem", padding: "8px", backgroundColor: "#fdf0ef", borderRadius: "4px" }}>
-            {error}
-          </div>
-        )}
+        {error && <div className="inline-error">{error}</div>}
+        {okMessage && <div className="inline-ok">{okMessage}</div>}
 
-        <div className="artifacts-list" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div className="artifact-list">
           {artifacts.length === 0 ? (
-            <div style={{ color: "#999", fontSize: "0.85rem", fontStyle: "italic", textAlign: "center" }}>
-              No study artifacts saved yet.
-            </div>
+            <p className="list-empty">No study artifacts yet.</p>
           ) : (
-            artifacts.map(art => {
+            artifacts.map((art) => {
               const isExpanded = expandedId === art.id;
               const dateStr = new Date(art.created_at).toLocaleDateString();
-              
               return (
-                <div key={art.id} style={{ border: "1px solid #eaeaea", borderRadius: "4px", overflow: "hidden" }}>
-                  <div 
-                    style={{ padding: "8px 12px", backgroundColor: "#f9f9f9", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center" }}
-                    onClick={() => setExpandedId(isExpanded ? null : art.id)}
+                <div key={art.id} className="artifact">
+                  <button
+                    type="button"
+                    className="artifact-head"
+                    onClick={() =>
+                      setExpandedId(isExpanded ? null : art.id)
+                    }
                   >
-                    <div>
-                      <div style={{ fontWeight: "bold", fontSize: "0.85rem", color: "#333" }}>{art.title || art.artifact_type}</div>
-                      <div style={{ fontSize: "0.75rem", color: "#888" }}>{dateStr} · {art.artifact_type.replace('_', ' ')}</div>
-                    </div>
-                    <div>{isExpanded ? "▼" : "▶"}</div>
-                  </div>
-                  
+                    <span className="artifact-titles">
+                      <span className="artifact-title">
+                        {art.title || art.artifact_type}
+                      </span>
+                      <span className="artifact-sub">
+                        {dateStr} · {art.artifact_type.replace(/_/g, " ")}
+                      </span>
+                    </span>
+                    <span className="artifact-caret" aria-hidden="true">
+                      {isExpanded ? "▾" : "▸"}
+                    </span>
+                  </button>
+
                   {isExpanded && (
-                    <div style={{ padding: "12px", fontSize: "0.85rem", borderTop: "1px solid #eaeaea", backgroundColor: "#fff" }}>
-                      <div style={{ whiteSpace: "pre-wrap", maxHeight: "300px", overflowY: "auto", marginBottom: "12px" }}>
-                        {art.content}
-                      </div>
-                      
-                      <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", borderTop: "1px solid #eaeaea", paddingTop: "8px" }}>
+                    <div className="artifact-body">
+                      <div className="artifact-content">{art.content}</div>
+                      <div className="artifact-actions">
                         <button
                           type="button"
+                          className="btn btn-ghost btn-sm"
                           onClick={() => handleCopy(art)}
-                          style={{ background: "none", border: "1px solid #ccc", borderRadius: "4px", padding: "4px 8px", fontSize: "0.75rem", cursor: "pointer", color: "#555" }}
                         >
                           Copy Markdown
                         </button>
                         <button
                           type="button"
+                          className="btn btn-danger-ghost btn-sm"
                           onClick={() => handleDelete(art.id)}
-                          style={{ background: "none", border: "none", color: "#d9534f", fontSize: "0.75rem", cursor: "pointer" }}
                         >
                           Delete
                         </button>

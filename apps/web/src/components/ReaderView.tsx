@@ -1,6 +1,14 @@
+// The Reader — the heart of Zayn. A focused parchment reading surface that
+// renders the document as pages -> blocks -> sentences.
+
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
-import type { BackendStatus, DocumentSummary, Segment, Highlight } from "../types";
+import type {
+  BackendStatus,
+  DocumentSummary,
+  Highlight,
+  Segment,
+} from "../types";
 import { formatDate, prettyTitle } from "../format";
 import zaynLogo from "../assets/zayn-logo.png";
 
@@ -44,8 +52,10 @@ function groupByPageAndBlock(segments: Segment[]): PageGroup[] {
   return pages;
 }
 
-const ARABIC_REGEX = /([\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:\s+[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*)/g;
+const ARABIC_REGEX =
+  /([؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]+(?:\s+[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]+)*)/g;
 
+/** Render text so Arabic runs are tagged RTL while Latin stays LTR. */
 function renderMixedScript(text: string) {
   const parts = text.split(ARABIC_REGEX);
   return parts.map((part, index) => {
@@ -94,6 +104,7 @@ export function ReaderView({
   }, [activeSegmentId]);
 
   if (!document) {
+    const offline = backendStatus === "offline" || backendStatus === "error";
     return (
       <main className="reader">
         <div className="reader-empty">
@@ -104,14 +115,12 @@ export function ReaderView({
             aria-hidden="true"
           />
           <h2 className="reader-empty-title">
-            {(backendStatus === "offline" || backendStatus === "error")
-              ? "The reading engine is offline"
-              : "Welcome to Zayn"}
+            {offline ? "The reading engine is offline" : "Welcome to Zayn"}
           </h2>
           <p className="reader-empty-text">
-            {(backendStatus === "offline" || backendStatus === "error")
+            {offline
               ? "Start the local backend, then reload to import and read documents."
-              : "Select a document from your library, or import a PDF to begin a calm, structured reading session."}
+              : "Choose a document from your library, or import a PDF to begin a calm, structured reading session."}
           </p>
         </div>
       </main>
@@ -128,6 +137,7 @@ export function ReaderView({
     }
   }
 
+  const highlightedIds = new Set(highlights.map((h) => h.segment_id));
   const pages = groupByPageAndBlock(segments);
 
   return (
@@ -162,7 +172,8 @@ export function ReaderView({
               <h2 className="reader-empty-title">No readable text</h2>
               <p className="reader-empty-text">
                 Zayn could not extract readable text from this PDF. It may be
-                a scanned document — OCR support is coming in a later phase.
+                a scanned document — try the Docling parser, or OCR support is
+                coming in a later phase.
               </p>
             </div>
           ) : (
@@ -175,16 +186,11 @@ export function ReaderView({
                   <p key={block.blockId} className="paragraph">
                     {block.segments.map((segment) => {
                       const isActive = segment.id === activeSegmentId;
-                      let className =
+                      const className =
                         "sentence" +
                         (isActive ? " active" : "") +
-                        (isActive && isPlaying ? " playing" : "");
-                        
-                      const highlight = highlights.find(h => h.segment_id === segment.id);
-                      if (highlight) {
-                        className += " highlighted";
-                      }
-                      
+                        (isActive && isPlaying ? " playing" : "") +
+                        (highlightedIds.has(segment.id) ? " highlighted" : "");
                       return (
                         <span
                           key={segment.id}
@@ -193,7 +199,6 @@ export function ReaderView({
                           role="button"
                           tabIndex={0}
                           className={className}
-                          style={highlight ? { backgroundColor: "#fffde7" } : undefined}
                           onClick={() => onSelectSegment(segment.id)}
                           onKeyDown={(event) =>
                             handleSegmentKeyDown(event, segment.id)
