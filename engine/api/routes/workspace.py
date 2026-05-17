@@ -21,11 +21,11 @@ from pydantic import BaseModel
 from typing import Optional
 
 from engine.db import repository
-from engine.storage import document_store
+from engine.storage import artifact_store, document_store, obsidian_workspace
+from engine.assistant import learning_profiles
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompts import build_artifact_system_prompt, build_artifact_user_prompt
-from engine.assistant.artifact_export import export_artifact_to_markdown
 
 router = APIRouter(prefix="/documents", tags=["workspace"])
 
@@ -143,18 +143,101 @@ class GenerateArtifactRequest(BaseModel):
     query: Optional[str] = None
     title: Optional[str] = None
 
+class ArtifactCreateRequest(BaseModel):
+    conversation_id: Optional[str] = None
+    type: str = "other"
+    title: Optional[str] = None
+    content_markdown: str
+    source_message_ids: list[str] = []
+    metadata: dict = {}
+
+class ArtifactPatchRequest(BaseModel):
+    title: Optional[str] = None
+    content_markdown: Optional[str] = None
+    metadata: Optional[dict] = None
+
 class ExportArtifactRequest(BaseModel):
     write_to_file: bool = False
 
+def _document_or_404(document_id: str) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if entry is not None:
+        return entry
+    repo_doc = repository.get_document(document_id)
+    if repo_doc:
+        return repo_doc
+    raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+
+def _mirror_artifact_if_enabled(document: dict, artifact: dict) -> dict:
+    out_path = obsidian_workspace.mirror_artifact(document, artifact)
+    if out_path:
+        updated = artifact_store.update_artifact(
+            artifact["document_id"],
+            artifact["id"],
+            obsidian_path=out_path,
+        )
+        return updated or artifact
+    return artifact
+
 @router.get("/{document_id}/artifacts")
-def get_artifacts(document_id: str) -> list[dict]:
-    if not document_store.get_manifest_entry(document_id):
-        raise HTTPException(status_code=404, detail="Document not found.")
-    return repository.list_study_artifacts(document_id)
+def get_artifacts(
+    document_id: str,
+    type: Optional[str] = None,
+    conversation_id: Optional[str] = None,
+) -> list[dict]:
+    _document_or_404(document_id)
+    return artifact_store.list_artifacts(
+        document_id,
+        artifact_type=type,
+        conversation_id=conversation_id,
+    )
+
+@router.post("/{document_id}/artifacts")
+def create_artifact(document_id: str, payload: ArtifactCreateRequest) -> dict:
+    document = _document_or_404(document_id)
+    if not payload.content_markdown.strip():
+        raise HTTPException(status_code=400, detail="content_markdown is required.")
+    metadata = dict(payload.metadata or {})
+    if "learning_profile" not in metadata:
+        metadata["learning_profile"] = learning_profiles.get_document_profile_id(document_id)
+    artifact = artifact_store.create_artifact(
+        document_id=document_id,
+        conversation_id=payload.conversation_id,
+        artifact_type=payload.type,
+        title=payload.title,
+        content_markdown=payload.content_markdown,
+        source_message_ids=payload.source_message_ids,
+        metadata=metadata,
+    )
+    artifact = _mirror_artifact_if_enabled(document, artifact)
+    return {"status": "ok", "artifact": artifact, "obsidian_path": artifact.get("obsidian_path")}
+
+@router.get("/{document_id}/artifacts/{artifact_id}")
+def get_artifact(document_id: str, artifact_id: str) -> dict:
+    _document_or_404(document_id)
+    artifact = artifact_store.get_artifact(document_id, artifact_id)
+    if not artifact:
+        raise HTTPException(status_code=404, detail="Artifact not found.")
+    return artifact
+
+@router.patch("/{document_id}/artifacts/{artifact_id}")
+def update_artifact(document_id: str, artifact_id: str, payload: ArtifactPatchRequest) -> dict:
+    document = _document_or_404(document_id)
+    artifact = artifact_store.update_artifact(
+        document_id,
+        artifact_id,
+        title=payload.title,
+        content_markdown=payload.content_markdown,
+        metadata=payload.metadata,
+    )
+    if not artifact:
+        raise HTTPException(status_code=404, detail="Artifact not found.")
+    artifact = _mirror_artifact_if_enabled(document, artifact)
+    return {"status": "ok", "artifact": artifact, "obsidian_path": artifact.get("obsidian_path")}
 
 @router.post("/{document_id}/artifacts/generate")
 async def generate_artifact(document_id: str, payload: GenerateArtifactRequest) -> dict:
-    valid_types = {"study_guide", "summary", "review_questions", "flashcards", "key_terms", "checklist"}
+    valid_types = artifact_store.ARTIFACT_TYPES | set(artifact_store.LEGACY_TYPE_MAP)
     if payload.artifact_type not in valid_types:
         raise HTTPException(status_code=400, detail=f"Invalid artifact_type: {payload.artifact_type}")
 
@@ -162,11 +245,12 @@ async def generate_artifact(document_id: str, payload: GenerateArtifactRequest) 
     if not status["configured"]:
         raise HTTPException(status_code=400, detail=status["reason"])
 
-    entry = document_store.get_manifest_entry(document_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    entry = _document_or_404(document_id)
 
-    json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
+    extracted_json_path = entry.get("extracted_json_path")
+    if not extracted_json_path:
+        raise HTTPException(status_code=400, detail="No extracted document context is available for artifact generation.")
+    json_path = document_store.resolve_repo_path(extracted_json_path)
     if not json_path.exists():
         raise HTTPException(status_code=404, detail="Extracted JSON missing.")
 
@@ -216,63 +300,57 @@ async def generate_artifact(document_id: str, payload: GenerateArtifactRequest) 
 
     title = payload.title or payload.artifact_type.replace("_", " ").title()
 
-    artifact = repository.create_study_artifact(
+    artifact = artifact_store.create_artifact(
         document_id=document_id,
         artifact_type=payload.artifact_type,
-        content=content,
+        content_markdown=content,
         title=title,
-        source_mode=payload.source_mode,
-        active_segment_id=payload.active_segment_id,
-        query=payload.query,
-        context_segment_ids=list(set(included_ids + retrieved_ids)),
-        provider=status["provider"],
-        model=status["model"]
+        metadata={
+            "source_mode": payload.source_mode,
+            "active_segment_id": payload.active_segment_id,
+            "query": payload.query,
+            "context_segment_ids": list(set(included_ids + retrieved_ids)),
+            "provider": status["provider"],
+            "model": status["model"],
+            "learning_profile": learning_profiles.get_document_profile_id(document_id),
+        },
     )
+    artifact = _mirror_artifact_if_enabled(entry, artifact)
     return artifact
 
 @router.delete("/{document_id}/artifacts/{artifact_id}")
 def delete_artifact(document_id: str, artifact_id: str) -> dict:
-    deleted = repository.delete_study_artifact(document_id, artifact_id)
+    _document_or_404(document_id)
+    deleted = artifact_store.delete_artifact(document_id, artifact_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Artifact not found.")
     return {"status": "ok"}
 
 @router.get("/{document_id}/artifacts/{artifact_id}/markdown")
 def get_artifact_markdown(document_id: str, artifact_id: str) -> dict:
-    artifact = repository.get_study_artifact(document_id, artifact_id)
+    _document_or_404(document_id)
+    artifact = artifact_store.get_artifact(document_id, artifact_id)
     if not artifact:
         raise HTTPException(status_code=404, detail="Artifact not found.")
-        
-    entry = document_store.get_manifest_entry(document_id)
-    title = entry.get("original_filename", "Document") if entry else "Document"
-    
-    result = export_artifact_to_markdown(
-        artifact=artifact,
-        document_title=title,
-        original_pdf_name=entry.get("original_filename", "") if entry else "",
-        write_to_file=False
-    )
-    return result
+    return {
+        "status": "ok",
+        "artifact_id": artifact_id,
+        "markdown": artifact_store.artifact_markdown(artifact),
+        "suggested_filename": f"{artifact_store.safe_filename(artifact.get('title') or 'artifact')}.md",
+        "exported_path": artifact.get("obsidian_path"),
+    }
 
 @router.post("/{document_id}/artifacts/{artifact_id}/export-markdown")
 def export_artifact_markdown(document_id: str, artifact_id: str, payload: ExportArtifactRequest) -> dict:
-    artifact = repository.get_study_artifact(document_id, artifact_id)
+    _document_or_404(document_id)
+    artifact = artifact_store.get_artifact(document_id, artifact_id)
     if not artifact:
         raise HTTPException(status_code=404, detail="Artifact not found.")
-        
-    entry = document_store.get_manifest_entry(document_id)
-    title = entry.get("original_filename", "Document") if entry else "Document"
-    
-    result = export_artifact_to_markdown(
-        artifact=artifact,
-        document_title=title,
-        original_pdf_name=entry.get("original_filename", "") if entry else "",
-        write_to_file=payload.write_to_file
-    )
-    
-    if result.get("exported_path"):
-        repository.update_study_artifact_export_path(document_id, artifact_id, result["exported_path"])
-        
+    result = {
+        "markdown": artifact_store.artifact_markdown(artifact),
+        "suggested_filename": f"{artifact_store.safe_filename(artifact.get('title') or 'artifact')}.md",
+        "exported_path": artifact.get("obsidian_path"),
+    }
     return {
         "status": "ok",
         "artifact_id": artifact_id,

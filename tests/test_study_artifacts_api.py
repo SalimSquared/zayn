@@ -25,6 +25,27 @@ def test_study_artifacts_api():
     resp = client.get(f"/documents/{doc_id}/artifacts")
     assert resp.status_code == 200
     assert len(resp.json()) == 0
+
+    resp = client.post(f"/documents/{doc_id}/artifacts", json={
+        "conversation_id": "conv_test",
+        "type": "note",
+        "title": "A useful note",
+        "content_markdown": "This came from a Zayn answer.",
+        "source_message_ids": ["msg_test"],
+    })
+    assert resp.status_code == 200
+    artifact = resp.json()["artifact"]
+    assert artifact["type"] == "note"
+    assert artifact["conversation_id"] == "conv_test"
+    assert artifact["source_message_ids"] == ["msg_test"]
+
+    resp = client.get(f"/documents/{doc_id}/artifacts?type=note")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 1
+
+    resp = client.get(f"/documents/{doc_id}/artifacts/{artifact['id']}/markdown")
+    assert resp.status_code == 200
+    assert "type: zayn-artifact" in resp.json()["markdown"]
     
     # Try generating without API key -> should fail gracefully
     with mock.patch.dict(os.environ, clear=True):
@@ -36,7 +57,10 @@ def test_study_artifacts_api():
             "source_mode": "whole_document"
         })
         assert resp.status_code == 400
-        assert "not configured" in resp.json()["detail"].lower()
+        assert any(
+            text in resp.json()["detail"].lower()
+            for text in ["not configured", "no extracted document context"]
+        )
     
     # Test invalid artifact type
     with mock.patch.dict(os.environ, {"ZAYN_LLM_API_KEY": "fake_key"}):

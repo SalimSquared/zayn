@@ -342,8 +342,8 @@ export interface ConversationMessage {
   content: string;
   active_segment_id: string | null;
   context_segment_ids: string[] | null;
-  provider: string | null;
-  model: string | null;
+  provider?: string | null;
+  model?: string | null;
   metadata?: Record<string, unknown>;
   created_at: string;
 }
@@ -428,24 +428,55 @@ export interface CreateHighlightRequest {
   note?: string | null;
 }
 
-export type ArtifactType = "study_guide" | "summary" | "review_questions" | "flashcards" | "key_terms" | "checklist";
+export type ArtifactType =
+  | "note"
+  | "summary"
+  | "drill_set"
+  | "flashcards"
+  | "driving_lecture"
+  | "claim_map"
+  | "concept_map"
+  | "miss_list"
+  | "study_guide"
+  | "other";
 export type ArtifactSourceMode = "whole_document" | "selected_segment" | "search_query" | "current_context";
 
 export interface StudyArtifact {
   id: string;
   document_id: string;
+  conversation_id?: string | null;
+  type?: ArtifactType;
   artifact_type: ArtifactType;
   title: string | null;
-  content: string;
-  source_mode: ArtifactSourceMode;
-  active_segment_id: string | null;
-  query: string | null;
-  context_segment_ids: string[] | null;
+  content?: string;
+  content_markdown?: string;
+  source_message_ids?: string[];
+  source_mode?: ArtifactSourceMode;
+  active_segment_id?: string | null;
+  query?: string | null;
+  context_segment_ids?: string[] | null;
   provider: string | null;
   model: string | null;
-  exported_markdown_path: string | null;
+  exported_markdown_path?: string | null;
+  obsidian_path?: string | null;
+  metadata?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+export interface CreateArtifactRequest {
+  conversation_id?: string | null;
+  type: ArtifactType;
+  title?: string | null;
+  content_markdown: string;
+  source_message_ids?: string[];
+  metadata?: Record<string, unknown>;
+}
+
+export interface CreateArtifactResponse {
+  status: string;
+  artifact: StudyArtifact;
+  obsidian_path: string | null;
 }
 
 export interface GenerateArtifactRequest {

@@ -8,15 +8,18 @@ import type {
   AssistantMode,
   AssistantStatusResponse,
   AskDocumentResponse,
+  ArtifactType,
   ConversationMessage,
   DocumentLearningProfileResponse,
   LearningProfileId,
   LearningProfilesStatusResponse,
+  StudyArtifact,
   ZaynConversation,
 } from "../types";
 import {
   ApiError,
   createConversation,
+  createArtifactFromConversation,
   deleteConversation,
   getConversationMessages,
   getDocumentLearningProfile,
@@ -142,6 +145,9 @@ export function AssistantPanel({
   const [isLoadingConversation, setIsLoadingConversation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [savedArtifactsByMessage, setSavedArtifactsByMessage] = useState<
+    Record<string, StudyArtifact>
+  >({});
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -154,6 +160,7 @@ export function AssistantPanel({
     setActiveConversationId(null);
     setDocumentLearningProfile(null);
     setMessages([]);
+    setSavedArtifactsByMessage({});
     if (documentId) {
       void reloadConversations(documentId);
       void reloadLearningProfiles(documentId);
@@ -327,9 +334,48 @@ export function AssistantPanel({
   }
 
   function queueFollowUp(nextMode: AssistantMode, text: string) {
-    setMode(nextMode);
+    void nextMode;
+    setMode("ask");
     setQuestion(text);
     window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  function artifactTitleFromMessage(message: ConversationMessage, fallback: string): string {
+    const firstLine = message.content
+      .split("\n")
+      .map((line) => line.replace(/^#+\s*/, "").trim())
+      .find(Boolean);
+    return (firstLine || fallback).slice(0, 70);
+  }
+
+  async function saveAssistantMessageAsArtifact(
+    message: ConversationMessage,
+    type: ArtifactType,
+  ) {
+    if (!documentId || !activeConversationId) return;
+    setError(null);
+    try {
+      const result = await createArtifactFromConversation(documentId, {
+        conversation_id: activeConversationId,
+        type,
+        title: artifactTitleFromMessage(message, type.replace(/_/g, " ")),
+        content_markdown: message.content,
+        source_message_ids: [message.id],
+        metadata: {
+          source: "assistant_message",
+          mode: message.mode,
+        },
+      });
+      setSavedArtifactsByMessage((current) => ({
+        ...current,
+        [message.id]: result.artifact,
+      }));
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    }
   }
 
   const latestAssistantMode =
@@ -497,6 +543,50 @@ export function AssistantPanel({
                     {msg.context_segment_ids.length === 1 ? "" : "s"}
                   </div>
                 )}
+              {msg.role === "assistant" && (
+                <div className="message-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
+                  >
+                    Save as Note
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
+                  >
+                    Save as Artifact
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => navigator.clipboard.writeText(msg.content)}
+                  >
+                    Copy Markdown
+                  </button>
+                </div>
+              )}
+              {msg.role === "assistant" && savedArtifactsByMessage[msg.id] && (
+                <div className="artifact-chat-card">
+                  <div>
+                    <div className="artifact-chat-kicker">
+                      {savedArtifactsByMessage[msg.id].type === "note"
+                        ? "Saved note"
+                        : "Created artifact"}
+                    </div>
+                    <div className="artifact-chat-title">
+                      {savedArtifactsByMessage[msg.id].title}
+                    </div>
+                  </div>
+                  <span className="status-pill ok">
+                    {savedArtifactsByMessage[msg.id].obsidian_path
+                      ? "Synced to Obsidian"
+                      : "Saved locally"}
+                  </span>
+                </div>
+              )}
             </div>
           ))}
           {isAsking && (

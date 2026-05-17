@@ -32,8 +32,13 @@ workspaces into the configured vault path:
   Highlights.md
   Conversations/
     {conversation_id} - {safe_conversation_title}.md
-  Notes/
   Artifacts/
+    Notes/
+    Summaries/
+    Drill Sets/
+    Lectures/
+    Claim Maps/
+    Other/
 ```
 
 Conversation markdown is readable, not JSON. It uses frontmatter with the
@@ -46,6 +51,20 @@ variants for that same conversation ID and writes the new file.
 
 If Obsidian writing is disabled, Zayn keeps local conversation storage and
 skips vault writes.
+
+## Artifacts
+
+Artifacts are durable Markdown outputs created from Zayn conversations or
+document context. They live locally under:
+
+```text
+~/Library/Application Support/com.zayn/data/artifacts/{document_id}/
+```
+
+When Obsidian writing is enabled, artifact files are mirrored under the
+document workspace `Artifacts/` folder with stable artifact-id filenames. Notes
+are artifact type `note`, so document notes and generated study outputs share
+the same workspace model.
 
 ## Why This Matters
 
@@ -62,6 +81,6 @@ workspace:
 
 - fold the learning profile into document workspace notes
 - add a Reading Setup modal for parser/cleanup/voice choices
-- make artifacts first-class conversation outputs
+- add richer artifact editing and backlinks
 - add conversation summaries and memory so very long chats stay useful
 - connect notes/highlights/artifacts more tightly to Obsidian links

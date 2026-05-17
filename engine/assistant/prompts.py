@@ -44,13 +44,19 @@ Make the output useful for studying.
         base += "\nCreate a structured study guide with headings, main ideas, key arguments, important concepts, what to memorize, and possible exam angles."
     elif artifact_type == "summary":
         base += "\nCreate a concise but meaningful summary of the context."
-    elif artifact_type == "review_questions":
+    elif artifact_type in {"review_questions", "drill_set"}:
         base += "\nCreate review questions grouped by difficulty. Include an answer key by default."
     elif artifact_type == "flashcards":
         base += "\nCreate flashcards in a Q/A format. Use Markdown formatting. Include term-definition cards if appropriate."
-    elif artifact_type == "key_terms":
+    elif artifact_type in {"key_terms", "concept_map"}:
         base += "\nCreate a glossary of key terms with clear explanations. Include Arabic/Islamic terms carefully if present."
-    elif artifact_type == "checklist":
+    elif artifact_type == "driving_lecture":
+        base += "\nCreate a flowing, listenable driving lecture with clear signposts and short recaps. Avoid dense tables."
+    elif artifact_type == "claim_map":
+        base += "\nCreate a claim map: separate claims, evidence in the context, assumptions, source needs, and confidence limits."
+    elif artifact_type == "note":
+        base += "\nCreate concise Obsidian-style notes with headings and bullets. Preserve what matters; avoid filler."
+    elif artifact_type in {"checklist", "miss_list"}:
         base += "\nCreate an actionable study checklist. Include what to understand, what to memorize, what to review, and what to ask about."
         
     return base

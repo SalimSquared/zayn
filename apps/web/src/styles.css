@@ -1147,6 +1147,41 @@ textarea.field {
   font-style: italic;
   color: var(--text-faint);
 }
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  opacity: 0.78;
+}
+.bubble:hover .message-actions,
+.bubble:focus-within .message-actions {
+  opacity: 1;
+}
+.artifact-chat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 8px 9px;
+  border: 1px solid #d8c99f;
+  border-radius: var(--r-sm);
+  background: #fbf6ea;
+}
+.artifact-chat-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gold-deep);
+}
+.artifact-chat-title {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
 .list-empty {
   text-align: center;
   font-size: 12.5px;

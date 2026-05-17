@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from engine.settings.local_settings import get_settings
+from engine.storage import artifact_store
 
 
 def safe_filename(value: str, fallback: str = "Untitled") -> str:
@@ -43,6 +44,8 @@ def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
     (base / "Conversations").mkdir(parents=True, exist_ok=True)
     (base / "Notes").mkdir(parents=True, exist_ok=True)
     (base / "Artifacts").mkdir(parents=True, exist_ok=True)
+    for folder in ["Notes", "Summaries", "Drill Sets", "Lectures", "Claim Maps", "Other"]:
+        (base / "Artifacts" / folder).mkdir(parents=True, exist_ok=True)
 
     title = document.get("original_filename") or document.get("title") or "Document"
     document_id = document.get("document_id") or document.get("id") or ""
@@ -66,8 +69,7 @@ title: "{title}"
 - [[Metadata]]
 - [[Highlights]]
 - Conversations live in `Conversations/`
-- Notes live in `Notes/`
-- Artifacts live in `Artifacts/`
+- Notes and artifacts live in `Artifacts/`
 """
     metadata_md = f"""---
 type: zayn-document-metadata
@@ -147,4 +149,41 @@ def mirror_conversation(document: dict[str, Any], conversation: dict[str, Any]) 
 
     out_path = conv_dir / current_name
     out_path.write_text(conversation_markdown(conversation, document), encoding="utf-8")
+    return str(out_path)
+
+
+def artifact_folder_name(artifact_type: str) -> str:
+    return {
+        "note": "Notes",
+        "summary": "Summaries",
+        "drill_set": "Drill Sets",
+        "flashcards": "Drill Sets",
+        "driving_lecture": "Lectures",
+        "claim_map": "Claim Maps",
+        "concept_map": "Claim Maps",
+        "miss_list": "Drill Sets",
+        "study_guide": "Summaries",
+    }.get(artifact_type, "Other")
+
+
+def artifact_filename(artifact: dict[str, Any]) -> str:
+    title = safe_filename(artifact.get("title") or "Untitled", "Untitled")
+    return f"{artifact['id']} - {title}.md"
+
+
+def mirror_artifact(document: dict[str, Any], artifact: dict[str, Any]) -> str | None:
+    base = ensure_document_workspace(document)
+    if base is None:
+        return None
+    artifact_type = artifact.get("type") or artifact.get("artifact_type") or "other"
+    out_dir = base / "Artifacts" / artifact_folder_name(artifact_type)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    current_name = artifact_filename(artifact)
+
+    for old in out_dir.glob(f"{artifact['id']} - *.md"):
+        if old.name != current_name:
+            old.unlink()
+
+    out_path = out_dir / current_name
+    out_path.write_text(artifact_store.artifact_markdown(artifact), encoding="utf-8")
     return str(out_path)

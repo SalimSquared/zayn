@@ -86,6 +86,33 @@ def main() -> int:
         check("document metadata was written",
               (out.parent.parent / "Metadata.md").exists())
 
+        artifact = {
+            "id": "art_123",
+            "document_id": "doc_123",
+            "conversation_id": "conv_123",
+            "type": "driving_lecture",
+            "title": "Lecture / One",
+            "content_markdown": "A listenable explanation.",
+            "source_message_ids": ["msg_123"],
+            "metadata": {"learning_profile": "deep_learning"},
+            "created_at": "2026-05-17T12:02:00+00:00",
+            "updated_at": "2026-05-17T12:02:00+00:00",
+        }
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True),
+        ):
+            artifact_path = obsidian_workspace.mirror_artifact(document, artifact)
+        artifact_out = Path(artifact_path)
+        check("artifact markdown is written", artifact_out.exists())
+        check("artifact path uses artifact folder",
+              artifact_out.parent.name == "Lectures")
+        artifact_md = artifact_out.read_text(encoding="utf-8")
+        check("artifact markdown records source message",
+              "  - msg_123" in artifact_md)
+        check("artifact markdown records learning profile",
+              "learning_profile: deep_learning" in artifact_md)
+
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault, enabled=False),

@@ -32,12 +32,12 @@ Manual control is primary. Document Intelligence remains a quiet helper and shou
 
 Search, Notes, Highlights, and Artifacts are document tools available from the reader header. They are still part of the workspace, but they no longer compete with Zayn as a primary mode.
 
-This keeps study outputs close to the document and conversation flow, while preserving the existing note, highlight, search, and artifact behavior.
+Notes are now saved as artifact type `note`, and assistant responses can be saved directly from the conversation as notes or artifacts. This keeps study outputs close to the document and conversation flow, while preserving search and highlight behavior.
 
 ## Future Missions
 
-- Artifact cards created directly from conversations
-- Better Obsidian note creation and linking
+- Richer artifact cards and inline artifact editing
+- Better Obsidian backlinks and note linking
 - Persistent highlights and source-backed claims
 - Conversation summaries and memory
 - Push-to-talk later, after the document workspace feels natural

@@ -1,6 +1,5 @@
-// Study mode — generated study artifacts (study guides, summaries, review
-// questions, flashcards, key terms, checklists). Each artifact expands inline
-// and exports to Markdown via the clipboard.
+// Document artifacts — durable outputs created from Zayn conversations or
+// generated directly from document context.
 
 import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
@@ -20,12 +19,16 @@ interface StudyArtifactsPanelProps {
 }
 
 const ARTIFACT_TYPES: { value: ArtifactType; label: string }[] = [
+  { value: "note", label: "Note" },
   { value: "study_guide", label: "Study Guide" },
   { value: "summary", label: "Summary" },
-  { value: "review_questions", label: "Review Questions" },
+  { value: "drill_set", label: "Drill Set" },
   { value: "flashcards", label: "Flashcards" },
-  { value: "key_terms", label: "Key Terms" },
-  { value: "checklist", label: "Study Checklist" },
+  { value: "driving_lecture", label: "Lecture" },
+  { value: "claim_map", label: "Claim Map" },
+  { value: "concept_map", label: "Concept Map" },
+  { value: "miss_list", label: "Miss List" },
+  { value: "other", label: "Other" },
 ];
 
 export function StudyArtifactsPanel({
@@ -39,6 +42,7 @@ export function StudyArtifactsPanel({
   const [okMessage, setOkMessage] = useState<string | null>(null);
 
   const [type, setType] = useState<ArtifactType>("summary");
+  const [filterType, setFilterType] = useState<ArtifactType | "all">("all");
   const [sourceMode, setSourceMode] =
     useState<ArtifactSourceMode>("current_context");
   const [query, setQuery] = useState("");
@@ -126,9 +130,12 @@ export function StudyArtifactsPanel({
   return (
     <section className="ws-card">
       <div className="ws-card-head">
-        <span className="ws-card-title">Study Artifacts</span>
+        <span className="ws-card-title">Document Artifacts</span>
       </div>
       <div className="ws-card-body">
+        <p className="ws-note">
+          Outputs Zayn creates from your conversations and document context.
+        </p>
         <form onSubmit={handleGenerate} className="artifact-form">
           <div className="settings-grid">
             <label className="settings-field">
@@ -213,13 +220,33 @@ export function StudyArtifactsPanel({
         )}
         {okMessage && <div className="inline-ok">{okMessage}</div>}
 
+        <div className="settings-field">
+          <span className="field-label">Show</span>
+          <select
+            className="field"
+            value={filterType}
+            onChange={(event) => setFilterType(event.target.value as ArtifactType | "all")}
+          >
+            <option value="all">All artifacts</option>
+            {ARTIFACT_TYPES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="artifact-list">
-          {artifacts.length === 0 ? (
-            <p className="list-empty">No study artifacts yet.</p>
+          {artifacts.filter((art) => filterType === "all" || (art.type ?? art.artifact_type) === filterType).length === 0 ? (
+            <p className="list-empty">No document artifacts yet.</p>
           ) : (
-            artifacts.map((art) => {
+            artifacts
+            .filter((art) => filterType === "all" || (art.type ?? art.artifact_type) === filterType)
+            .map((art) => {
               const isExpanded = expandedId === art.id;
               const dateStr = new Date(art.created_at).toLocaleDateString();
+              const artifactType = art.type ?? art.artifact_type;
+              const content = art.content_markdown ?? art.content ?? "";
               return (
                 <div key={art.id} className="artifact">
                   <button
@@ -234,7 +261,8 @@ export function StudyArtifactsPanel({
                         {art.title || art.artifact_type}
                       </span>
                       <span className="artifact-sub">
-                        {dateStr} · {art.artifact_type.replace(/_/g, " ")}
+                        {dateStr} · {artifactType.replace(/_/g, " ")}
+                        {art.obsidian_path ? " · synced" : " · local"}
                       </span>
                     </span>
                     <span className="artifact-caret" aria-hidden="true">
@@ -244,7 +272,10 @@ export function StudyArtifactsPanel({
 
                   {isExpanded && (
                     <div className="artifact-body">
-                      <div className="artifact-content">{art.content}</div>
+                      <div className="artifact-content">{content}</div>
+                      {art.obsidian_path && (
+                        <div className="ws-note">Obsidian: {art.obsidian_path}</div>
+                      )}
                       <div className="artifact-actions">
                         <button
                           type="button"

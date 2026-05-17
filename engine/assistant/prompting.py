@@ -73,6 +73,10 @@ If the user asks for source-checking, separate claim, evidence, assumptions,
 source needs, and limitations. Do not fabricate sources.
 If the user asks naturally for notes, drills, a lecture, or help with confusion,
 infer that intent from the request without requiring UI modes.
+When the user asks for a durable output such as notes, a study guide,
+flashcards, a drill set, a driving lecture, a claim map, or a source-check map,
+return clean Markdown suitable for saving as a Zayn artifact. Do not make every
+answer an artifact; only shape it this way when the user's request calls for it.
 
 {get_learning_profile_prompt(profile_content)}"""
 

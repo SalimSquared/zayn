@@ -31,6 +31,8 @@ import type {
   CreateHighlightRequest,
   DocumentSearchResponse,
   StudyArtifact,
+  CreateArtifactRequest,
+  CreateArtifactResponse,
   GenerateArtifactRequest,
   ExportArtifactMarkdownResponse,
   LocalSettings,
@@ -468,6 +470,17 @@ export function deleteHighlight(documentId: string, highlightId: string): Promis
 
 export function listStudyArtifacts(documentId: string): Promise<StudyArtifact[]> {
   return request<StudyArtifact[]>(`/documents/${encodeURIComponent(documentId)}/artifacts`);
+}
+
+export function createArtifactFromConversation(
+  documentId: string,
+  payload: CreateArtifactRequest,
+): Promise<CreateArtifactResponse> {
+  return request<CreateArtifactResponse>(`/documents/${encodeURIComponent(documentId)}/artifacts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function generateStudyArtifact(documentId: string, payload: GenerateArtifactRequest): Promise<StudyArtifact> {
