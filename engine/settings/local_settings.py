@@ -33,6 +33,11 @@ DEFAULT_SETTINGS = {
     "docling": {
         "python_path": ""
     },
+    "learning_profiles": {
+        "default_learning_profile": "deep_learning",
+        "deep_learning_path": "",
+        "academic_study_path": ""
+    },
     "tts": {
         "provider": "azure_speech",
         "azure_speech": {
@@ -75,7 +80,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "tts", "exports"]:
+    for section in ["llm", "docling", "learning_profiles", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -96,6 +101,11 @@ def get_settings() -> Dict[str, Any]:
         },
         "docling": {
             "python_path": os.environ.get("ZAYN_DOCLING_PYTHON")
+        },
+        "learning_profiles": {
+            "default_learning_profile": os.environ.get("ZAYN_DEFAULT_LEARNING_PROFILE"),
+            "deep_learning_path": os.environ.get("ZAYN_DEEP_LEARNING_PROFILE_PATH"),
+            "academic_study_path": os.environ.get("ZAYN_ACADEMIC_STUDY_PROFILE_PATH"),
         },
         "tts": {
             "provider": os.environ.get("ZAYN_TTS_PROVIDER"),

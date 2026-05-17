@@ -22,6 +22,9 @@ import type {
   ConversationMessagesResponse,
   ConversationsResponse,
   ZaynConversation,
+  DocumentLearningProfileResponse,
+  LearningProfileId,
+  LearningProfilesStatusResponse,
   Note,
   Highlight,
   CreateNoteRequest,
@@ -213,6 +216,44 @@ export function reprocessDocument(
 
 export function getAssistantStatus(): Promise<AssistantStatusResponse> {
   return request<AssistantStatusResponse>("/assistant/status");
+}
+
+export function getLearningProfilesStatus(): Promise<LearningProfilesStatusResponse> {
+  return request<LearningProfilesStatusResponse>("/assistant/learning-profiles/status");
+}
+
+export function updateLearningProfilesSettings(payload: {
+  default_learning_profile?: LearningProfileId;
+  deep_learning_path?: string;
+  academic_study_path?: string;
+}): Promise<LearningProfilesStatusResponse> {
+  return request<LearningProfilesStatusResponse>("/assistant/learning-profiles/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getDocumentLearningProfile(
+  documentId: string,
+): Promise<DocumentLearningProfileResponse> {
+  return request<DocumentLearningProfileResponse>(
+    `/documents/${encodeURIComponent(documentId)}/learning-profile`,
+  );
+}
+
+export function updateDocumentLearningProfile(
+  documentId: string,
+  learningProfile: LearningProfileId,
+): Promise<DocumentLearningProfileResponse> {
+  return request<DocumentLearningProfileResponse>(
+    `/documents/${encodeURIComponent(documentId)}/learning-profile`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ learning_profile: learningProfile }),
+    },
+  );
 }
 
 export function askDocument(

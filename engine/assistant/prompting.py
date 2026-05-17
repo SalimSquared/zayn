@@ -30,7 +30,21 @@ def sanitize_mode(mode: str | None) -> str:
     return MODE_ALIASES.get(normalized, normalized if normalized in ASSISTANT_MODES else "ask")
 
 
-def get_learning_profile_prompt() -> str:
+def get_learning_profile_prompt(profile_content: str = "") -> str:
+    external_profile = ""
+    if profile_content.strip():
+        external_profile = f"""
+
+User learning-profile Markdown:
+---
+{profile_content.strip()}
+---
+
+Use the Markdown profile silently. Shape your reasoning, examples, structure,
+pacing, and level of challenge from it. Do not announce the profile, do not
+quote it back, and do not force a rigid template unless the user asks for that
+kind of structure. If profile guidance conflicts with truthfulness, source
+limits, or safety, truthfulness and source limits win."""
     return """Zayn learning profile for Salim:
 - Teach by turning confusion into a map: big map first, then a simple explanation.
 - Translate key terms into plain language and connect each term to the system it belongs to.
@@ -45,18 +59,22 @@ def get_learning_profile_prompt() -> str:
 - Handle Arabic and Islamic terminology carefully; explain terms without flattening them.
 - Do not fabricate citations or named sources. If source access or document context is insufficient, say so clearly.
 - Bridge specific passages to broader frameworks only when it helps the user's understanding.
-Use this profile as guidance, not a rigid template. Simple questions should still get direct answers."""
+Use this profile as guidance, not a rigid template. Simple questions should still get direct answers.""" + external_profile
 
 
-def get_base_system_prompt() -> str:
+def get_base_system_prompt(profile_content: str = "") -> str:
     return f"""You are Zayn, a document-aware study companion.
 Your goal is to help the user understand the document they are currently reading.
 
 You will be given document context with segment IDs. Use only the provided context for document-specific claims.
 If the context is insufficient, say so clearly. Do not pretend you have read the whole document.
 When useful, cite segment IDs or page references from the provided context.
+If the user asks for source-checking, separate claim, evidence, assumptions,
+source needs, and limitations. Do not fabricate sources.
+If the user asks naturally for notes, drills, a lecture, or help with confusion,
+infer that intent from the request without requiring UI modes.
 
-{get_learning_profile_prompt()}"""
+{get_learning_profile_prompt(profile_content)}"""
 
 
 def get_mode_prompt(mode: str) -> str:
@@ -91,10 +109,16 @@ def build_assistant_prompts(
     context_text: str,
     question: str | None = None,
     conversation_history: list[dict] | None = None,
+    learning_profile_id: str = "deep_learning",
+    learning_profile_content: str = "",
 ) -> tuple[str, str, str]:
     """Return sanitized mode, system prompt, and user prompt."""
     clean_mode = sanitize_mode(mode)
-    system_prompt = f"{get_base_system_prompt()}\n\n{get_mode_prompt(clean_mode)}"
+    system_prompt = (
+        f"{get_base_system_prompt(learning_profile_content)}\n\n"
+        f"Selected learning profile id: {learning_profile_id}\n"
+        f"{get_mode_prompt(clean_mode)}"
+    )
     user_lines = [
         f"Document Title: {document_title}",
         "",

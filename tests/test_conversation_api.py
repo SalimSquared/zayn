@@ -63,6 +63,11 @@ def main() -> int:
     conversations = resp.json().get("conversations", [])
     check("default conversation is created", len(conversations) == 1)
     conv_id = conversations[0]["id"]
+    resp = client.get("/assistant/learning-profiles/status")
+    check("learning profile status endpoint returns 200", resp.status_code == 200)
+    if resp.status_code == 200:
+        check("learning profile status omits full profile content",
+              "content" not in resp.json()["profiles"]["deep_learning"])
 
     with mock.patch(
         "engine.api.routes.assistant.get_assistant_status",
@@ -91,6 +96,8 @@ def main() -> int:
     check("assistant message appears once", roles.count("assistant") == 1)
     check("conversation title generated locally",
           body.get("conversation", {}).get("title", "").startswith("What is the benefit"))
+    check("ask response includes learning profile",
+          body.get("learning_profile") in {"deep_learning", "academic_study"})
 
     resp = client.post(f"/documents/{doc_id}/conversations", json={"title": "Second line"})
     check("create second conversation returns 200", resp.status_code == 200)

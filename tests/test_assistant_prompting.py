@@ -50,9 +50,15 @@ def main() -> int:
         document_title="Cell Signaling",
         context_text="[p1_s1] Mechanism describes how a process happens.",
         question="I don't get mechanism versus regulation.",
+        learning_profile_id="deep_learning",
+        learning_profile_content="Prefer causal maps and active recall repair.",
     )
     check("builder returns sanitized mode", mode == "teach")
     check("system prompt injects learning profile", "Zayn learning profile" in system_prompt)
+    check("system prompt includes external profile content",
+          "Prefer causal maps" in system_prompt)
+    check("system prompt says to use profile silently",
+          "Use the Markdown profile silently" in system_prompt)
     check("teach prompt asks for key terms", "Key terms" in system_prompt)
     check("user prompt includes document title", "Cell Signaling" in user_prompt)
     check("user prompt preserves messy question",

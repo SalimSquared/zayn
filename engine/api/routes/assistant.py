@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from engine.storage import document_store
 from engine.db import repository
 from engine.storage import conversation_store, obsidian_workspace
+from engine.assistant import learning_profiles
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
@@ -42,10 +43,41 @@ class ConversationCreateRequest(BaseModel):
 class ConversationPatchRequest(BaseModel):
     title: str | None = None
 
+class LearningProfilePatchRequest(BaseModel):
+    learning_profile: str | None = None
+    default_learning_profile: str | None = None
+    deep_learning_path: str | None = None
+    academic_study_path: str | None = None
+
 @router.get("/assistant/status")
 def assistant_status() -> dict:
     """Return the configuration status of the LLM assistant."""
     return get_assistant_status()
+
+@router.get("/assistant/learning-profiles/status")
+def learning_profile_status() -> dict:
+    """Return profile discovery status without exposing full profile content."""
+    return learning_profiles.profiles_status()
+
+@router.patch("/assistant/learning-profiles/settings")
+def patch_learning_profile_settings(payload: LearningProfilePatchRequest) -> dict:
+    return learning_profiles.update_profile_settings(payload.model_dump(exclude_none=True))
+
+@router.get("/documents/{document_id}/learning-profile")
+def get_document_learning_profile(document_id: str) -> dict:
+    _document_or_404(document_id)
+    return learning_profiles.document_profile_status(document_id)
+
+@router.patch("/documents/{document_id}/learning-profile")
+def patch_document_learning_profile(
+    document_id: str,
+    payload: LearningProfilePatchRequest,
+) -> dict:
+    _document_or_404(document_id)
+    if not payload.learning_profile:
+        raise HTTPException(status_code=400, detail="learning_profile is required.")
+    learning_profiles.set_document_profile_id(document_id, payload.learning_profile)
+    return learning_profiles.document_profile_status(document_id)
 
 @router.get("/documents/{document_id}/assistant/messages")
 def get_assistant_messages(document_id: str) -> list[dict]:
@@ -62,7 +94,9 @@ def _document_or_404(document_id: str) -> dict:
 
 def _mirror_if_enabled(document: dict, conversation: dict) -> None:
     try:
-        obsidian_workspace.mirror_conversation(document, conversation)
+        doc = dict(document)
+        doc["learning_profile"] = conversation.get("metadata", {}).get("learning_profile", "")
+        obsidian_workspace.mirror_conversation(doc, conversation)
     except Exception:  # noqa: BLE001
         logger.exception("Failed to mirror conversation to Obsidian")
 
@@ -164,6 +198,9 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     segments = [s for s in parsed.get("segments", []) if not s.get("is_skipped")]
     
     document_title = parsed.get("document", {}).get("title", entry.get("original_filename", "Document"))
+    profile_id, profile_content, _profile_path = learning_profiles.load_profile(
+        learning_profiles.get_document_profile_id(document_id)
+    )
 
     context_text, included_ids, retrieved_ids = build_context(
         segments=segments,
@@ -182,7 +219,12 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         context_text=context_text,
         question=payload.question,
         conversation_history=conversation.get("messages", [])[-10:],
+        learning_profile_id=profile_id,
+        learning_profile_content=profile_content,
     )
+    conversation.setdefault("metadata", {})
+    conversation["metadata"]["learning_profile"] = profile_id
+    conversation_store.save_conversation(conversation)
 
     user_message = conversation_store.append_message(
         document_id,
@@ -194,6 +236,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         context_segment_ids=included_ids,
         provider=status["provider"],
         model=status["model"],
+        metadata={"learning_profile": profile_id},
     )
 
     try:
@@ -214,6 +257,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         context_segment_ids=included_ids,
         provider=status["provider"],
         model=status["model"],
+        metadata={"learning_profile": profile_id},
     )
     conversation = conversation_store.get_conversation(document_id, conversation["id"])
     _mirror_if_enabled(entry, conversation)
@@ -228,6 +272,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "messages": conversation.get("messages", []),
         "user_message": user_message,
         "assistant_message": assistant_message,
+        "learning_profile": profile_id,
         "active_segment_id": payload.active_segment_id,
         "context_segment_ids": included_ids,
         "retrieval_used": len(retrieved_ids) > 0,

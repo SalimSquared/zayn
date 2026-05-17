@@ -9,6 +9,9 @@ import type {
   AssistantStatusResponse,
   AskDocumentResponse,
   ConversationMessage,
+  DocumentLearningProfileResponse,
+  LearningProfileId,
+  LearningProfilesStatusResponse,
   ZaynConversation,
 } from "../types";
 import {
@@ -16,8 +19,11 @@ import {
   createConversation,
   deleteConversation,
   getConversationMessages,
+  getDocumentLearningProfile,
+  getLearningProfilesStatus,
   listConversations,
   updateConversation,
+  updateDocumentLearningProfile,
 } from "../api/client";
 import { messageOf } from "../format";
 
@@ -129,6 +135,10 @@ export function AssistantPanel({
   const [conversations, setConversations] = useState<ZaynConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const [learningProfiles, setLearningProfiles] =
+    useState<LearningProfilesStatusResponse | null>(null);
+  const [documentLearningProfile, setDocumentLearningProfile] =
+    useState<DocumentLearningProfileResponse | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [isLoadingConversation, setIsLoadingConversation] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,9 +153,11 @@ export function AssistantPanel({
     setError(null);
     setConversations([]);
     setActiveConversationId(null);
+    setDocumentLearningProfile(null);
     setMessages([]);
     if (documentId) {
       void reloadConversations(documentId);
+      void reloadLearningProfiles(documentId);
     }
   }, [documentId]);
 
@@ -183,6 +195,29 @@ export function AssistantPanel({
       const res = await listConversations(docId);
       setConversations(res.conversations);
       setActiveConversationId((current) => current ?? res.conversations[0]?.id ?? null);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function reloadLearningProfiles(docId: string) {
+    try {
+      const [status, selected] = await Promise.all([
+        getLearningProfilesStatus(),
+        getDocumentLearningProfile(docId),
+      ]);
+      setLearningProfiles(status);
+      setDocumentLearningProfile(selected);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function handleLearningProfileChange(profileId: LearningProfileId) {
+    if (!documentId) return;
+    try {
+      const selected = await updateDocumentLearningProfile(documentId, profileId);
+      setDocumentLearningProfile(selected);
     } catch (err) {
       setError(messageOf(err));
     }
@@ -339,6 +374,24 @@ export function AssistantPanel({
             ))}
           </select>
         </div>
+
+        <label className="settings-field">
+          <span className="field-label">Learning lens</span>
+          <select
+            className="field"
+            value={documentLearningProfile?.selected_profile ?? "deep_learning"}
+            onChange={(event) =>
+              handleLearningProfileChange(event.target.value as LearningProfileId)}
+            disabled={isAsking}
+          >
+            <option value="deep_learning">
+              {learningProfiles?.profiles.deep_learning.label ?? "Deep Learning"}
+            </option>
+            <option value="academic_study">
+              {learningProfiles?.profiles.academic_study.label ?? "Academic Study"}
+            </option>
+          </select>
+        </label>
 
         <div className="chip-row">
           <button type="button" className="btn btn-sm" onClick={handleNewChat} disabled={isAsking}>

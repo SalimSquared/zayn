@@ -46,6 +46,7 @@ def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
 
     title = document.get("original_filename") or document.get("title") or "Document"
     document_id = document.get("document_id") or document.get("id") or ""
+    learning_profile = document.get("learning_profile", "")
     document_md = f"""---
 type: zayn-document
 document_id: {document_id}
@@ -84,6 +85,7 @@ document_id: {document_id}
 | segment_count | {document.get("segment_count", "")} |
 | created_at | {document.get("created_at", "")} |
 | updated_at | {document.get("updated_at", "")} |
+| learning_profile | {learning_profile} |
 | stored_pdf_path | `{document.get("stored_pdf_path", "")}` |
 """
     highlights = base / "Highlights.md"
@@ -106,6 +108,7 @@ def conversation_markdown(conversation: dict[str, Any], document: dict[str, Any]
         "type: zayn-conversation",
         f"document_id: {conversation['document_id']}",
         f"conversation_id: {conversation['id']}",
+        f"learning_profile: {conversation.get('metadata', {}).get('learning_profile', '')}",
         f'title: "{title}"',
         f"created_at: {conversation.get('created_at', '')}",
         f"updated_at: {conversation.get('updated_at', '')}",

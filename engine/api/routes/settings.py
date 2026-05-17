@@ -35,7 +35,7 @@ def update_settings(payload: dict = Body(...)) -> dict:
     current = load_settings_file()
     
     # Very basic nested merge
-    for section in ["llm", "docling", "tts", "exports"]:
+    for section in ["llm", "docling", "learning_profiles", "tts", "exports"]:
         if section in payload:
             if section not in current:
                 current[section] = {}

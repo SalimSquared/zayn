@@ -2,19 +2,23 @@
 // and Markdown / Obsidian export options. Local-first; everything is stored
 // in the backend settings file.
 
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import type {
   LocalSettings,
+  LearningProfileId,
+  LearningProfilesStatusResponse,
   TtsDiagnosticEntry,
   TtsStatusResponse,
 } from "../types";
 import {
   ApiError,
   getSettings,
+  getLearningProfilesStatus,
   getTtsStatus,
   runTtsBenchmark,
   updateSettings,
+  updateLearningProfilesSettings,
   testLlmSettings,
   testDoclingSettings,
   testExportPath,
@@ -154,6 +158,10 @@ export function AppSettingsModal({
   const [testTtsResult, setTestTtsResult] = useState<string | null>(null);
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
+  const [learningProfileStatus, setLearningProfileStatus] =
+    useState<LearningProfilesStatusResponse | null>(null);
+  const [learningProfileMessage, setLearningProfileMessage] =
+    useState<string | null>(null);
   const [ttsStatusMessage, setTtsStatusMessage] = useState<string | null>(null);
   const [isRefreshingTtsStatus, setIsRefreshingTtsStatus] = useState(false);
   const [isBenchmarking, setIsBenchmarking] = useState(false);
@@ -164,6 +172,7 @@ export function AppSettingsModal({
   useEffect(() => {
     if (isOpen) {
       loadSettings();
+      void handleRefreshLearningProfiles();
       void handleRefreshTtsStatus();
     } else {
       setTestLlmResult(null);
@@ -172,6 +181,8 @@ export function AppSettingsModal({
       setTestTtsResult(null);
       setTestExportResult(null);
       setTtsStatus(null);
+      setLearningProfileStatus(null);
+      setLearningProfileMessage(null);
       setTtsStatusMessage(null);
       setBenchmarkDiagnostic(null);
       setCopyMessage(null);
@@ -294,6 +305,32 @@ export function AppSettingsModal({
       setTtsStatusMessage(messageOf(err));
     } finally {
       setIsRefreshingTtsStatus(false);
+    }
+  }
+
+  async function handleRefreshLearningProfiles() {
+    setLearningProfileMessage(null);
+    try {
+      setLearningProfileStatus(await getLearningProfilesStatus());
+    } catch (err) {
+      setLearningProfileMessage(messageOf(err));
+    }
+  }
+
+  async function handleSaveLearningProfileSettings() {
+    if (!settings) return;
+    setLearningProfileMessage("Saving...");
+    try {
+      const status = await updateLearningProfilesSettings({
+        default_learning_profile:
+          settings.learning_profiles.default_learning_profile,
+        deep_learning_path: settings.learning_profiles.deep_learning_path,
+        academic_study_path: settings.learning_profiles.academic_study_path,
+      });
+      setLearningProfileStatus(status);
+      setLearningProfileMessage("Learning profiles saved.");
+    } catch (err) {
+      setLearningProfileMessage(messageOf(err));
     }
   }
 
@@ -622,6 +659,113 @@ export function AppSettingsModal({
                   >
                     Copy error details
                   </button>
+                )}
+              </div>
+            </section>
+
+            {/* Learning profiles */}
+            <section className="settings-section">
+              <h3 className="settings-section-title">
+                Zayn · Learning Profiles
+              </h3>
+              <p className="settings-help">
+                Zayn uses these private Markdown profiles silently to shape
+                explanations, drills, notes, and source-checking. The profile
+                text is not shown here.
+              </p>
+              <label className="settings-field">
+                <span className="field-label">Default learning lens</span>
+                <select
+                  className="field"
+                  value={settings.learning_profiles.default_learning_profile}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      learning_profiles: {
+                        ...settings.learning_profiles,
+                        default_learning_profile:
+                          e.target.value as LearningProfileId,
+                      },
+                    })
+                  }
+                >
+                  <option value="deep_learning">Deep Learning</option>
+                  <option value="academic_study">Academic Study</option>
+                </select>
+              </label>
+              <div className="settings-grid">
+                <label className="settings-field">
+                  <span className="field-label">Deep Learning path</span>
+                  <input
+                    type="text"
+                    className="field"
+                    placeholder="Auto: ~/Zayn Vault/Zayn System/Learning Profiles/deeplearning.md"
+                    value={settings.learning_profiles.deep_learning_path}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        learning_profiles: {
+                          ...settings.learning_profiles,
+                          deep_learning_path: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Academic Study path</span>
+                  <input
+                    type="text"
+                    className="field"
+                    placeholder="Auto: ~/Zayn Vault/Zayn System/Learning Profiles/academicstudy.md"
+                    value={settings.learning_profiles.academic_study_path}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        learning_profiles: {
+                          ...settings.learning_profiles,
+                          academic_study_path: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              {learningProfileStatus && (
+                <div className="diagnostics-card">
+                  <div className="diagnostics-grid">
+                    {Object.values(learningProfileStatus.profiles).map((profile) => (
+                      <Fragment key={profile.id}>
+                        <span>{profile.label}</span>
+                        <strong>
+                          {profile.loaded
+                            ? `Found (${profile.char_count} chars)`
+                            : "Not found"}
+                          <br />
+                          <span className="diagnostics-path">{profile.path}</span>
+                        </strong>
+                      </Fragment>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="test-line">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRefreshLearningProfiles}
+                >
+                  Refresh profiles
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleSaveLearningProfileSettings}
+                >
+                  Save learning profiles
+                </button>
+                {learningProfileMessage && (
+                  <span className="test-result">{learningProfileMessage}</span>
                 )}
               </div>
             </section>

@@ -50,6 +50,7 @@ def main() -> int:
             "title": "Benefit / Why?",
             "created_at": "2026-05-17T12:00:00+00:00",
             "updated_at": "2026-05-17T12:01:00+00:00",
+            "metadata": {"learning_profile": "deep_learning"},
             "messages": [
                 {
                     "role": "user",
@@ -79,6 +80,8 @@ def main() -> int:
               out.name.startswith("conv_123 - "))
         content = out.read_text(encoding="utf-8")
         check("markdown includes frontmatter", "type: zayn-conversation" in content)
+        check("markdown records learning profile",
+              "learning_profile: deep_learning" in content)
         check("markdown includes assistant answer", "It helps structure your reading." in content)
         check("document metadata was written",
               (out.parent.parent / "Metadata.md").exists())

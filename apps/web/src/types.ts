@@ -287,12 +287,38 @@ export interface AskDocumentResponse {
   messages?: ConversationMessage[];
   user_message?: ConversationMessage;
   assistant_message?: ConversationMessage;
+  learning_profile?: LearningProfileId;
   active_segment_id?: string;
   context_segment_ids: string[];
   retrieval_used: boolean;
   retrieved_segment_ids: string[];
   provider: string;
   model: string;
+}
+
+export type LearningProfileId = "deep_learning" | "academic_study";
+
+export interface LearningProfileStatus {
+  id: LearningProfileId;
+  label: string;
+  path: string;
+  exists: boolean;
+  loaded: boolean;
+  char_count: number;
+  last_modified?: number | null;
+  warning?: string;
+}
+
+export interface LearningProfilesStatusResponse {
+  profiles: Record<LearningProfileId, LearningProfileStatus>;
+  default_profile: LearningProfileId;
+}
+
+export interface DocumentLearningProfileResponse {
+  document_id: string | null;
+  selected_profile: LearningProfileId;
+  profile: LearningProfileStatus;
+  default_profile: LearningProfileId;
 }
 
 export interface ZaynConversation {
@@ -456,6 +482,11 @@ export interface LocalSettings {
   };
   docling: {
     python_path: string;
+  };
+  learning_profiles: {
+    default_learning_profile: LearningProfileId;
+    deep_learning_path: string;
+    academic_study_path: string;
   };
   tts: {
     provider: "azure_speech" | "chatterbox";
