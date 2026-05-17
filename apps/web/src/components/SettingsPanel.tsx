@@ -1,5 +1,5 @@
-// Clean mode — document intelligence (audit + recommendation + reprocess)
-// and the reading-area / text-filter cleanup controls. Rendered inside the
+// Clean mode — manual reading-area / filter cleanup controls, optional parser
+// reprocessing, and quiet document-intelligence help. Rendered inside the
 // Workspace panel; a document is always selected here.
 
 import type {
@@ -17,8 +17,10 @@ interface SettingsPanelProps {
   onSettingsChange: (settings: FilterSettings) => void;
   onApply: () => void;
   onApplyRecommended: () => void;
+  onDismissRecommendation: () => void;
   isApplying: boolean;
   recommendedCleanupApplied: boolean;
+  recommendationDismissed: boolean;
   documentAudit: DocumentAuditResponse | null;
   isAuditing: boolean;
   parserStatus: ParserStatusResponse | null;
@@ -116,8 +118,10 @@ export function SettingsPanel({
   onSettingsChange,
   onApply,
   onApplyRecommended,
+  onDismissRecommendation,
   isApplying,
   recommendedCleanupApplied,
+  recommendationDismissed,
   documentAudit,
   isAuditing,
   parserStatus,
@@ -127,6 +131,10 @@ export function SettingsPanel({
   const area = settings.reading_area;
   const marginsDisabled = isApplying || !area.enabled;
   const doclingAvailable = parserStatus?.docling.available ?? false;
+  const showRecommendation =
+    documentAudit?.recommendation === "Try Reading Area margins" &&
+    !recommendedCleanupApplied &&
+    !recommendationDismissed;
 
   function patchReadingArea(patch: Partial<ReadingAreaSettings>) {
     onSettingsChange({
@@ -161,116 +169,8 @@ export function SettingsPanel({
 
   return (
     <>
-      {/* Document intelligence */}
-      <section className="ws-card">
-        <div className="ws-card-head">
-          <span className="ws-card-title">Document Intelligence</span>
-        </div>
-        <div className="ws-card-body">
-          {isAuditing ? (
-            <p className="ws-note">Analysing the document…</p>
-          ) : documentAudit ? (
-            <>
-              <div
-                className={`recommendation${
-                  recommendedCleanupApplied ? " recommendation-done" : ""
-                }`}
-              >
-                <div className="recommendation-label">Recommendation</div>
-                <div className="recommendation-verdict">
-                  {recommendedCleanupApplied
-                    ? "Cleanup applied"
-                    : documentAudit.recommendation}
-                </div>
-                <div className="recommendation-reason">
-                  {recommendedCleanupApplied
-                    ? "Using recommended reading area and layout filters."
-                    : documentAudit.recommendation_reason}
-                </div>
-                {!recommendedCleanupApplied && (
-                  <>
-                    <ul className="audit-facts">
-                      <li>Parser used: {documentAudit.parser}</li>
-                      <li>
-                        {documentAudit.page_count} pages ·{" "}
-                        {documentAudit.segment_count} segments
-                      </li>
-                      {documentAudit.repeated_headers_footers.length > 0 && (
-                        <li>
-                          {documentAudit.repeated_headers_footers.length} repeated
-                          header/footer text(s)
-                        </li>
-                      )}
-                      {documentAudit.edge_block_count > 0 && (
-                        <li>{documentAudit.edge_block_count} edge blocks</li>
-                      )}
-                      {documentAudit.possible_multi_column && (
-                        <li>Possible multi-column layout</li>
-                      )}
-                    </ul>
-                    {documentAudit.warnings.length > 0 && (
-                      <div className="audit-warning">
-                        <strong>Warnings</strong>
-                        <ul>
-                          {documentAudit.warnings.map((w, i) => (
-                            <li key={i}>{w}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-
-              {documentAudit.recommendation === "Try Reading Area margins" &&
-                !recommendedCleanupApplied && (
-                <button
-                  type="button"
-                  className="btn btn-accent btn-block"
-                  onClick={onApplyRecommended}
-                  disabled={isApplying}
-                >
-                  {isApplying ? "Applying…" : "Apply recommended cleanup"}
-                </button>
-              )}
-
-              <div className="settings-field">
-                <span className="field-label">Reprocess with a parser</span>
-                <select
-                  className="field"
-                  disabled={isReprocessing}
-                  defaultValue=""
-                  onChange={(e) => {
-                    const value = e.target.value as ParserChoice;
-                    if (value) onReprocess(value);
-                    e.target.value = "";
-                  }}
-                >
-                  <option value="" disabled>
-                    {isReprocessing ? "Reprocessing…" : "Choose a parser…"}
-                  </option>
-                  <option value="pymupdf">Fast · PyMuPDF</option>
-                  <option value="docling" disabled={!doclingAvailable}>
-                    Advanced · Docling
-                    {doclingAvailable ? "" : " (unavailable)"}
-                  </option>
-                  <option value="auto">Auto</option>
-                </select>
-                {!doclingAvailable && parserStatus?.docling.reason && (
-                  <span className="ws-note parser-note">
-                    {parserStatus.docling.reason}
-                  </span>
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="ws-note">Document analysis is not available.</p>
-          )}
-        </div>
-      </section>
-
       {/* Reading area */}
-      <section className="ws-card">
+      <section className="ws-card ws-card-primary">
         <div className="ws-card-head">
           <span className="ws-card-title">Reading Area</span>
           <Toggle
@@ -280,10 +180,9 @@ export function SettingsPanel({
           />
         </div>
         <div className="ws-card-body">
-          <p className="ws-note">
-            Crop the margins of every page so headers, footers and side notes
-            are left out of the reading stream.
-          </p>
+          <div className="manual-intro">
+            Choose the page margins Zayn should ignore before applying cleanup.
+          </div>
           <div className="ra-grid">
             {MARGIN_FIELDS.map((field) => (
               <Stepper
@@ -313,6 +212,14 @@ export function SettingsPanel({
                 : "Reading Area crop is off — the whole page is read."}
             </p>
           </div>
+          <button
+            type="button"
+            className="btn btn-accent btn-block"
+            onClick={onApply}
+            disabled={isApplying}
+          >
+            {isApplying ? "Applying…" : "Apply cleanup"}
+          </button>
         </div>
       </section>
 
@@ -345,14 +252,162 @@ export function SettingsPanel({
         </div>
       </section>
 
-      <button
-        type="button"
-        className="btn btn-accent btn-block"
-        onClick={onApply}
-        disabled={isApplying}
-      >
-        {isApplying ? "Applying…" : "Apply cleanup"}
-      </button>
+      {/* Parser */}
+      <section className="ws-card">
+        <div className="ws-card-head">
+          <span className="ws-card-title">Advanced Parser</span>
+        </div>
+        <div className="ws-card-body">
+          <div className="parser-status-row">
+            <div>
+              <div className="parser-status-title">Fast · PyMuPDF</div>
+              <div className="ws-note">
+                Active for normal PDFs. Fast, local, and already available.
+              </div>
+            </div>
+            <span className="status-pill ok">Available</span>
+          </div>
+          <div className="parser-status-row">
+            <div>
+              <div className="parser-status-title">Advanced · Docling</div>
+              <div className="ws-note">
+                Optional for complex layouts, tables, and tricky reading order.
+              </div>
+            </div>
+            <span className={`status-pill${doclingAvailable ? " ok" : ""}`}>
+              {doclingAvailable ? "Configured" : "Optional"}
+            </span>
+          </div>
+          {!doclingAvailable && (
+            <div className="parser-note">
+              <div>Set up Docling only if you need it:</div>
+              <code>bash scripts/setup_docling_worker_env.sh</code>
+              <div>
+                Then set the Docling Python path in Settings or
+                ZAYN_DOCLING_PYTHON.
+              </div>
+            </div>
+          )}
+          <div className="settings-field">
+            <span className="field-label">Reprocess this document</span>
+            <select
+              className="field"
+              disabled={isReprocessing}
+              defaultValue=""
+              onChange={(e) => {
+                const value = e.target.value as ParserChoice;
+                if (value) onReprocess(value);
+                e.target.value = "";
+              }}
+            >
+              <option value="" disabled>
+                {isReprocessing ? "Reprocessing…" : "Choose parser…"}
+              </option>
+              <option value="pymupdf">Fast · PyMuPDF</option>
+              <option value="docling" disabled={!doclingAvailable}>
+                Advanced · Docling
+                {doclingAvailable ? "" : " (not configured)"}
+              </option>
+              <option value="auto">Auto</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* Document intelligence */}
+      <details className="ws-card intelligence-helper" open={showRecommendation}>
+        <summary className="ws-card-head intelligence-summary">
+          <span className="ws-card-title">Document Intelligence</span>
+          <span className="summary-hint">
+            {recommendedCleanupApplied
+              ? "Cleanup applied"
+              : isAuditing
+                ? "Analysing"
+                : documentAudit?.recommendation ?? "Optional"}
+          </span>
+        </summary>
+        <div className="ws-card-body">
+          {isAuditing ? (
+            <p className="ws-note">Analysing the document…</p>
+          ) : documentAudit ? (
+            <>
+              <div
+                className={`recommendation${
+                  recommendedCleanupApplied ? " recommendation-done" : ""
+                }`}
+              >
+                <div className="recommendation-label">Status</div>
+                <div className="recommendation-verdict">
+                  {recommendedCleanupApplied
+                    ? "Cleanup applied"
+                    : documentAudit.recommendation}
+                </div>
+                <div className="recommendation-reason">
+                  {recommendedCleanupApplied
+                    ? "Using recommended reading area and layout filters."
+                    : documentAudit.recommendation_reason}
+                </div>
+                {!recommendedCleanupApplied && (
+                  <ul className="audit-facts">
+                    <li>Parser used: {documentAudit.parser}</li>
+                    <li>
+                      {documentAudit.page_count} pages ·{" "}
+                      {documentAudit.segment_count} segments
+                    </li>
+                    {documentAudit.repeated_headers_footers.length > 0 && (
+                      <li>
+                        {documentAudit.repeated_headers_footers.length} repeated
+                        header/footer text(s)
+                      </li>
+                    )}
+                    {documentAudit.edge_block_count > 0 && (
+                      <li>{documentAudit.edge_block_count} edge blocks</li>
+                    )}
+                    {documentAudit.possible_multi_column && (
+                      <li>Possible multi-column layout</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+
+              {showRecommendation && (
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="btn btn-accent"
+                    onClick={onApplyRecommended}
+                    disabled={isApplying}
+                  >
+                    {isApplying ? "Applying…" : "Apply recommended cleanup"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={onDismissRecommendation}
+                    disabled={isApplying}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
+
+              {documentAudit.warnings.length > 0 &&
+                !recommendedCleanupApplied && (
+                <div className="audit-warning">
+                  <strong>Warnings</strong>
+                  <ul>
+                    {documentAudit.warnings.map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="ws-note">Document analysis is not available.</p>
+          )}
+        </div>
+      </details>
     </>
   );
 }

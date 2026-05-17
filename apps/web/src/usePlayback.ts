@@ -228,6 +228,9 @@ export function usePlayback(
       try {
         const response = await obtainSegmentAudio(docId, segmentId);
         if (requestId !== requestIdRef.current) return;
+        if (response.timings) {
+          console.info(`[Zayn] segment ${segmentId} TTS timings`, response.timings);
+        }
         if (response.cached) {
           console.info(
             `[Zayn] segment ${segmentId}: backend cache hit.`,

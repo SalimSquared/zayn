@@ -64,6 +64,21 @@ export interface SegmentTtsResponse {
   audio_path: string;
   audio_url: string;
   duration_ms: number | null;
+  timings?: SegmentTtsTimings;
+}
+
+export interface SegmentTtsTimings {
+  configured_device: string;
+  resolved_device: string;
+  model_class: string;
+  language: string;
+  text_chars: number;
+  model_load_ms: number;
+  generation_ms: number;
+  save_ms: number;
+  total_ms: number;
+  audio_duration_ms: number | null;
+  real_time_factor: number | null;
 }
 
 // --- document filter settings (Reading Area + text/layout filters) ---

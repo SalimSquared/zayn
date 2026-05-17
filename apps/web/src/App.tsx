@@ -106,6 +106,10 @@ export default function App() {
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
     useState<Record<string, boolean>>({});
+  const [
+    cleanupRecommendationDismissedByDoc,
+    setCleanupRecommendationDismissedByDoc,
+  ] = useState<Record<string, boolean>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -120,6 +124,9 @@ export default function App() {
   const recommendedCleanupApplied =
     selectedDocumentId !== null &&
     Boolean(recommendedCleanupAppliedByDoc[selectedDocumentId]);
+  const cleanupRecommendationDismissed =
+    selectedDocumentId !== null &&
+    Boolean(cleanupRecommendationDismissedByDoc[selectedDocumentId]);
 
   // Initial load. In the desktop app, ask the Tauri shell to auto-launch the
   // backend and poll until it answers; in the browser, a single health check.
@@ -195,6 +202,10 @@ export default function App() {
     setFilterSettings(DEFAULT_FILTER_SETTINGS);
     setDocumentAudit(null);
     setRecommendedCleanupAppliedByDoc((current) => ({
+      ...current,
+      [documentId]: false,
+    }));
+    setCleanupRecommendationDismissedByDoc((current) => ({
       ...current,
       [documentId]: false,
     }));
@@ -298,6 +309,10 @@ export default function App() {
           ...current,
           [selectedDocumentId]: false,
         }));
+        setCleanupRecommendationDismissedByDoc((current) => ({
+          ...current,
+          [selectedDocumentId]: false,
+        }));
       }
     },
     [filterSettings, selectedDocumentId],
@@ -342,8 +357,20 @@ export default function App() {
         ...current,
         [selectedDocumentId]: true,
       }));
+      setCleanupRecommendationDismissedByDoc((current) => ({
+        ...current,
+        [selectedDocumentId]: false,
+      }));
     }
   }, [applyFilters, filterSettings, selectedDocumentId]);
+
+  const dismissCleanupRecommendation = useCallback(() => {
+    if (!selectedDocumentId) return;
+    setCleanupRecommendationDismissedByDoc((current) => ({
+      ...current,
+      [selectedDocumentId]: true,
+    }));
+  }, [selectedDocumentId]);
 
   // One toast slot; playback errors take priority, then import errors/success.
   const toast = playback.playbackError
@@ -396,8 +423,10 @@ export default function App() {
         onSettingsChange={handleFilterSettingsChange}
         onApplyFilters={() => applyFilters()}
         onApplyRecommendedCleanup={applyRecommendedCleanup}
+        onDismissCleanupRecommendation={dismissCleanupRecommendation}
         isApplyingFilters={isApplyingFilters}
         recommendedCleanupApplied={recommendedCleanupApplied}
+        recommendationDismissed={cleanupRecommendationDismissed}
         documentAudit={documentAudit}
         isAuditing={isAuditing}
         parserStatus={parserStatus}

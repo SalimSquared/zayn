@@ -19,6 +19,7 @@ from engine.tts.chatterbox_service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
     generate_segment_audio,
+    tts_status,
 )
 from engine.tts.voice_profile import zayn_profile_status
 
@@ -89,7 +90,14 @@ def generate_segment_tts(document_id: str, segment_id: str) -> dict:
         "audio_path": result["audio_path"],
         "audio_url": f"{API_BASE}/audio/segments/{result['filename']}",
         "duration_ms": result["duration_ms"],
+        "timings": result["timings"],
     }
+
+
+@router.get("/tts/status")
+def get_tts_status() -> dict:
+    """Return TTS device/model/voice-profile diagnostics."""
+    return tts_status()
 
 
 @router.get("/voice/profiles/zayn/status")

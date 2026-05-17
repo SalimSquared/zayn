@@ -39,3 +39,19 @@ Then set the Docling Python path in Zayn Settings:
 
 The Advanced parser remains disabled until that worker Python exists and can
 import `docling`.
+
+## TTS Diagnostics
+
+Check the current TTS device/model/profile status:
+
+```bash
+curl http://127.0.0.1:8765/tts/status
+```
+
+Select a device before starting Zayn:
+
+```bash
+ZAYN_TTS_DEVICE=auto  # auto | cpu | mps | cuda
+```
+
+See `docs/TTS_PERFORMANCE.md` for timing fields and prepared-audio planning.

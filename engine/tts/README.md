@@ -59,6 +59,15 @@ Check setup status with:
 GET /voice/profiles/zayn/status
 ```
 
+Check TTS model/device/timing status with:
+
+```
+GET /tts/status
+```
+
+Segment generation responses include a `timings` object with cache/device/model
+load/generation/save timings. See `docs/TTS_PERFORMANCE.md`.
+
 ### `chatterbox_spike.py`
 
 Phase 0 viability spike. Proves Chatterbox can generate one local English audio

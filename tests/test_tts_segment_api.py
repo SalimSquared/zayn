@@ -58,6 +58,19 @@ def main() -> int:
         "GET /voice/profiles/zayn/status is registered",
         "/voice/profiles/zayn/status" in paths,
     )
+    check(
+        "GET /tts/status is registered",
+        "/tts/status" in paths,
+    )
+    resp = client.get("/tts/status")
+    check("TTS status returns 200", resp.status_code == 200)
+    if resp.status_code == 200:
+        body = resp.json()
+        check("TTS status reports configured/resolved devices",
+              body.get("configured_device") in {"auto", "cpu", "mps", "cuda"}
+              and body.get("resolved_device") in {"cpu", "mps", "cuda"})
+        check("TTS status includes voice profile readiness",
+              "voice_profile_ready" in body and "voice_profile" in body)
     resp = client.get("/voice/profiles/zayn/status")
     check("voice profile status returns 200", resp.status_code == 200)
     if resp.status_code == 200:
@@ -118,6 +131,23 @@ def main() -> int:
           detect_language("The morning was quiet and calm.") == "en")
     check("single Arabic word routes to 'ar'",
           detect_language("الهجرة") == "ar")
+
+    # --- device setting parsing ---
+    old_device = os.environ.get("ZAYN_TTS_DEVICE")
+    try:
+        os.environ["ZAYN_TTS_DEVICE"] = "cpu"
+        from engine.tts.chatterbox_service import configured_device, resolve_device
+
+        check("ZAYN_TTS_DEVICE=cpu is honored",
+              configured_device() == "cpu" and resolve_device("cpu") == "cpu")
+        os.environ["ZAYN_TTS_DEVICE"] = "not-a-device"
+        check("invalid ZAYN_TTS_DEVICE falls back to auto",
+              configured_device() == "auto")
+    finally:
+        if old_device is None:
+            os.environ.pop("ZAYN_TTS_DEVICE", None)
+        else:
+            os.environ["ZAYN_TTS_DEVICE"] = old_device
 
     print()
     failed = [name for name, ok in results if not ok]

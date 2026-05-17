@@ -38,8 +38,10 @@ interface WorkspacePanelProps {
   onSettingsChange: (settings: FilterSettings) => void;
   onApplyFilters: () => void;
   onApplyRecommendedCleanup: () => void;
+  onDismissCleanupRecommendation: () => void;
   isApplyingFilters: boolean;
   recommendedCleanupApplied: boolean;
+  recommendationDismissed: boolean;
   documentAudit: DocumentAuditResponse | null;
   isAuditing: boolean;
   parserStatus: ParserStatusResponse | null;
@@ -91,8 +93,10 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
               onSettingsChange={props.onSettingsChange}
               onApply={props.onApplyFilters}
               onApplyRecommended={props.onApplyRecommendedCleanup}
+              onDismissRecommendation={props.onDismissCleanupRecommendation}
               isApplying={props.isApplyingFilters}
               recommendedCleanupApplied={props.recommendedCleanupApplied}
+              recommendationDismissed={props.recommendationDismissed}
               documentAudit={props.documentAudit}
               isAuditing={props.isAuditing}
               parserStatus={props.parserStatus}

@@ -18,6 +18,7 @@ zayn/
     08_CURSOR_MASTER_PROMPTS.md
     DEV_WORKFLOW.md
     MAC_PACKAGING.md
+    TTS_PERFORMANCE.md
 ```
 
 ## Read order for Cursor agents
@@ -34,6 +35,7 @@ Agents should read the documents in this order:
 8. `08_CURSOR_MASTER_PROMPTS.md`
 9. `DEV_WORKFLOW.md`
 10. `MAC_PACKAGING.md`
+11. `TTS_PERFORMANCE.md`
 
 ## Core build decision
 
