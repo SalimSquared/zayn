@@ -19,6 +19,7 @@ import { usePlayback } from "./usePlayback";
 import {
   DEFAULT_FILTER_SETTINGS,
   type AssistantMode,
+  type AskDocumentResponse,
   type AssistantStatusResponse,
   type BackendStatus,
   type DocumentAuditResponse,
@@ -308,14 +309,15 @@ export default function App() {
   }, []);
 
   const handleAsk = useCallback(
-    async (mode: AssistantMode, question?: string) => {
+    async (mode: AssistantMode, question: string, conversationId: string) => {
       if (!selectedDocumentId) return "";
       const result = await askDocument(selectedDocumentId, {
         mode,
         question,
+        conversation_id: conversationId,
         active_segment_id: playback.activeSegmentId ?? undefined,
       });
-      return result.answer;
+      return result as AskDocumentResponse;
     },
     [selectedDocumentId, playback.activeSegmentId],
   );

@@ -19,6 +19,9 @@ import type {
   AskDocumentResponse,
   ReadingProgress,
   AssistantMessage,
+  ConversationMessagesResponse,
+  ConversationsResponse,
+  ZaynConversation,
   Note,
   Highlight,
   CreateNoteRequest,
@@ -223,6 +226,75 @@ export function askDocument(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }
+  );
+}
+
+export function listConversations(documentId: string): Promise<ConversationsResponse> {
+  return request<ConversationsResponse>(
+    `/documents/${encodeURIComponent(documentId)}/conversations`,
+  );
+}
+
+export function createConversation(
+  documentId: string,
+  title?: string,
+): Promise<{ status: string; conversation: ZaynConversation }> {
+  return request<{ status: string; conversation: ZaynConversation }>(
+    `/documents/${encodeURIComponent(documentId)}/conversations`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title }),
+    },
+  );
+}
+
+export function updateConversation(
+  documentId: string,
+  conversationId: string,
+  payload: { title?: string },
+): Promise<{ status: string; conversation: ZaynConversation }> {
+  return request<{ status: string; conversation: ZaynConversation }>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteConversation(
+  documentId: string,
+  conversationId: string,
+): Promise<{ status: string; deleted: string }> {
+  return request<{ status: string; deleted: string }>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function getConversationMessages(
+  documentId: string,
+  conversationId: string,
+): Promise<ConversationMessagesResponse> {
+  return request<ConversationMessagesResponse>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+  );
+}
+
+export function sendConversationMessage(
+  documentId: string,
+  conversationId: string,
+  payload: AskDocumentRequest,
+): Promise<AskDocumentResponse> {
+  return request<AskDocumentResponse>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
   );
 }
 

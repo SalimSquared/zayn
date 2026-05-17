@@ -9,6 +9,7 @@
 import { useState } from "react";
 import type {
   AssistantMode,
+  AskDocumentResponse,
   AssistantStatusResponse,
   DocumentAuditResponse,
   FilterSettings,
@@ -50,7 +51,7 @@ interface WorkspacePanelProps {
   onSetupDocling: () => void;
   isSettingUpDocling: boolean;
   assistantStatus: AssistantStatusResponse | null;
-  onAsk: (mode: AssistantMode, question?: string) => Promise<string>;
+  onAsk: (mode: AssistantMode, question: string, conversationId: string) => Promise<AskDocumentResponse | string>;
   highlights: Highlight[];
   onHighlightsChange: (highlights: Highlight[]) => void;
   onSelectSegment: (segmentId: string) => void;

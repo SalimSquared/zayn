@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from engine.storage import document_store
 from engine.db import repository
+from engine.storage import conversation_store, obsidian_workspace
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
@@ -33,6 +34,13 @@ class AskRequest(BaseModel):
     question: str | None = None
     active_segment_id: str | None = None
     mode: str = "ask"
+    conversation_id: str | None = None
+
+class ConversationCreateRequest(BaseModel):
+    title: str | None = None
+
+class ConversationPatchRequest(BaseModel):
+    title: str | None = None
 
 @router.get("/assistant/status")
 def assistant_status() -> dict:
@@ -46,6 +54,85 @@ def get_assistant_messages(document_id: str) -> list[dict]:
         raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
     return repository.get_assistant_messages(document_id)
 
+def _document_or_404(document_id: str) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    return entry
+
+def _mirror_if_enabled(document: dict, conversation: dict) -> None:
+    try:
+        obsidian_workspace.mirror_conversation(document, conversation)
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to mirror conversation to Obsidian")
+
+@router.get("/documents/{document_id}/conversations")
+def list_document_conversations(document_id: str) -> dict:
+    """List conversations for one document."""
+    _document_or_404(document_id)
+    return {
+        "document_id": document_id,
+        "conversations": conversation_store.list_conversations(document_id),
+    }
+
+@router.post("/documents/{document_id}/conversations")
+def create_document_conversation(
+    document_id: str,
+    payload: ConversationCreateRequest = Body(default=ConversationCreateRequest()),
+) -> dict:
+    """Create a new empty conversation for one document."""
+    document = _document_or_404(document_id)
+    conversation = conversation_store.create_conversation(document_id, title=payload.title)
+    _mirror_if_enabled(document, conversation)
+    return {"status": "ok", "conversation": conversation}
+
+@router.get("/documents/{document_id}/conversations/{conversation_id}")
+def get_document_conversation(document_id: str, conversation_id: str) -> dict:
+    _document_or_404(document_id)
+    conversation = conversation_store.get_conversation(document_id, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return conversation
+
+@router.patch("/documents/{document_id}/conversations/{conversation_id}")
+def update_document_conversation(
+    document_id: str,
+    conversation_id: str,
+    payload: ConversationPatchRequest,
+) -> dict:
+    document = _document_or_404(document_id)
+    if payload.title is None:
+        raise HTTPException(status_code=400, detail="No conversation changes provided.")
+    conversation = conversation_store.rename_conversation(
+        document_id,
+        conversation_id,
+        payload.title,
+    )
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    _mirror_if_enabled(document, conversation)
+    return {"status": "ok", "conversation": conversation}
+
+@router.delete("/documents/{document_id}/conversations/{conversation_id}")
+def delete_document_conversation(document_id: str, conversation_id: str) -> dict:
+    _document_or_404(document_id)
+    deleted = conversation_store.delete_conversation(document_id, conversation_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"status": "ok", "deleted": conversation_id}
+
+@router.get("/documents/{document_id}/conversations/{conversation_id}/messages")
+def get_conversation_messages(document_id: str, conversation_id: str) -> dict:
+    _document_or_404(document_id)
+    conversation = conversation_store.get_conversation(document_id, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {
+        "document_id": document_id,
+        "conversation": conversation,
+        "messages": conversation.get("messages", []),
+    }
+
 @router.post("/documents/{document_id}/ask")
 async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     """Ask the assistant a question about the document."""
@@ -57,9 +144,11 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     if not status["configured"]:
         raise HTTPException(status_code=400, detail=status["reason"])
 
-    entry = document_store.get_manifest_entry(document_id)
-    if entry is None:
-        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    entry = _document_or_404(document_id)
+    conversation = conversation_store.get_or_create_conversation(
+        document_id,
+        payload.conversation_id,
+    )
 
     json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
     if not json_path.exists():
@@ -91,21 +180,21 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         mode=mode,
         document_title=document_title,
         context_text=context_text,
-        question=payload.question
+        question=payload.question,
+        conversation_history=conversation.get("messages", [])[-10:],
     )
 
-    if payload.question:
-        # Save user message
-        repository.save_assistant_message(
-            document_id=document_id,
-            role="user",
-            content=payload.question,
-            mode=mode,
-            active_segment_id=payload.active_segment_id,
-            context_segment_ids=included_ids,
-            provider=status["provider"],
-            model=status["model"]
-        )
+    user_message = conversation_store.append_message(
+        document_id,
+        conversation["id"],
+        role="user",
+        content=payload.question,
+        mode=mode,
+        active_segment_id=payload.active_segment_id,
+        context_segment_ids=included_ids,
+        provider=status["provider"],
+        model=status["model"],
+    )
 
     try:
         answer = await generate_chat_response(system_prompt, user_prompt)
@@ -115,23 +204,30 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         logger.exception("Assistant generation failed for document %s", document_id)
         raise _assistant_http_error(exc, 503) from exc
 
-    # Save assistant message
-    repository.save_assistant_message(
-        document_id=document_id,
+    assistant_message = conversation_store.append_message(
+        document_id,
+        conversation["id"],
         role="assistant",
         content=answer,
         mode=mode,
         active_segment_id=payload.active_segment_id,
         context_segment_ids=included_ids,
         provider=status["provider"],
-        model=status["model"]
+        model=status["model"],
     )
+    conversation = conversation_store.get_conversation(document_id, conversation["id"])
+    _mirror_if_enabled(entry, conversation)
 
     return {
         "status": "ok",
         "answer": answer,
         "mode": mode,
         "document_id": document_id,
+        "conversation_id": conversation["id"],
+        "conversation": conversation,
+        "messages": conversation.get("messages", []),
+        "user_message": user_message,
+        "assistant_message": assistant_message,
         "active_segment_id": payload.active_segment_id,
         "context_segment_ids": included_ids,
         "retrieval_used": len(retrieved_ids) > 0,
@@ -139,3 +235,13 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "provider": status["provider"],
         "model": status["model"]
     }
+
+@router.post("/documents/{document_id}/conversations/{conversation_id}/messages")
+async def post_conversation_message(
+    document_id: str,
+    conversation_id: str,
+    payload: AskRequest,
+) -> dict:
+    """Append a user message, generate Zayn's response, and return canonical messages."""
+    payload.conversation_id = conversation_id
+    return await ask_assistant(document_id, payload)

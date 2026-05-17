@@ -1,0 +1,147 @@
+"""Mirror Zayn document workspaces into an Obsidian vault."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+from engine.settings.local_settings import get_settings
+
+
+def safe_filename(value: str, fallback: str = "Untitled") -> str:
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", value)
+    safe = re.sub(r"\s+", " ", safe).strip().strip(".")
+    return (safe or fallback)[:90]
+
+
+def obsidian_enabled() -> bool:
+    exports = get_settings().get("exports", {})
+    return bool(exports.get("write_to_obsidian") and exports.get("obsidian_vault_path"))
+
+
+def workspace_root() -> Path | None:
+    exports = get_settings().get("exports", {})
+    vault = exports.get("obsidian_vault_path")
+    if not exports.get("write_to_obsidian") or not vault:
+        return None
+    return Path(vault).expanduser() / "Documents"
+
+
+def document_workspace_dir(document: dict[str, Any]) -> Path | None:
+    root = workspace_root()
+    if root is None:
+        return None
+    title = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
+    return root / safe_filename(title, "Document")
+
+
+def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
+    base = document_workspace_dir(document)
+    if base is None:
+        return None
+    (base / "Conversations").mkdir(parents=True, exist_ok=True)
+    (base / "Notes").mkdir(parents=True, exist_ok=True)
+    (base / "Artifacts").mkdir(parents=True, exist_ok=True)
+
+    title = document.get("original_filename") or document.get("title") or "Document"
+    document_id = document.get("document_id") or document.get("id") or ""
+    document_md = f"""---
+type: zayn-document
+document_id: {document_id}
+title: "{title}"
+---
+
+# {title}
+
+- **Document ID:** `{document_id}`
+- **Parser:** {document.get("parser", "")}
+- **Pages:** {document.get("page_count", "")}
+- **Segments:** {document.get("segment_count", "")}
+- **Imported:** {document.get("created_at", "")}
+
+## Workspace
+
+- [[Metadata]]
+- [[Highlights]]
+- Conversations live in `Conversations/`
+- Notes live in `Notes/`
+- Artifacts live in `Artifacts/`
+"""
+    metadata_md = f"""---
+type: zayn-document-metadata
+document_id: {document_id}
+---
+
+# Metadata
+
+| Field | Value |
+| --- | --- |
+| document_id | `{document_id}` |
+| title | {title} |
+| parser | {document.get("parser", "")} |
+| page_count | {document.get("page_count", "")} |
+| segment_count | {document.get("segment_count", "")} |
+| created_at | {document.get("created_at", "")} |
+| updated_at | {document.get("updated_at", "")} |
+| stored_pdf_path | `{document.get("stored_pdf_path", "")}` |
+"""
+    highlights = base / "Highlights.md"
+    (base / "Document.md").write_text(document_md, encoding="utf-8")
+    (base / "Metadata.md").write_text(metadata_md, encoding="utf-8")
+    if not highlights.exists():
+        highlights.write_text("# Highlights\n\n", encoding="utf-8")
+    return base
+
+
+def conversation_filename(conversation: dict[str, Any]) -> str:
+    title = safe_filename(conversation.get("title") or "New chat", "New chat")
+    return f"{conversation['id']} - {title}.md"
+
+
+def conversation_markdown(conversation: dict[str, Any], document: dict[str, Any]) -> str:
+    title = conversation.get("title") or "New chat"
+    lines = [
+        "---",
+        "type: zayn-conversation",
+        f"document_id: {conversation['document_id']}",
+        f"conversation_id: {conversation['id']}",
+        f'title: "{title}"',
+        f"created_at: {conversation.get('created_at', '')}",
+        f"updated_at: {conversation.get('updated_at', '')}",
+        "---",
+        "",
+        f"# {title}",
+        "",
+        f"Document: {document.get('original_filename') or document.get('title') or conversation['document_id']}",
+        "",
+    ]
+    for message in conversation.get("messages", []):
+        speaker = "Zayn" if message.get("role") == "assistant" else message.get("role", "user").title()
+        lines.extend([
+            f"## {speaker} - {message.get('created_at', '')}",
+            "",
+            message.get("content", ""),
+            "",
+        ])
+        ctx = message.get("context_segment_ids") or []
+        if ctx:
+            lines.extend([f"_Context segments: {', '.join(ctx)}_", ""])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def mirror_conversation(document: dict[str, Any], conversation: dict[str, Any]) -> str | None:
+    base = ensure_document_workspace(document)
+    if base is None:
+        return None
+    conv_dir = base / "Conversations"
+    current_name = conversation_filename(conversation)
+
+    # Remove stale title variants for this stable conversation id.
+    for old in conv_dir.glob(f"{conversation['id']} - *.md"):
+        if old.name != current_name:
+            old.unlink()
+
+    out_path = conv_dir / current_name
+    out_path.write_text(conversation_markdown(conversation, document), encoding="utf-8")
+    return str(out_path)

@@ -1,0 +1,112 @@
+"""Validation for document-scoped conversation API flow."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+_TEST_DATA_DIR = tempfile.TemporaryDirectory()
+os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
+
+
+def main() -> int:
+    from fastapi.testclient import TestClient
+
+    from engine.api.main import app
+    from engine.db.schema import init_db
+    from engine.db.repository import upsert_document
+
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, ok: bool) -> None:
+        results.append((name, ok))
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+
+    doc_id = "doc_api_conversation"
+    init_db()
+    extracted = Path(_TEST_DATA_DIR.name) / "doc.json"
+    parsed = {
+        "document": {"title": "Conversation Fixture"},
+        "segments": [
+            {
+                "id": "p1_b1_s1",
+                "page_number": 1,
+                "block_id": "b1",
+                "segment_index": 1,
+                "original_text": "This document explains the benefit of structured study.",
+                "is_skipped": False,
+            }
+        ],
+    }
+    extracted.write_text(json.dumps(parsed), encoding="utf-8")
+    upsert_document({
+        "document_id": doc_id,
+        "original_filename": "Conversation Fixture.pdf",
+        "stored_pdf_path": str(Path(_TEST_DATA_DIR.name) / "doc.pdf"),
+        "extracted_json_path": str(extracted),
+        "parser": "pymupdf",
+        "page_count": 1,
+        "block_count": 1,
+        "segment_count": 1,
+    })
+
+    client = TestClient(app)
+
+    resp = client.get(f"/documents/{doc_id}/conversations")
+    check("list conversations returns 200", resp.status_code == 200)
+    conversations = resp.json().get("conversations", [])
+    check("default conversation is created", len(conversations) == 1)
+    conv_id = conversations[0]["id"]
+
+    with mock.patch(
+        "engine.api.routes.assistant.get_assistant_status",
+        return_value={
+            "configured": True,
+            "provider": "test",
+            "model": "test-model",
+            "reason": "",
+        },
+    ), mock.patch(
+        "engine.api.routes.assistant.generate_chat_response",
+        return_value="The benefit is a clearer study map.",
+    ), mock.patch(
+        "engine.api.routes.assistant._mirror_if_enabled",
+        return_value=None,
+    ):
+        resp = client.post(
+            f"/documents/{doc_id}/conversations/{conv_id}/messages",
+            json={"question": "What is the benefit of this document?", "mode": "ask"},
+        )
+    check("posting a message returns 200", resp.status_code == 200)
+    body = resp.json()
+    check("response returns canonical messages", len(body.get("messages", [])) == 2)
+    roles = [m["role"] for m in body.get("messages", [])]
+    check("user message appears once", roles.count("user") == 1)
+    check("assistant message appears once", roles.count("assistant") == 1)
+    check("conversation title generated locally",
+          body.get("conversation", {}).get("title", "").startswith("What is the benefit"))
+
+    resp = client.post(f"/documents/{doc_id}/conversations", json={"title": "Second line"})
+    check("create second conversation returns 200", resp.status_code == 200)
+    second_id = resp.json()["conversation"]["id"]
+    resp = client.get(f"/documents/{doc_id}/conversations/{second_id}/messages")
+    check("new conversation starts empty",
+          resp.status_code == 200 and resp.json().get("messages") == [])
+
+    print()
+    failed = [name for name, ok in results if not ok]
+    if failed:
+        print(f"VALIDATION FAILED — {len(failed)} of {len(results)} failed.")
+        return 1
+    print(f"VALIDATION PASSED — all {len(results)} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

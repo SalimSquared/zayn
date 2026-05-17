@@ -1,0 +1,103 @@
+"""Validation for Obsidian workspace mirroring."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+_TEST_DATA_DIR = tempfile.TemporaryDirectory()
+os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
+
+from engine.storage import obsidian_workspace  # noqa: E402
+
+
+def _settings(vault: Path, enabled: bool = True) -> dict:
+    return {
+        "exports": {
+            "write_to_obsidian": enabled,
+            "obsidian_vault_path": str(vault),
+        }
+    }
+
+
+def main() -> int:
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, ok: bool) -> None:
+        results.append((name, ok))
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "Zayn Vault"
+        document = {
+            "document_id": "doc_123",
+            "original_filename": "A Hard: Document?.pdf",
+            "parser": "pymupdf",
+            "page_count": 12,
+            "segment_count": 90,
+            "created_at": "2026-05-17T12:00:00+00:00",
+            "updated_at": "2026-05-17T12:00:00+00:00",
+            "stored_pdf_path": "/safe/local/path.pdf",
+        }
+        conversation = {
+            "id": "conv_123",
+            "document_id": "doc_123",
+            "title": "Benefit / Why?",
+            "created_at": "2026-05-17T12:00:00+00:00",
+            "updated_at": "2026-05-17T12:01:00+00:00",
+            "messages": [
+                {
+                    "role": "user",
+                    "content": "What is the benefit?",
+                    "created_at": "2026-05-17T12:00:00+00:00",
+                    "context_segment_ids": [],
+                },
+                {
+                    "role": "assistant",
+                    "content": "It helps structure your reading.",
+                    "created_at": "2026-05-17T12:01:00+00:00",
+                    "context_segment_ids": ["p1_b1_s1"],
+                },
+            ],
+        }
+
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True),
+        ):
+            out_path = obsidian_workspace.mirror_conversation(document, conversation)
+        out = Path(out_path)
+        check("conversation markdown is written", out.exists())
+        check("document workspace folder is under Documents",
+              out.parent.parent.parent == vault / "Documents")
+        check("conversation filename starts with stable id",
+              out.name.startswith("conv_123 - "))
+        content = out.read_text(encoding="utf-8")
+        check("markdown includes frontmatter", "type: zayn-conversation" in content)
+        check("markdown includes assistant answer", "It helps structure your reading." in content)
+        check("document metadata was written",
+              (out.parent.parent / "Metadata.md").exists())
+
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=False),
+        ):
+            skipped = obsidian_workspace.mirror_conversation(document, conversation)
+        check("disabled Obsidian write returns None", skipped is None)
+
+    print()
+    failed = [name for name, ok in results if not ok]
+    if failed:
+        print(f"VALIDATION FAILED — {len(failed)} of {len(results)} failed.")
+        return 1
+    print(f"VALIDATION PASSED — all {len(results)} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

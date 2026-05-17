@@ -90,6 +90,7 @@ def build_assistant_prompts(
     document_title: str,
     context_text: str,
     question: str | None = None,
+    conversation_history: list[dict] | None = None,
 ) -> tuple[str, str, str]:
     """Return sanitized mode, system prompt, and user prompt."""
     clean_mode = sanitize_mode(mode)
@@ -103,6 +104,14 @@ def build_assistant_prompts(
         "---",
         "",
     ]
+    if conversation_history:
+        user_lines.extend(["Recent conversation:", "---"])
+        for message in conversation_history[-10:]:
+            role = message.get("role", "user")
+            content = (message.get("content") or "").strip()
+            if content:
+                user_lines.append(f"{role.title()}: {content}")
+        user_lines.extend(["---", ""])
     if question and question.strip():
         user_lines.extend([
             f"User message: {question.strip()}",

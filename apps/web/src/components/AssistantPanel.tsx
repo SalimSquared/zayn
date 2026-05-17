@@ -7,16 +7,29 @@ import type { FormEvent } from "react";
 import type {
   AssistantMode,
   AssistantStatusResponse,
-  AssistantMessage,
+  AskDocumentResponse,
+  ConversationMessage,
+  ZaynConversation,
 } from "../types";
-import { ApiError, getAssistantMessages } from "../api/client";
+import {
+  ApiError,
+  createConversation,
+  deleteConversation,
+  getConversationMessages,
+  listConversations,
+  updateConversation,
+} from "../api/client";
 import { messageOf } from "../format";
 
 interface AssistantPanelProps {
   documentId: string | null;
   activeSegmentId: string | null;
   status: AssistantStatusResponse | null;
-  onAsk: (mode: AssistantMode, question?: string) => Promise<string>;
+  onAsk: (
+    mode: AssistantMode,
+    question: string,
+    conversationId: string,
+  ) => Promise<AskDocumentResponse | string>;
 }
 
 const MODE_OPTIONS: { id: AssistantMode; label: string; hint: string }[] = [
@@ -113,25 +126,44 @@ export function AssistantPanel({
   const [mode, setMode] = useState<AssistantMode>("ask");
   const [thinkingIndex, setThinkingIndex] = useState(0);
   const [thinkingStartedAt, setThinkingStartedAt] = useState<number | null>(null);
-  const [messages, setMessages] = useState<AssistantMessage[]>([]);
+  const [conversations, setConversations] = useState<ZaynConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [isAsking, setIsAsking] = useState(false);
+  const [isLoadingConversation, setIsLoadingConversation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Clear and reload chat history when switching documents.
+  // Clear and reload document-scoped conversations when switching documents.
   useEffect(() => {
     setQuestion("");
     setError(null);
+    setConversations([]);
+    setActiveConversationId(null);
     setMessages([]);
     if (documentId) {
-      getAssistantMessages(documentId)
-        .then(setMessages)
-        .catch((err) => console.warn("Failed to load assistant history", err));
+      void reloadConversations(documentId);
     }
   }, [documentId]);
+
+  useEffect(() => {
+    if (!documentId || !activeConversationId) return;
+    setIsLoadingConversation(true);
+    getConversationMessages(documentId, activeConversationId)
+      .then((res) => {
+        setMessages(res.messages);
+        setConversations((current) =>
+          current.map((item) =>
+            item.id === res.conversation.id ? res.conversation : item,
+          ),
+        );
+      })
+      .catch((err) => setError(messageOf(err)))
+      .finally(() => setIsLoadingConversation(false));
+  }, [documentId, activeConversationId]);
 
   useEffect(() => {
     if (!isAsking) {
@@ -146,37 +178,91 @@ export function AssistantPanel({
     return () => window.clearInterval(timer);
   }, [isAsking]);
 
+  async function reloadConversations(docId: string) {
+    try {
+      const res = await listConversations(docId);
+      setConversations(res.conversations);
+      setActiveConversationId((current) => current ?? res.conversations[0]?.id ?? null);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function handleNewChat() {
+    if (!documentId) return;
+    setError(null);
+    try {
+      const res = await createConversation(documentId);
+      setConversations((current) => [res.conversation, ...current]);
+      setActiveConversationId(res.conversation.id);
+      setMessages([]);
+      setQuestion("");
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function handleRenameChat() {
+    if (!documentId || !activeConversationId) return;
+    const active = conversations.find((item) => item.id === activeConversationId);
+    const title = window.prompt("Rename chat", active?.title ?? "New chat");
+    if (title === null) return;
+    try {
+      const res = await updateConversation(documentId, activeConversationId, { title });
+      setConversations((current) =>
+        current.map((item) => item.id === activeConversationId ? res.conversation : item),
+      );
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function handleDeleteChat() {
+    if (!documentId || !activeConversationId) return;
+    if (!window.confirm("Delete this chat from Zayn?")) return;
+    try {
+      await deleteConversation(documentId, activeConversationId);
+      const remaining = conversations.filter((item) => item.id !== activeConversationId);
+      setConversations(remaining);
+      setActiveConversationId(remaining[0]?.id ?? null);
+      setMessages([]);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
   async function handleAsk(m: AssistantMode, q?: string) {
     if (!documentId || !status?.configured) return;
-    if (m === "ask" && !q?.trim()) return;
+    if (!q?.trim()) return;
+    let conversationId = activeConversationId;
+    if (!conversationId) {
+      const res = await createConversation(documentId);
+      conversationId = res.conversation.id;
+      setConversations((current) => [res.conversation, ...current]);
+      setActiveConversationId(conversationId);
+    }
 
     setIsAsking(true);
     setError(null);
     setErrorDetails(null);
-
-    // Optimistic user message when the request carries a question.
-    if (q?.trim()) {
-      const optimistic: AssistantMessage = {
-        id: "temp_" + Date.now(),
-        document_id: documentId,
-        role: "user",
-        mode: m,
-        content: q,
-        active_segment_id: activeSegmentId,
-        context_segment_ids: null,
-        provider: null,
-        model: null,
-        created_at: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, optimistic]);
-      setQuestion("");
-    }
+    setQuestion("");
 
     try {
-      await onAsk(m, q);
-      // Reload to pick up the persisted user + assistant messages.
-      const msgs = await getAssistantMessages(documentId);
-      setMessages(msgs);
+      const result = await onAsk(m, q, conversationId);
+      if (typeof result !== "string") {
+        setMessages(result.messages ?? []);
+        if (result.conversation) {
+          const updatedConversation = result.conversation;
+          setConversations((current) => {
+            const rest = current.filter((item) => item.id !== updatedConversation.id);
+            return [updatedConversation, ...rest];
+          });
+          setActiveConversationId(updatedConversation.id);
+        }
+      } else {
+        const res = await getConversationMessages(documentId, conversationId);
+        setMessages(res.messages);
+      }
     } catch (err) {
       setError(messageOf(err));
       if (err instanceof ApiError) {
@@ -214,12 +300,13 @@ export function AssistantPanel({
   const latestAssistantMode =
     [...messages].reverse().find((msg) => msg.role === "assistant")?.mode ?? mode;
   const activeFollowUps = FOLLOW_UPS[latestAssistantMode as AssistantMode] ?? FOLLOW_UPS.ask;
+  const activeConversation = conversations.find((item) => item.id === activeConversationId);
 
   if (!status?.configured) {
     return (
       <section className="ws-card">
         <div className="ws-card-head">
-          <span className="ws-card-title">Ask Zayn</span>
+          <span className="ws-card-title">Zayn</span>
         </div>
         <div className="ws-card-body">
           <p className="ws-note">
@@ -234,29 +321,70 @@ export function AssistantPanel({
   return (
     <section className="ws-card">
       <div className="ws-card-head">
-        <span className="ws-card-title">Ask Zayn</span>
+        <span className="ws-card-title">Zayn</span>
       </div>
       <div className="ws-card-body">
-        <div className="context-hint">
-          {activeSegmentId
-            ? "Anchored to the selected segment."
-            : "No segment selected — using the document for context."}
+        <div className="settings-field">
+          <span className="field-label">Conversation</span>
+          <select
+            className="field"
+            value={activeConversationId ?? ""}
+            onChange={(event) => setActiveConversationId(event.target.value || null)}
+            disabled={isAsking || isLoadingConversation}
+          >
+            {conversations.map((conversation) => (
+              <option key={conversation.id} value={conversation.id}>
+                {conversation.title}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="chip-row">
-          {MODE_OPTIONS.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              className={`btn btn-sm${mode === option.id ? " btn-accent" : ""}`}
-              onClick={() => setMode(option.id)}
-              disabled={isAsking}
-              title={option.hint}
-            >
-              {option.label}
-            </button>
-          ))}
+          <button type="button" className="btn btn-sm" onClick={handleNewChat} disabled={isAsking}>
+            New chat
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleRenameChat}
+            disabled={isAsking || !activeConversationId}
+          >
+            Rename
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleDeleteChat}
+            disabled={isAsking || !activeConversationId}
+          >
+            Delete
+          </button>
         </div>
+
+        <div className="context-hint">
+          {activeSegmentId
+            ? "Context: selected passage"
+            : "Context: current document"}
+        </div>
+
+        <details>
+          <summary className="context-hint">Learning mode: {modeLabel(mode)}</summary>
+          <div className="chip-row">
+            {MODE_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={`btn btn-sm${mode === option.id ? " btn-accent" : ""}`}
+                onClick={() => setMode(option.id)}
+                disabled={isAsking}
+                title={option.hint}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </details>
 
         <form onSubmit={handleSend} className="ask-form">
           <textarea
@@ -270,7 +398,7 @@ export function AssistantPanel({
                 void handleAsk(mode, question);
               }
             }}
-            placeholder="Ask Zayn, or dictate with Wispr Flow..."
+            placeholder="Ask Zayn about this document, or dictate with Wispr Flow..."
             disabled={isAsking}
             rows={4}
           />
@@ -306,9 +434,14 @@ export function AssistantPanel({
         )}
 
         <div className="chat-list">
-          {messages.length === 0 && !isAsking && (
-            <p className="list-empty">Ask a question to start studying.</p>
+          {messages.length === 0 && !isAsking && !isLoadingConversation && (
+            <p className="list-empty">
+              {activeConversation?.title && activeConversation.title !== "New chat"
+                ? "This chat is empty."
+                : "Start a separate line of thought for this document."}
+            </p>
           )}
+          {isLoadingConversation && <p className="list-empty">Loading chat...</p>}
           {messages.map((msg) => (
             <div
               key={msg.id}

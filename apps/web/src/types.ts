@@ -274,6 +274,7 @@ export interface AskDocumentRequest {
   question?: string;
   active_segment_id?: string;
   mode: AssistantMode;
+  conversation_id?: string;
 }
 
 export interface AskDocumentResponse {
@@ -281,12 +282,55 @@ export interface AskDocumentResponse {
   answer: string;
   mode: AssistantMode;
   document_id: string;
+  conversation_id?: string;
+  conversation?: ZaynConversation;
+  messages?: ConversationMessage[];
+  user_message?: ConversationMessage;
+  assistant_message?: ConversationMessage;
   active_segment_id?: string;
   context_segment_ids: string[];
   retrieval_used: boolean;
   retrieved_segment_ids: string[];
   provider: string;
   model: string;
+}
+
+export interface ZaynConversation {
+  id: string;
+  document_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  summary?: string | null;
+  metadata?: Record<string, unknown>;
+  message_count?: number;
+  messages?: ConversationMessage[];
+}
+
+export interface ConversationMessage {
+  id: string;
+  conversation_id: string;
+  document_id: string;
+  role: "user" | "assistant" | "system";
+  mode: string;
+  content: string;
+  active_segment_id: string | null;
+  context_segment_ids: string[] | null;
+  provider: string | null;
+  model: string | null;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ConversationsResponse {
+  document_id: string;
+  conversations: ZaynConversation[];
+}
+
+export interface ConversationMessagesResponse {
+  document_id: string;
+  conversation: ZaynConversation;
+  messages: ConversationMessage[];
 }
 
 // --- Search Types ---
