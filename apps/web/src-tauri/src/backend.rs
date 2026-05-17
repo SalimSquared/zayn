@@ -16,6 +16,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const BACKEND_ADDR: &str = "127.0.0.1:8765";
+const APP_SUPPORT_DATA_SUFFIX: &str = "Library/Application Support/com.zayn/data";
 
 /// Tauri-managed state: holds the backend child process, but only when this
 /// app was the one that launched it.
@@ -86,14 +87,23 @@ fn repo_root() -> Option<PathBuf> {
     None
 }
 
+fn zayn_data_dir() -> PathBuf {
+    if let Ok(explicit) = std::env::var("ZAYN_DATA_DIR") {
+        if !explicit.trim().is_empty() {
+            return PathBuf::from(explicit);
+        }
+    }
+
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    PathBuf::from(home).join(APP_SUPPORT_DATA_SUFFIX)
+}
+
 /// Ensure the local Python backend is running.
 ///
 /// Called by the frontend on desktop startup. Returns a short status string:
 /// `already_running`, `launched`, or `starting` (we already spawned it).
 #[tauri::command]
-pub fn ensure_backend_started(
-    manager: tauri::State<'_, BackendManager>,
-) -> Result<String, String> {
+pub fn ensure_backend_started(manager: tauri::State<'_, BackendManager>) -> Result<String, String> {
     if is_backend_healthy() {
         println!("[Zayn] backend already running on {BACKEND_ADDR}.");
         return Ok("already_running".to_string());
@@ -118,22 +128,28 @@ pub fn ensure_backend_started(
 
         let log_file = std::fs::File::create(root.join("backend.log"))
             .map_err(|e| format!("Failed to create log file: {e}"))?;
-        let log_file_err = log_file.try_clone()
+        let log_file_err = log_file
+            .try_clone()
             .map_err(|e| format!("Failed to clone log file handle: {e}"))?;
+        let data_dir = zayn_data_dir();
+        std::fs::create_dir_all(&data_dir)
+            .map_err(|e| format!("Failed to create Zayn data dir: {e}"))?;
 
         let child = Command::new("python3.11")
             .arg("-m")
             .arg("engine.api.main")
             .current_dir(&root)
+            .env("ZAYN_DATA_DIR", &data_dir)
             .stdout(std::process::Stdio::from(log_file))
             .stderr(std::process::Stdio::from(log_file_err))
             .spawn()
             .map_err(|err| format!("Failed to start the backend: {err}"))?;
 
         println!(
-            "[Zayn] launched backend (pid {}) from {}",
+            "[Zayn] launched backend (pid {}) from {} using data dir {}",
             child.id(),
-            root.display()
+            root.display(),
+            data_dir.display()
         );
         *child_guard = Some(child);
     }
@@ -146,19 +162,26 @@ pub fn ensure_backend_started(
 
         let log_file = std::fs::File::create(exe_dir.join("backend.log"))
             .unwrap_or_else(|_| std::fs::File::create("/tmp/zayn_backend.log").unwrap());
-        let log_file_err = log_file.try_clone()
+        let log_file_err = log_file
+            .try_clone()
             .unwrap_or_else(|_| std::fs::File::create("/tmp/zayn_backend.log").unwrap());
+        let data_dir = zayn_data_dir();
+        let _ = std::fs::create_dir_all(&data_dir);
 
         let child = Command::new(&sidecar_path)
+            .env("ZAYN_DATA_DIR", &data_dir)
             .stdout(std::process::Stdio::from(log_file))
             .stderr(std::process::Stdio::from(log_file_err))
             .spawn()
-            .map_err(|err| format!("Failed to start the sidecar backend at {sidecar_path:?}: {err}"))?;
+            .map_err(|err| {
+                format!("Failed to start the sidecar backend at {sidecar_path:?}: {err}")
+            })?;
 
         println!(
-            "[Zayn] launched sidecar backend (pid {}) from {:?}",
+            "[Zayn] launched sidecar backend (pid {}) from {:?} using data dir {}",
             child.id(),
-            sidecar_path
+            sidecar_path,
+            data_dir.display()
         );
         *child_guard = Some(child);
     }

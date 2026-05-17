@@ -10,10 +10,14 @@ downloads. Run from the repo root:
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(REPO_ROOT))
+_TEST_DATA_DIR = tempfile.TemporaryDirectory()
+os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
 
 from engine.document_parser import docling_parser  # noqa: E402
 from engine.document_parser.base import (  # noqa: E402

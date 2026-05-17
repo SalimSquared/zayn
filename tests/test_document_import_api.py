@@ -12,13 +12,14 @@ Generated files land under data/documents/ (git-ignored runtime state).
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(REPO_ROOT))
 
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "pdfs" / "simple_two_page_test.pdf"
-MANIFEST = REPO_ROOT / "data" / "documents" / "document_manifest.json"
 
 
 def _has_arabic(text: str) -> bool:
@@ -37,6 +38,9 @@ def main() -> int:
         print(f"Cannot import FastAPI TestClient: {exc}")
         print("Install the test dependency: pip3.11 install httpx")
         return 1
+
+    tmp_ctx = tempfile.TemporaryDirectory()
+    os.environ["ZAYN_DATA_DIR"] = tmp_ctx.name
 
     from engine.api.main import app
 
@@ -68,7 +72,10 @@ def main() -> int:
     extracted_json = REPO_ROOT / body.get("extracted_json_path", "missing")
     check("original PDF saved locally", stored_pdf.exists())
     check("extracted JSON saved locally", extracted_json.exists())
-    check("document_manifest.json created", MANIFEST.exists())
+    check("document storage used test data dir",
+          str(stored_pdf.resolve()).startswith(str(Path(tmp_ctx.name).resolve()))
+          and str(extracted_json.resolve()).startswith(
+              str(Path(tmp_ctx.name).resolve())))
 
     # --- GET /documents ---
     resp = client.get("/documents")

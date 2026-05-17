@@ -1,6 +1,6 @@
 # data/
 
-Local development data folder.
+Legacy local development data folder.
 
 This folder is for local-only generated files:
 
@@ -22,4 +22,6 @@ The installed app expects Zayn reference voice clips at:
 ~/Library/Application Support/com.zayn/data/voice_prompts/profiles/zayn/zayn_ar_reference.wav
 ```
 
-Development uses this repo `data/` folder unless `ZAYN_DATA_DIR` is set.
+Current runtime storage defaults to the App Support directory above, even in
+Tauri dev mode. This repo `data/` folder is retained as a migration/source
+location for older local files and ignored generated fixtures.

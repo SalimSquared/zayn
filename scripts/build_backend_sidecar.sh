@@ -65,7 +65,9 @@ DIR="$( cd "$( dirname "$0" )" && pwd )"
 APP_CONTENTS_DIR="$(dirname "$DIR")"
 RESOURCES_DIR="$APP_CONTENTS_DIR/Resources"
 
-export ZAYN_DATA_DIR="$HOME/Library/Application Support/com.zayn/data"
+if [ -z "${ZAYN_DATA_DIR:-}" ]; then
+  export ZAYN_DATA_DIR="$HOME/Library/Application Support/com.zayn/data"
+fi
 
 echo "[Sidecar] Starting from $DIR"
 echo "[Sidecar] Resources dir: $RESOURCES_DIR"

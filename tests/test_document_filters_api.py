@@ -10,6 +10,8 @@ Chatterbox generation is triggered. Run from the repo root:
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[1]
@@ -29,6 +31,9 @@ def main() -> int:
         print(f"Cannot import FastAPI TestClient: {exc}")
         print("Install the test dependency: pip3.11 install httpx")
         return 1
+
+    tmp_ctx = tempfile.TemporaryDirectory()
+    os.environ["ZAYN_DATA_DIR"] = tmp_ctx.name
 
     from engine.api.main import app
 

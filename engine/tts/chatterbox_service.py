@@ -32,8 +32,6 @@ logger = logging.getLogger("zayn.tts")
 # Serializes Chatterbox model loading + generation. Cache hits never take it.
 _generation_lock = threading.Lock()
 
-ZAYN_PROFILE_DIR = runtime_profile_dir()
-
 # Arabic-script Unicode ranges (same set used by the PyMuPDF parser).
 _ARABIC_RE = re.compile("[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]")
 _LATIN_RE = re.compile("[A-Za-z]")
@@ -86,7 +84,7 @@ def _resolve_voice(profile: dict, language: str) -> dict:
         ref_name = profile.get("english_reference", "zayn_en_reference.wav")
         default_cfg = 0.5
     return {
-        "reference": ZAYN_PROFILE_DIR / ref_name,
+        "reference": runtime_profile_dir() / ref_name,
         "exaggeration": float(block.get("exaggeration", 0.5)),
         "cfg_weight": float(block.get("cfg_weight", default_cfg)),
     }

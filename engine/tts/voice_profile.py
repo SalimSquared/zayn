@@ -1,10 +1,4 @@
-"""Zayn voice-profile discovery and initialization.
-
-The production app writes runtime data to macOS Application Support via
-``ZAYN_DATA_DIR``. Development usually uses ``repo/data``. This module keeps
-the built-in Zayn profile usable in both places without committing reference
-audio clips.
-"""
+"""Zayn voice-profile discovery and initialization."""
 
 from __future__ import annotations
 
@@ -12,7 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
-from engine.paths import DATA_DIR, REPO_ROOT
+from engine.paths import REPO_ROOT, get_zayn_data_dir
 
 VOICE_PROFILE_ID = "zayn"
 PROFILE_RELATIVE_DIR = Path("voice_prompts") / "profiles" / VOICE_PROFILE_ID
@@ -52,7 +46,7 @@ DEFAULT_ZAYN_PROFILE = {
 
 def runtime_profile_dir() -> Path:
     """The writable profile directory used by the running backend."""
-    return DATA_DIR / PROFILE_RELATIVE_DIR
+    return get_zayn_data_dir() / PROFILE_RELATIVE_DIR
 
 
 def runtime_profile_path() -> Path:
@@ -63,7 +57,7 @@ def runtime_profile_path() -> Path:
 def _candidate_profile_dirs() -> list[Path]:
     """Potential places a bundled/dev Zayn profile may already exist."""
     candidates = [
-        DATA_DIR / PROFILE_RELATIVE_DIR,
+        runtime_profile_dir(),
         REPO_ROOT / "data" / PROFILE_RELATIVE_DIR,
         REPO_ROOT / PROFILE_RELATIVE_DIR,
         REPO_ROOT / "voice_prompts" / "profiles" / VOICE_PROFILE_ID,
@@ -133,6 +127,7 @@ def zayn_profile_status() -> dict:
 
     return {
         "profile_id": VOICE_PROFILE_ID,
+        "data_dir": str(get_zayn_data_dir()),
         "profile_json_exists": runtime_profile_path().is_file(),
         "english_reference_exists": english_exists,
         "arabic_reference_exists": arabic_exists,

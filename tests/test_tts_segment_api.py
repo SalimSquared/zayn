@@ -13,6 +13,8 @@ Real audio generation is verified manually with curl — see engine/api/README.m
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[1]
@@ -26,6 +28,9 @@ def main() -> int:
         print(f"Cannot import FastAPI TestClient: {exc}")
         print("Install the test dependency: pip3.11 install httpx")
         return 1
+
+    tmp_ctx = tempfile.TemporaryDirectory()
+    os.environ["ZAYN_DATA_DIR"] = tmp_ctx.name
 
     from engine.api.main import app
     from engine.storage import audio_store
@@ -62,6 +67,11 @@ def main() -> int:
         check("voice profile status includes setup paths",
               bool(body.get("expected_english_reference"))
               and bool(body.get("expected_arabic_reference")))
+        check("voice profile status reports canonical data dir",
+              bool(body.get("data_dir")))
+        check("voice profile status avoids target/debug",
+              "target/debug" not in body.get("expected_english_reference", "")
+              and "target/debug" not in body.get("expected_arabic_reference", ""))
 
     # --- error handling (returns before any model loading) ---
     resp = client.post("/tts/segments/doc_missing/seg_missing")

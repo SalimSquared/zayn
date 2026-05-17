@@ -60,7 +60,9 @@ This ensures `Zayn.app` is completely self-contained and avoids system Python co
 In production (inside `.app`), the macOS read-only sandbox prevents Zayn from writing data next to its source code. The sidecar ensures all databases, audio caches, and settings are securely written to:
 `~/Library/Application Support/com.zayn/data`
 
-In development, Zayn continues to write to `repo_root/data`.
+In development and production, Zayn now uses the same App Support data root by
+default. `repo_root/data` is only a legacy migration/source location unless
+`ZAYN_DATA_DIR` is explicitly set to another path.
 
 Zayn's built-in voice profile is initialized under the same production data
 directory:
