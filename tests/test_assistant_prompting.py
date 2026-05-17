@@ -1,0 +1,71 @@
+"""Validation for Zayn assistant learning-mode prompts.
+
+Run from the repo root:
+
+    python3.11 tests/test_assistant_prompting.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(REPO_ROOT))
+
+from engine.assistant.prompting import (  # noqa: E402
+    build_assistant_prompts,
+    get_learning_profile_prompt,
+    get_mode_prompt,
+    sanitize_mode,
+)
+
+
+def main() -> int:
+    results: list[tuple[str, bool]] = []
+
+    def check(name: str, ok: bool) -> None:
+        results.append((name, ok))
+        print(f"  {'PASS' if ok else 'FAIL'}  {name}")
+
+    profile = get_learning_profile_prompt()
+    check("profile includes big map teaching", "big map" in profile)
+    check("profile includes active recall", "active recall" in profile)
+    check("profile includes plain-language terms", "plain language" in profile)
+    check("profile includes source care", "Do not fabricate citations" in profile)
+    check("profile does not include secrets", "api_key" not in profile.lower())
+
+    check("invalid mode falls back to ask", sanitize_mode("mystery") == "ask")
+    check("legacy explain maps to teach", sanitize_mode("explain") == "teach")
+    check("hyphenated source-check maps cleanly",
+          sanitize_mode("source-check") == "source_check")
+
+    check("drill mode asks for active recall",
+          "active recall" in get_mode_prompt("drill").lower())
+    check("source-check mode forbids fabricated references",
+          "Do not fabricate" in get_mode_prompt("source_check"))
+
+    mode, system_prompt, user_prompt = build_assistant_prompts(
+        mode="teach",
+        document_title="Cell Signaling",
+        context_text="[p1_s1] Mechanism describes how a process happens.",
+        question="I don't get mechanism versus regulation.",
+    )
+    check("builder returns sanitized mode", mode == "teach")
+    check("system prompt injects learning profile", "Zayn learning profile" in system_prompt)
+    check("teach prompt asks for key terms", "Key terms" in system_prompt)
+    check("user prompt includes document title", "Cell Signaling" in user_prompt)
+    check("user prompt preserves messy question",
+          "mechanism versus regulation" in user_prompt)
+
+    print()
+    failed = [name for name, ok in results if not ok]
+    if failed:
+        print(f"VALIDATION FAILED — {len(failed)} of {len(results)} failed.")
+        return 1
+    print(f"VALIDATION PASSED — all {len(results)} checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -58,7 +58,15 @@ def build_context(
         return True
 
     # 1. Retrieval context (if asking a question)
-    if mode == "ask" and question:
+    retrieval_modes = {
+        "ask",
+        "teach",
+        "drill",
+        "source_check",
+        "notes",
+        "driving_lecture",
+    }
+    if mode in retrieval_modes and question:
         search_results = search_document_segments(document_id, question, limit=10)
         for res in search_results:
             seg_id = res["segment_id"]

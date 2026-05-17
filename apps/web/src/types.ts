@@ -262,7 +262,13 @@ export interface AssistantStatusResponse {
   reason: string;
 }
 
-export type AssistantMode = "ask" | "explain" | "summarize" | "study_questions";
+export type AssistantMode =
+  | "ask"
+  | "teach"
+  | "drill"
+  | "source_check"
+  | "notes"
+  | "driving_lecture";
 
 export interface AskDocumentRequest {
   question?: string;

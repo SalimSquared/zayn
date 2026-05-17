@@ -15,7 +15,7 @@ from engine.storage import document_store
 from engine.db import repository
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
-from engine.assistant.prompts import SYSTEM_PROMPT, build_user_prompt
+from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
 
 logger = logging.getLogger("zayn.assistant")
 
@@ -32,7 +32,7 @@ def _assistant_http_error(exc: Exception, status_code: int) -> HTTPException:
 class AskRequest(BaseModel):
     question: str | None = None
     active_segment_id: str | None = None
-    mode: str = "ask"  # ask, explain, summarize, study_questions
+    mode: str = "ask"
 
 @router.get("/assistant/status")
 def assistant_status() -> dict:
@@ -49,8 +49,9 @@ def get_assistant_messages(document_id: str) -> list[dict]:
 @router.post("/documents/{document_id}/ask")
 async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     """Ask the assistant a question about the document."""
-    if payload.mode == "ask" and not payload.question:
-        raise HTTPException(status_code=400, detail="A question is required for 'ask' mode.")
+    mode = sanitize_mode(payload.mode)
+    if not payload.question:
+        raise HTTPException(status_code=400, detail="A message is required.")
 
     status = get_assistant_status()
     if not status["configured"]:
@@ -79,15 +80,15 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         segments=segments,
         document_id=document_id,
         active_segment_id=payload.active_segment_id, 
-        mode=payload.mode,
+        mode=mode,
         question=payload.question
     )
 
     if not context_text:
         raise HTTPException(status_code=400, detail="No valid context found for this document.")
 
-    user_prompt = build_user_prompt(
-        mode=payload.mode,
+    mode, system_prompt, user_prompt = build_assistant_prompts(
+        mode=mode,
         document_title=document_title,
         context_text=context_text,
         question=payload.question
@@ -99,7 +100,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
             document_id=document_id,
             role="user",
             content=payload.question,
-            mode=payload.mode,
+            mode=mode,
             active_segment_id=payload.active_segment_id,
             context_segment_ids=included_ids,
             provider=status["provider"],
@@ -107,7 +108,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         )
 
     try:
-        answer = await generate_chat_response(SYSTEM_PROMPT, user_prompt)
+        answer = await generate_chat_response(system_prompt, user_prompt)
     except AssistantConfigurationError as exc:
         raise _assistant_http_error(exc, 400) from exc
     except AssistantGenerationError as exc:
@@ -119,7 +120,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         document_id=document_id,
         role="assistant",
         content=answer,
-        mode=payload.mode,
+        mode=mode,
         active_segment_id=payload.active_segment_id,
         context_segment_ids=included_ids,
         provider=status["provider"],
@@ -129,7 +130,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     return {
         "status": "ok",
         "answer": answer,
-        "mode": payload.mode,
+        "mode": mode,
         "document_id": document_id,
         "active_segment_id": payload.active_segment_id,
         "context_segment_ids": included_ids,
