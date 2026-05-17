@@ -38,7 +38,32 @@ async def generate_chat_response(system_prompt: str, user_prompt: str) -> str:
     base_url = settings.get("base_url", "https://api.openai.com/v1").rstrip("/")
     model = settings.get("model", "gpt-3.5-turbo")
     provider = settings.get("provider", "openai-compatible").lower()
-    
+
+    # Google Gemini API support
+    if "google" in provider or "gemini" in provider:
+        headers = {
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 4096},
+        }
+        endpoint = f"{base_url}/models/{model}:generateContent"
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                response = await client.post(endpoint, headers=headers, json=payload)
+                response.raise_for_status()
+                data = response.json()
+                return data["candidates"][0]["content"]["parts"][0]["text"]
+        except httpx.HTTPStatusError as exc:
+            raise AssistantGenerationError(
+                f"LLM API returned status {exc.response.status_code}: {exc.response.text}"
+            ) from exc
+        except Exception as exc:
+            raise AssistantGenerationError(f"Failed to generate response: {type(exc).__name__}") from exc
+
     # Anthropic API support
     if "claude" in provider or "anthropic" in provider:
         headers = {

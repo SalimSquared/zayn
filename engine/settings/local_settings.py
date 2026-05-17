@@ -25,9 +25,9 @@ except ImportError:
 
 DEFAULT_SETTINGS = {
     "llm": {
-        "provider": "openai-compatible",
-        "base_url": "https://api.openai.com/v1",
-        "model": "gpt-3.5-turbo",
+        "provider": "anthropic",
+        "base_url": "https://api.anthropic.com/v1",
+        "model": "claude-sonnet-4-6",
         "api_key": ""
     },
     "docling": {

@@ -8,12 +8,72 @@ interface AppSettingsModalProps {
   onClose: () => void;
 }
 
-const PROVIDERS = [
-  { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", models: ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"] },
-  { id: "anthropic", name: "Claude (Anthropic)", baseUrl: "https://api.anthropic.com/v1", models: ["claude-3-5-sonnet-20240620", "claude-3-opus-20240229", "claude-3-haiku-20240307"] },
-  { id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", models: ["deepseek-chat", "deepseek-coder"] },
-  { id: "custom", name: "Custom / OpenAI-compatible", baseUrl: "", models: [] }
+type ModelOption = {
+  id: string;
+  name: string;
+  useCase: string;
+  inputCost: number;
+  outputCost: number;
+};
+
+type ProviderOption = {
+  id: string;
+  name: string;
+  baseUrl: string;
+  models: ModelOption[];
+};
+
+const PROVIDERS: ProviderOption[] = [
+  {
+    id: "anthropic",
+    name: "Claude (Anthropic)",
+    baseUrl: "https://api.anthropic.com/v1",
+    models: [
+      { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", useCase: "Best Value / Coding", inputCost: 3.0, outputCost: 15.0 },
+      { id: "claude-opus-4-7", name: "Claude Opus 4.7", useCase: "Deep Research", inputCost: 5.0, outputCost: 25.0 },
+    ],
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    models: [
+      { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", useCase: "Open-weight Flagship", inputCost: 0.44, outputCost: 3.48 },
+      { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", useCase: "Background Tasks", inputCost: 0.14, outputCost: 0.28 },
+    ],
+  },
+  {
+    id: "google",
+    name: "Google Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    models: [
+      { id: "gemini-3.1-pro", name: "Gemini 3.1 Pro", useCase: "Best Value Flagship / Multimodal", inputCost: 2.0, outputCost: 12.0 },
+    ],
+  },
+  { id: "custom", name: "Custom / OpenAI-compatible", baseUrl: "", models: [] },
 ];
+
+function findProvider(providerId: string): ProviderOption | undefined {
+  return PROVIDERS.find((p) => p.id === providerId);
+}
+
+function findModel(provider: ProviderOption, modelId: string): ModelOption | undefined {
+  return provider.models.find((m) => m.id === modelId);
+}
+
+function resolveProviderId(providerId: string): string {
+  return findProvider(providerId) ? providerId : "custom";
+}
+
+function applyProviderDefaults(llm: LocalSettings["llm"], providerId: string): LocalSettings["llm"] {
+  const provider = findProvider(providerId);
+  if (!provider || provider.id === "custom") {
+    return { ...llm, provider: "custom" };
+  }
+  const modelStillValid = provider.models.some((m) => m.id === llm.model);
+  const model = modelStillValid ? llm.model : provider.models[0]?.id ?? "";
+  return { ...llm, provider: provider.id, base_url: provider.baseUrl, model };
+}
 
 export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
   const [settings, setSettings] = useState<LocalSettings | null>(null);
@@ -42,6 +102,8 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
   async function loadSettings() {
     try {
       const data = await getSettings();
+      const providerId = resolveProviderId(data.llm.provider);
+      data.llm = applyProviderDefaults(data.llm, providerId);
       setSettings(data);
     } catch (err) {
       setError("Failed to load settings: " + messageOf(err));
@@ -58,6 +120,7 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
     
     // Create a copy without the read-only flag
     const payload = JSON.parse(JSON.stringify(settings));
+    payload.llm = applyProviderDefaults(payload.llm, resolveProviderId(payload.llm.provider));
     delete payload.llm.api_key_configured;
     
     // If api key is empty, don't send it so we don't accidentally blank it out
@@ -115,6 +178,10 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
 
   if (!isOpen || !settings) return null;
 
+  const providerId = resolveProviderId(settings.llm.provider);
+  const selectedProvider = findProvider(providerId) ?? findProvider("custom")!;
+  const selectedModel = findModel(selectedProvider, settings.llm.model);
+
   return (
     <div style={{
       position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
@@ -141,52 +208,69 @@ export function AppSettingsModal({ isOpen, onClose }: AppSettingsModalProps) {
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Provider</div>
                 <select
                   className="parser-select" style={{ width: "100%", padding: "6px" }}
-                  value={PROVIDERS.find(p => p.id === settings.llm.provider) ? settings.llm.provider : "custom"}
-                  onChange={e => {
-                    const p = PROVIDERS.find(prov => prov.id === e.target.value);
-                    if (p && p.id !== "custom") {
-                      setSettings({...settings, llm: {...settings.llm, provider: p.id, base_url: p.baseUrl, model: p.models[0] || ""}});
-                    } else {
-                      setSettings({...settings, llm: {...settings.llm, provider: "custom", base_url: ""}});
-                    }
+                  value={providerId}
+                  onChange={(e) => {
+                    setSettings({
+                      ...settings,
+                      llm: applyProviderDefaults(settings.llm, e.target.value),
+                    });
                   }}
                 >
-                  {PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {PROVIDERS.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}</option>
+                  ))}
                 </select>
               </label>
               
               <label>
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Model</div>
-                {(() => {
-                  const selectedProvider = PROVIDERS.find(p => p.id === settings.llm.provider) || PROVIDERS.find(p => p.id === "custom")!;
-                  if (selectedProvider.models.length > 0) {
-                    return (
-                      <select
-                        className="parser-select" style={{ width: "100%", padding: "6px" }}
-                        value={settings.llm.model}
-                        onChange={e => setSettings({...settings, llm: {...settings.llm, model: e.target.value}})}
-                      >
-                        {selectedProvider.models.map(m => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                    );
-                  }
-                  return (
-                    <input 
-                      type="text" className="parser-select" style={{ width: "100%", padding: "6px" }}
-                      value={settings.llm.model} 
-                      onChange={e => setSettings({...settings, llm: {...settings.llm, model: e.target.value}})} 
-                    />
-                  );
-                })()}
+                {selectedProvider.models.length > 0 ? (
+                  <select
+                    className="parser-select" style={{ width: "100%", padding: "6px" }}
+                    value={settings.llm.model}
+                    onChange={(e) => setSettings({ ...settings, llm: { ...settings.llm, model: e.target.value } })}
+                  >
+                    {selectedProvider.models.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    className="parser-select"
+                    style={{ width: "100%", padding: "6px" }}
+                    value={settings.llm.model}
+                    onChange={(e) => setSettings({ ...settings, llm: { ...settings.llm, model: e.target.value } })}
+                  />
+                )}
               </label>
-              <label style={{ gridColumn: "1 / -1" }}>
-                <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Base URL</div>
-                <input 
-                  type="text" className="parser-select" style={{ width: "100%", padding: "6px" }}
-                  value={settings.llm.base_url} 
-                  onChange={e => setSettings({...settings, llm: {...settings.llm, base_url: e.target.value}})} 
-                />
-              </label>
+              {selectedModel && (
+                <div style={{ gridColumn: "1 / -1", fontSize: "0.8rem", color: "#555", background: "#f7f7f8", borderRadius: "6px", padding: "8px 10px" }}>
+                  <div style={{ fontWeight: 600, marginBottom: "2px" }}>{selectedModel.name}</div>
+                  <div style={{ color: "#777", marginBottom: "4px" }}>{selectedModel.useCase}</div>
+                  <div>
+                    Output: <strong>${selectedModel.outputCost.toFixed(2)}</strong> / 1M tokens
+                    <span style={{ color: "#999", marginLeft: "8px" }}>
+                      (Input: ${selectedModel.inputCost.toFixed(2)} / 1M)
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {providerId === "custom" && (
+                <label style={{ gridColumn: "1 / -1" }}>
+                  <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>Base URL (custom only)</div>
+                  <input
+                    type="text"
+                    className="parser-select"
+                    style={{ width: "100%", padding: "6px" }}
+                    placeholder="https://api.example.com/v1"
+                    value={settings.llm.base_url}
+                    onChange={(e) => setSettings({ ...settings, llm: { ...settings.llm, base_url: e.target.value } })}
+                  />
+                </label>
+              )}
+
               <label style={{ gridColumn: "1 / -1" }}>
                 <div style={{ fontSize: "0.8rem", color: "#666", marginBottom: "4px" }}>
                   API Key {settings.llm.api_key_configured && <span style={{color: "green", fontWeight: "bold"}}>(Configured)</span>}
