@@ -59,6 +59,8 @@ export interface SegmentTtsResponse {
   document_id: string;
   segment_id: string;
   voice_profile: string;
+  tts_provider?: string;
+  voice?: string;
   language: string;
   cached: boolean;
   audio_path: string;
@@ -68,6 +70,8 @@ export interface SegmentTtsResponse {
 }
 
 export interface SegmentTtsTimings {
+  provider?: string;
+  voice?: string;
   configured_device: string;
   resolved_device: string;
   model_class: string;
@@ -105,6 +109,9 @@ export interface TtsVoiceProfileStatus {
 }
 
 export interface TtsStatusResponse {
+  tts_provider: string;
+  provider_label: string;
+  voice: string;
   configured_device: string;
   resolved_device: string;
   english_model_loaded: boolean;
@@ -113,17 +120,37 @@ export interface TtsStatusResponse {
   voice_profile_ready: boolean;
   data_dir: string;
   voice_profile: TtsVoiceProfileStatus;
+  azure_speech?: {
+    provider: string;
+    label: string;
+    configured: boolean;
+    api_key_configured: boolean;
+    region: string;
+    voice: string;
+    output_format: string;
+    sdk_available: boolean;
+  };
+  providers?: Record<string, {
+    label: string;
+    available: boolean;
+    configured: boolean;
+    voice: string;
+  }>;
 }
 
 export interface TtsBenchmarkRequest {
   text: string;
   language: "en" | "ar";
+  provider?: "azure_speech" | "chatterbox";
+  voice?: string;
   voice_profile: "zayn";
 }
 
 export interface TtsBenchmarkResponse {
   status: string;
   voice_profile: string;
+  tts_provider?: string;
+  voice?: string;
   language: string;
   cached: boolean;
   audio_path: string;
@@ -373,6 +400,19 @@ export interface LocalSettings {
   };
   docling: {
     python_path: string;
+  };
+  tts: {
+    provider: "azure_speech" | "chatterbox";
+    azure_speech: {
+      api_key?: string;
+      api_key_configured?: boolean;
+      region: string;
+      voice: string;
+      output_format: string;
+    };
+    chatterbox: {
+      enabled: boolean;
+    };
   };
   exports: {
     markdown_export_dir: string;

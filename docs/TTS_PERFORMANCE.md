@@ -1,8 +1,14 @@
 # TTS Performance Notes
 
-Zayn currently generates Chatterbox audio segment by segment. This is excellent
-for local-first playback and caching, but it can feel slow when every short
-sentence is generated live.
+Zayn now uses **Azure Speech** as the default live-reading TTS provider with:
+
+```
+en-GB-OllieMultilingualNeural
+```
+
+Chatterbox remains available as an experimental local premium voice path, but
+diagnostics showed it is too slow to be the default live reader on Apple
+Silicon.
 
 ## Diagnostics
 
@@ -14,9 +20,11 @@ existing fields plus a `timings` object:
   "cached": false,
   "duration_ms": 6500,
   "timings": {
-    "configured_device": "auto",
-    "resolved_device": "mps",
-    "model_class": "ChatterboxTTS",
+    "provider": "azure_speech",
+    "voice": "en-GB-OllieMultilingualNeural",
+    "configured_device": "cloud",
+    "resolved_device": "azure",
+    "model_class": "AzureSpeech",
     "language": "en",
     "text_chars": 142,
     "model_load_ms": 41000,
@@ -31,6 +39,8 @@ existing fields plus a `timings` object:
 
 `GET /tts/status` reports:
 
+- selected provider and voice
+- Azure key/region/SDK readiness
 - configured and resolved device
 - whether English and Arabic models are loaded
 - loaded model devices
@@ -42,19 +52,36 @@ The same timings are still present in backend responses and logs.
 
 The diagnostics panel also includes:
 
-- `GET /tts/status` visibility for device/model/profile readiness
+- `GET /tts/status` visibility for provider/device/model/profile readiness
 - a short benchmark button that speaks a fixed phrase through the Zayn voice
 - a copyable text block that can be pasted into ChatGPT for analysis
 
+## Azure Ollie Setup
+
+Open **Settings -> Zayn Voice / Text-to-Speech** and enter:
+
+- Azure Speech key
+- Azure Speech resource region, for example `eastus` or `eastus2`
+- Azure voice, default `en-GB-OllieMultilingualNeural`
+
+The key is stored only in the local Zayn settings file under:
+
+```
+~/Library/Application Support/com.zayn/data/settings/zayn_settings.json
+```
+
+It is masked when settings are returned to the frontend and must not be
+committed.
+
 ## Device Selection
 
-Set the optional environment variable:
+For Chatterbox only, set the optional environment variable:
 
 ```bash
 ZAYN_TTS_DEVICE=auto|cpu|mps|cuda
 ```
 
-Default is `auto`:
+Chatterbox default is `auto`:
 
 1. CUDA if available
 2. Apple Silicon MPS if available
@@ -77,26 +104,29 @@ allocation behavior; they are not general speed switches.
 
 ## Why Single Sentences Can Feel Slow
 
-Chatterbox has fixed overhead per generation. Very small chunks can spend too
-much time on setup and scheduling relative to the amount of audio produced.
-Sentence-level playback is precise, but it is not always the fastest way to
-prepare audiobook-like listening.
+Chatterbox has fixed overhead per generation. Recent diagnostics showed a
+148-character segment taking about 116 seconds total with a real-time factor
+around 12.6 even on MPS. Sentence-level playback is precise, but Chatterbox is
+not viable as Zayn's default live reader.
 
 ## TTS Modes
 
 ### Zayn Premium Voice
 
-This is the current Chatterbox reference voice. It uses the Zayn voice profile
-and English/Arabic reference clips. It has the best personalized quality, but it
-can be slow for live, uncached reading. It is best suited to prepared audio and
-high-quality narration.
+This is the default live-reading mode: Azure Speech with
+`en-GB-OllieMultilingualNeural`. It is a consistent multilingual assistant voice
+for English and Arabic and should be much faster for uncached segments.
+
+### Experimental Local Chatterbox
+
+This is the local reference voice profile. It uses the Zayn voice profile and
+English/Arabic reference clips. It may sound excellent, but it is slow and is
+best treated as experimental or as a future prepared-audio option.
 
 ### Fast Reading Voice
 
-This is planned, not active yet. It should use a faster local/system/default
-voice for live reading when immediacy matters more than the cloned Zayn voice.
-Possible candidates include macOS system voices, a faster local TTS engine, or
-optional cloud/streaming TTS if the user explicitly chooses that later.
+Other fast providers are planned, not active yet. Candidates include macOS
+system voices, Fish, Inworld, OpenAI TTS, Kokoro, or Piper.
 
 ### Prepared Audio Mode
 
@@ -110,6 +140,13 @@ should use larger chunks where appropriate:
 
 Each prepared chunk should be cached, progress should be visible, and playback
 should become instant once preparation is complete.
+
+## Arabic and Mixed Text
+
+Azure Ollie is multilingual, so Zayn currently sends the clean segment text
+directly to Azure and lets the voice handle English, Arabic, or mixed text.
+If mixed Arabic/English needs more control later, Zayn can use SSML with
+`<lang xml:lang="ar-SA">...</lang>` spans while keeping the same Ollie voice.
 
 ## Future Prepared Audio Mode
 
@@ -129,8 +166,9 @@ should become instant once preparation is complete.
 
 ## Next Steps After Measuring
 
-1. Compare CPU vs MPS with `ZAYN_TTS_DEVICE=cpu` and `ZAYN_TTS_DEVICE=mps`.
-2. Confirm the model stays warm after first generation.
-3. Test larger text chunks to reduce per-call overhead.
-4. Add prepared audio jobs for pages/chapters/documents.
-5. Consider an optional faster fallback voice for live preview mode.
+1. Test Azure Ollie with English.
+2. Test Azure Ollie with Arabic.
+3. Test mixed English/Arabic segments.
+4. Consider SSML language spans if mixed-language quality needs improvement.
+5. Add prepared audio jobs for pages/chapters/documents.
+6. Later, explore push-to-talk/Jarvis mode separately from document reading.

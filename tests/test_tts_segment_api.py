@@ -74,9 +74,11 @@ def main() -> int:
     check("TTS status returns 200", resp.status_code == 200)
     if resp.status_code == 200:
         body = resp.json()
-        check("TTS status reports configured/resolved devices",
-              body.get("configured_device") in {"auto", "cpu", "mps", "cuda"}
-              and body.get("resolved_device") in {"cpu", "mps", "cuda"})
+        check("TTS status reports Azure as the default provider",
+              body.get("tts_provider") == "azure_speech"
+              and body.get("resolved_device") == "azure")
+        check("TTS status includes provider details",
+              "azure_speech" in body and "providers" in body)
         check("TTS status includes voice profile readiness",
               "voice_profile_ready" in body and "voice_profile" in body)
     resp = client.get("/voice/profiles/zayn/status")
@@ -108,6 +110,17 @@ def main() -> int:
     })
     check("invalid TTS benchmark language returns 400",
           resp.status_code == 400)
+
+    resp = client.post("/tts/benchmark", json={
+        "text": "The morning was quiet.",
+        "language": "en",
+        "provider": "azure_speech",
+        "voice_profile": "zayn",
+    })
+    check("Azure benchmark without key returns 400", resp.status_code == 400)
+    if resp.status_code == 400:
+        check("Azure missing-key error is helpful",
+              "Settings -> Zayn Voice" in resp.json().get("detail", ""))
 
     resp = client.get("/audio/segments/does_not_exist.wav")
     check("missing audio file returns 404", resp.status_code == 404)
@@ -147,8 +160,21 @@ def main() -> int:
     check("same text + settings -> same cache filename", name_a == name_b)
     check("different cfg_weight -> different cache filename", name_a != name_c)
     check("cache filename has the expected shape",
-          name_a.startswith("doc_x__p1_b1_s1__zayn__en__")
+          name_a.startswith("doc_x__p1_b1_s1__chatterbox__zayn__en__")
           and name_a.endswith(".wav"))
+    azure_name = audio_store.segment_cache_filename(
+        document_id="doc_x",
+        segment_id="p1_b1_s1",
+        text="Hello there.",
+        voice_profile_id="zayn",
+        provider="azure_speech",
+        voice="en-GB-OllieMultilingualNeural",
+        language="en",
+        cfg_weight=0.0,
+        exaggeration=0.0,
+    )
+    check("Azure cache filename includes provider and voice",
+          "__azure_speech__en-GB-OllieMultilingualNeural__en__" in azure_name)
     bench_a = audio_store.benchmark_cache_filename(
         text="The morning was quiet.",
         voice_profile_id="zayn",
@@ -165,7 +191,7 @@ def main() -> int:
     )
     check("benchmark cache filename is deterministic", bench_a == bench_b)
     check("benchmark cache filename has expected shape",
-          bench_a.startswith("benchmark__zayn__en__")
+          bench_a.startswith("benchmark__chatterbox__zayn__en__")
           and bench_a.endswith(".wav"))
 
     # --- language routing ---

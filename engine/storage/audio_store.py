@@ -8,12 +8,18 @@ big file for a whole document.
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from engine.paths import REPO_ROOT, DATA_DIR
 
 AUDIO_CACHE_DIR = DATA_DIR / "audio_cache"
 SEGMENTS_DIR = AUDIO_CACHE_DIR / "segments"
 BENCHMARKS_DIR = AUDIO_CACHE_DIR / "benchmarks"
+
+
+def _safe_filename_part(value: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", value.strip())
+    return cleaned.strip(".-") or "default"
 
 
 def ensure_dir() -> None:
@@ -43,6 +49,9 @@ def segment_cache_filename(
     language: str,
     cfg_weight: float,
     exaggeration: float,
+    provider: str = "chatterbox",
+    voice: str | None = None,
+    output_format: str = "wav",
 ) -> str:
     """Build a deterministic cache filename for a segment's audio.
 
@@ -50,11 +59,18 @@ def segment_cache_filename(
     so identical text + settings always resolve to the same cached file, and
     any change invalidates it.
     """
-    key = (f"{text}|{voice_profile_id}|{language}"
-           f"|{cfg_weight}|{exaggeration}")
+    voice_id = voice or voice_profile_id
+    key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
+           f"|{cfg_weight}|{exaggeration}|{output_format}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
-    return (f"{document_id}__{segment_id}__{voice_profile_id}"
-            f"__{language}__{text_hash}.wav")
+    return (
+        f"{_safe_filename_part(document_id)}"
+        f"__{_safe_filename_part(segment_id)}"
+        f"__{_safe_filename_part(provider)}"
+        f"__{_safe_filename_part(voice_id)}"
+        f"__{_safe_filename_part(language)}"
+        f"__{text_hash}.wav"
+    )
 
 
 def segment_audio_path(filename: str) -> Path:
@@ -69,12 +85,21 @@ def benchmark_cache_filename(
     language: str,
     cfg_weight: float,
     exaggeration: float,
+    provider: str = "chatterbox",
+    voice: str | None = None,
+    output_format: str = "wav",
 ) -> str:
     """Build a deterministic cache filename for a short diagnostic benchmark."""
-    key = (f"{text}|{voice_profile_id}|{language}"
-           f"|{cfg_weight}|{exaggeration}")
+    voice_id = voice or voice_profile_id
+    key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
+           f"|{cfg_weight}|{exaggeration}|{output_format}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
-    return f"benchmark__{voice_profile_id}__{language}__{text_hash}.wav"
+    return (
+        f"benchmark__{_safe_filename_part(provider)}"
+        f"__{_safe_filename_part(voice_id)}"
+        f"__{_safe_filename_part(language)}"
+        f"__{text_hash}.wav"
+    )
 
 
 def benchmark_audio_path(filename: str) -> Path:

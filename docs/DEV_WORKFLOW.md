@@ -42,13 +42,29 @@ import `docling`.
 
 ## TTS Diagnostics
 
-Check the current TTS device/model/profile status:
+Check the current TTS provider/device/model/profile status:
 
 ```bash
 curl http://127.0.0.1:8765/tts/status
 ```
 
-Select a device before starting Zayn:
+Azure Speech Ollie is the default live-reading provider. Configure the key and
+region in **Settings -> Zayn Voice / Text-to-Speech**, or set local environment
+variables before starting the backend:
+
+```bash
+ZAYN_AZURE_SPEECH_KEY=...
+ZAYN_AZURE_SPEECH_REGION=eastus
+ZAYN_AZURE_SPEECH_VOICE=en-GB-OllieMultilingualNeural
+```
+
+Chatterbox remains available as an experimental local provider:
+
+```bash
+ZAYN_TTS_PROVIDER=chatterbox
+```
+
+Select a Chatterbox device before starting Zayn:
 
 ```bash
 ZAYN_TTS_DEVICE=auto  # auto | cpu | mps | cuda

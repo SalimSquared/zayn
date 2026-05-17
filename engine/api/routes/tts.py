@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from engine.api.settings import settings
 from engine.storage import audio_store, document_store
-from engine.tts.chatterbox_service import (
+from engine.tts.service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
     generate_benchmark_audio,
@@ -35,6 +35,8 @@ API_BASE = f"http://{settings.HOST}:{settings.PORT}"
 class TtsBenchmarkRequest(BaseModel):
     text: str = "The morning was quiet, and Zayn began to read."
     language: str = "en"
+    provider: str | None = None
+    voice: str | None = None
     voice_profile: str = "zayn"
 
 
@@ -67,6 +69,15 @@ def _find_segment(document_id: str, segment_id: str) -> dict:
         detail=f"Segment not found in {document_id}: {segment_id}")
 
 
+def _tts_error(exc: TTSGenerationError) -> HTTPException:
+    message = str(exc)
+    status_code = 400 if (
+        message.startswith("Azure Speech is selected")
+        or message.startswith("Unsupported TTS provider")
+    ) else 500
+    return HTTPException(status_code=status_code, detail=message)
+
+
 @router.post("/tts/segments/{document_id}/{segment_id}")
 def generate_segment_tts(document_id: str, segment_id: str) -> dict:
     """Generate (or reuse cached) Zayn audio for a single document segment."""
@@ -86,13 +97,15 @@ def generate_segment_tts(document_id: str, segment_id: str) -> dict:
     except MissingVoiceReferenceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except TTSGenerationError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise _tts_error(exc) from exc
 
     return {
         "status": "ok",
         "document_id": document_id,
         "segment_id": segment_id,
         "voice_profile": result["voice_profile"],
+        "tts_provider": result.get("tts_provider", "chatterbox"),
+        "voice": result.get("voice", result["voice_profile"]),
         "language": result["language"],
         "cached": result["cached"],
         "audio_path": result["audio_path"],
@@ -121,16 +134,30 @@ def run_tts_benchmark(payload: TtsBenchmarkRequest) -> dict:
         raise HTTPException(
             status_code=400, detail="Benchmark language must be 'en' or 'ar'.")
 
+    if payload.provider is not None and payload.provider not in {
+        "azure_speech", "chatterbox"
+    }:
+        raise HTTPException(
+            status_code=400,
+            detail="Benchmark provider must be 'azure_speech' or 'chatterbox'.")
+
     try:
-        result = generate_benchmark_audio(text, payload.language)
+        result = generate_benchmark_audio(
+            text,
+            payload.language,
+            provider=payload.provider,
+            voice=payload.voice,
+        )
     except MissingVoiceReferenceError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except TTSGenerationError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise _tts_error(exc) from exc
 
     return {
         "status": "ok",
         "voice_profile": result["voice_profile"],
+        "tts_provider": result.get("tts_provider", "chatterbox"),
+        "voice": result.get("voice", result["voice_profile"]),
         "language": result["language"],
         "cached": result["cached"],
         "audio_path": result["audio_path"],

@@ -35,13 +35,20 @@ def update_settings(payload: dict = Body(...)) -> dict:
     current = load_settings_file()
     
     # Very basic nested merge
-    for section in ["llm", "docling", "exports"]:
+    for section in ["llm", "docling", "tts", "exports"]:
         if section in payload:
             if section not in current:
                 current[section] = {}
             for k, v in payload[section].items():
-                # Allow partial updates
-                current[section][k] = v
+                # Allow partial updates, including one nested level for tts.
+                if isinstance(v, dict):
+                    current[section].setdefault(k, {})
+                    if isinstance(current[section][k], dict):
+                        current[section][k].update(v)
+                    else:
+                        current[section][k] = v
+                else:
+                    current[section][k] = v
                 
     save_settings_file(current)
     return get_public_settings()

@@ -216,6 +216,9 @@ def tts_status() -> dict:
         "english_model_loaded": "en" in _models,
         "arabic_model_loaded": "ar" in _models,
         "loaded_model_devices": dict(_model_devices),
+        "tts_provider": "chatterbox",
+        "provider_label": "Experimental Local Chatterbox",
+        "voice": VOICE_PROFILE_ID,
         "voice_profile_ready": (
             profile["ready_for_english"] and profile["ready_for_arabic"]
         ),
@@ -237,6 +240,8 @@ def _result_metadata(
 ) -> dict:
     return {
         "voice_profile": VOICE_PROFILE_ID,
+        "tts_provider": "chatterbox",
+        "voice": VOICE_PROFILE_ID,
         "language": language,
         "filename": filename,
         "audio_path": audio_store.repo_relative(output_path),
@@ -246,6 +251,8 @@ def _result_metadata(
         "timings": {
             "configured_device": configured,
             "resolved_device": resolved,
+            "provider": "chatterbox",
+            "voice": VOICE_PROFILE_ID,
             "model_class": model_class,
             "language": language,
             "text_chars": len(text),
@@ -291,6 +298,8 @@ def generate_segment_audio(
         segment_id=segment_id,
         text=text,
         voice_profile_id=VOICE_PROFILE_ID,
+        provider="chatterbox",
+        voice=VOICE_PROFILE_ID,
         language=language,
         cfg_weight=voice["cfg_weight"],
         exaggeration=voice["exaggeration"],
@@ -421,6 +430,8 @@ def generate_benchmark_audio(text: str, language: str | None = "en") -> dict:
     filename = audio_store.benchmark_cache_filename(
         text=text,
         voice_profile_id=VOICE_PROFILE_ID,
+        provider="chatterbox",
+        voice=VOICE_PROFILE_ID,
         language=route,
         cfg_weight=voice["cfg_weight"],
         exaggeration=voice["exaggeration"],

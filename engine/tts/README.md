@@ -1,9 +1,37 @@
 # engine/tts/
 
-Local text-to-speech for Zayn, built on **Chatterbox**.
+Text-to-speech for Zayn.
 
-This folder contains the segment-level TTS service used by the FastAPI app,
-plus the local Voice Lab used to audition and tune Zayn's voice profile.
+Zayn's default live-reading voice is now **Azure Speech** using
+`en-GB-OllieMultilingualNeural`. Chatterbox remains available as an
+experimental local premium voice path and for the local Voice Lab.
+
+## Default provider — Azure Speech / Ollie
+
+Configure Azure locally in **Settings -> Zayn Voice / Text-to-Speech**:
+
+- Azure Speech key
+- Azure region, for example `eastus` or `eastus2`
+- Voice: `en-GB-OllieMultilingualNeural`
+
+The key is stored only in the local settings file under the App Support data
+directory and is masked when sent to the frontend. Zayn synthesizes to a local
+WAV file, serves it to the existing playback UI, and caches generated audio.
+
+Environment overrides are also supported:
+
+```
+ZAYN_TTS_PROVIDER=azure_speech
+ZAYN_AZURE_SPEECH_KEY=...
+ZAYN_AZURE_SPEECH_REGION=eastus
+ZAYN_AZURE_SPEECH_VOICE=en-GB-OllieMultilingualNeural
+```
+
+Chatterbox can be selected with:
+
+```
+ZAYN_TTS_PROVIDER=chatterbox
+```
 
 ## Voice prompting — ethics and permitted use
 
@@ -24,9 +52,20 @@ plus the local Voice Lab used to audition and tune Zayn's voice profile.
 
 ## Files
 
+### `service.py`
+
+Provider selection for segment TTS and benchmarks. It routes to Azure by
+default, or to Chatterbox when selected in settings.
+
+### `azure_speech_service.py`
+
+Azure Speech synthesis provider. It writes RIFF/WAV audio to the local cache,
+records provider/voice/timing diagnostics, and returns clean errors for missing
+key, missing region, SDK issues, or Azure synthesis failures.
+
 ### `chatterbox_service.py`
 
-The Phase 1 **segment TTS service** used by the backend API. Given one
+The experimental local **segment TTS service**. Given one
 document segment's text it routes by language, loads the right Chatterbox model
 (lazily, cached for the process), generates Zayn audio, and caches the WAV in
 `data/audio_cache/segments/`. It generates **one segment at a time** — never a

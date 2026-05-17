@@ -20,7 +20,12 @@ def test_settings_load_save():
                 
                 # Should get defaults
                 settings = local_settings.get_settings()
-                assert settings["llm"]["provider"] == "openai-compatible"
+                assert settings["llm"]["provider"] == "anthropic"
+                assert settings["tts"]["provider"] == "azure_speech"
+                assert (
+                    settings["tts"]["azure_speech"]["voice"]
+                    == "en-GB-OllieMultilingualNeural"
+                )
                 
                 # Save changes
                 settings["llm"]["api_key"] = "secret_123"
@@ -36,15 +41,23 @@ def test_settings_load_save():
                 pub = local_settings.get_public_settings()
                 assert "api_key" not in pub["llm"]
                 assert pub["llm"]["api_key_configured"] is True
+                assert "api_key" not in pub["tts"]["azure_speech"]
+                assert pub["tts"]["azure_speech"]["api_key_configured"] is False
 
 def test_settings_env_override():
     with mock.patch.dict(os.environ, {
         "ZAYN_LLM_PROVIDER": "env-provider",
-        "ZAYN_LLM_API_KEY": "env-key"
+        "ZAYN_LLM_API_KEY": "env-key",
+        "ZAYN_TTS_PROVIDER": "chatterbox",
+        "ZAYN_AZURE_SPEECH_KEY": "azure-key",
+        "ZAYN_AZURE_SPEECH_REGION": "eastus2",
     }):
         settings = local_settings.get_settings()
         assert settings["llm"]["provider"] == "env-provider"
         assert settings["llm"]["api_key"] == "env-key"
+        assert settings["tts"]["provider"] == "chatterbox"
+        assert settings["tts"]["azure_speech"]["api_key"] == "azure-key"
+        assert settings["tts"]["azure_speech"]["region"] == "eastus2"
 
 def main() -> int:
     print("Running local settings tests...")

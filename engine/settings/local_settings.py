@@ -33,6 +33,18 @@ DEFAULT_SETTINGS = {
     "docling": {
         "python_path": ""
     },
+    "tts": {
+        "provider": "azure_speech",
+        "azure_speech": {
+            "api_key": "",
+            "region": "eastus",
+            "voice": "en-GB-OllieMultilingualNeural",
+            "output_format": "riff-24khz-16bit-mono-pcm"
+        },
+        "chatterbox": {
+            "enabled": True
+        }
+    },
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
         "obsidian_vault_path": "/Users/salim/Zayn Vault",
@@ -63,10 +75,15 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "exports"]:
+    for section in ["llm", "docling", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
-                if k in active[section]:
+                if (
+                    isinstance(v, dict)
+                    and isinstance(active[section].get(k), dict)
+                ):
+                    active[section][k].update(v)
+                elif k in active[section]:
                     active[section][k] = v
                     
     # 2. Environment variables override file settings
@@ -79,10 +96,24 @@ def get_settings() -> Dict[str, Any]:
         },
         "docling": {
             "python_path": os.environ.get("ZAYN_DOCLING_PYTHON")
+        },
+        "tts": {
+            "provider": os.environ.get("ZAYN_TTS_PROVIDER"),
+        },
+        "tts.azure_speech": {
+            "api_key": os.environ.get("ZAYN_AZURE_SPEECH_KEY"),
+            "region": os.environ.get("ZAYN_AZURE_SPEECH_REGION"),
+            "voice": os.environ.get("ZAYN_AZURE_SPEECH_VOICE"),
         }
     }
     
     for section, overrides in env_overrides.items():
+        if "." in section:
+            outer, inner = section.split(".", 1)
+            for k, v in overrides.items():
+                if v is not None:
+                    active[outer][inner][k] = v
+            continue
         for k, v in overrides.items():
             if v is not None:
                 active[section][k] = v
@@ -99,5 +130,12 @@ def get_public_settings() -> Dict[str, Any]:
     llm["api_key_configured"] = bool(api_key and api_key.strip())
     if "api_key" in llm:
         del llm["api_key"]
+
+    tts = settings.get("tts", {})
+    azure = tts.get("azure_speech", {})
+    azure_key = azure.get("api_key", "")
+    azure["api_key_configured"] = bool(azure_key and azure_key.strip())
+    if "api_key" in azure:
+        del azure["api_key"]
         
     return settings

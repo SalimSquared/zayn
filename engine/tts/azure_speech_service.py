@@ -1,0 +1,300 @@
+"""Azure Speech provider for Zayn live reading TTS."""
+
+from __future__ import annotations
+
+import importlib.util
+import logging
+import time
+import wave
+from pathlib import Path
+from typing import Any
+
+from engine.storage import audio_store
+from engine.tts.chatterbox_service import TTSGenerationError, detect_language
+
+logger = logging.getLogger("zayn.tts")
+
+PROVIDER_ID = "azure_speech"
+PROVIDER_LABEL = "Zayn Voice - Azure Ollie"
+DEFAULT_VOICE = "en-GB-OllieMultilingualNeural"
+DEFAULT_REGION = "eastus"
+DEFAULT_OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
+
+
+def _now_ms() -> float:
+    return time.perf_counter() * 1000
+
+
+def _settings_block(settings: dict[str, Any]) -> dict[str, Any]:
+    tts = settings.get("tts", {})
+    azure = tts.get("azure_speech", {})
+    return {
+        "api_key": (azure.get("api_key") or "").strip(),
+        "region": (azure.get("region") or DEFAULT_REGION).strip(),
+        "voice": (azure.get("voice") or DEFAULT_VOICE).strip(),
+        "output_format": (
+            azure.get("output_format") or DEFAULT_OUTPUT_FORMAT
+        ).strip(),
+    }
+
+
+def is_sdk_available() -> bool:
+    try:
+        return (
+            importlib.util.find_spec("azure.cognitiveservices.speech")
+            is not None
+        )
+    except ModuleNotFoundError:
+        return False
+
+
+def status(settings: dict[str, Any]) -> dict[str, Any]:
+    azure = _settings_block(settings)
+    return {
+        "provider": PROVIDER_ID,
+        "label": PROVIDER_LABEL,
+        "configured": bool(azure["api_key"] and azure["region"]),
+        "api_key_configured": bool(azure["api_key"]),
+        "region": azure["region"],
+        "voice": azure["voice"],
+        "output_format": azure["output_format"],
+        "sdk_available": is_sdk_available(),
+    }
+
+
+def _require_config(settings: dict[str, Any]) -> dict[str, Any]:
+    azure = _settings_block(settings)
+    if not azure["api_key"]:
+        raise TTSGenerationError(
+            "Azure Speech is selected but no API key is configured. "
+            "Open Settings -> Zayn Voice and add your Azure Speech key."
+        )
+    if not azure["region"]:
+        raise TTSGenerationError(
+            "Azure Speech is selected but no region is configured. "
+            "Open Settings -> Zayn Voice and enter your Azure Speech region "
+            "(for example eastus or eastus2)."
+        )
+    return azure
+
+
+def _speech_output_format(speechsdk: Any, output_format: str) -> Any:
+    formats = speechsdk.SpeechSynthesisOutputFormat
+    if output_format == DEFAULT_OUTPUT_FORMAT:
+        return formats.Riff24Khz16BitMonoPcm
+    return formats.Riff24Khz16BitMonoPcm
+
+
+def _audio_duration_ms(path: Path) -> int | None:
+    try:
+        with wave.open(str(path), "rb") as wav_file:
+            frames = wav_file.getnframes()
+            rate = wav_file.getframerate()
+            if rate:
+                return round(frames / rate * 1000)
+    except Exception:
+        return None
+    return None
+
+
+def _metadata(
+    *,
+    filename: str,
+    output_path: Path,
+    language: str,
+    voice: str,
+    text: str,
+) -> dict[str, Any]:
+    return {
+        "voice_profile": "zayn",
+        "tts_provider": PROVIDER_ID,
+        "voice": voice,
+        "language": language,
+        "filename": filename,
+        "audio_path": audio_store.repo_relative(output_path),
+        "duration_ms": None,
+        "timings": {
+            "provider": PROVIDER_ID,
+            "voice": voice,
+            "configured_device": "cloud",
+            "resolved_device": "azure",
+            "model_class": "AzureSpeech",
+            "language": language,
+            "text_chars": len(text),
+            "model_load_ms": 0.0,
+            "generation_ms": 0.0,
+            "save_ms": 0.0,
+            "total_ms": 0.0,
+            "audio_duration_ms": None,
+            "real_time_factor": None,
+        },
+    }
+
+
+def _complete_duration(result: dict[str, Any], output_path: Path) -> None:
+    duration_ms = _audio_duration_ms(output_path)
+    result["duration_ms"] = duration_ms
+    result["timings"]["audio_duration_ms"] = duration_ms
+    if duration_ms:
+        result["timings"]["real_time_factor"] = round(
+            result["timings"]["total_ms"] / duration_ms, 2)
+
+
+def _raise_cancelled(result: Any) -> None:
+    details = getattr(result, "cancellation_details", None)
+    reason = getattr(details, "reason", None) if details else None
+    error = getattr(details, "error_details", None) if details else None
+    if error:
+        message = str(error)
+    elif reason:
+        message = f"Synthesis canceled: {reason}"
+    else:
+        message = "Azure Speech synthesis was canceled."
+    raise TTSGenerationError(f"Azure Speech failed. {message}")
+
+
+def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
+                        result: dict[str, Any]) -> None:
+    azure = _require_config(settings)
+    try:
+        import azure.cognitiveservices.speech as speechsdk
+    except Exception as exc:  # noqa: BLE001
+        raise TTSGenerationError(
+            "Azure Speech SDK is not installed. Install dependencies with "
+            "python3.11 -m pip install -r requirements.txt."
+        ) from exc
+
+    try:
+        speech_config = speechsdk.SpeechConfig(
+            subscription=azure["api_key"], region=azure["region"])
+        speech_config.speech_synthesis_voice_name = azure["voice"]
+        speech_config.set_speech_synthesis_output_format(
+            _speech_output_format(speechsdk, azure["output_format"]))
+
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        audio_config = speechsdk.audio.AudioOutputConfig(filename=str(output_path))
+        synthesizer = speechsdk.SpeechSynthesizer(
+            speech_config=speech_config, audio_config=audio_config)
+
+        generation_started = _now_ms()
+        synthesis_result = synthesizer.speak_text_async(text).get()
+        result["timings"]["generation_ms"] = round(
+            _now_ms() - generation_started, 2)
+
+        if (
+            synthesis_result.reason
+            != speechsdk.ResultReason.SynthesizingAudioCompleted
+        ):
+            _raise_cancelled(synthesis_result)
+    except TTSGenerationError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Azure Speech generation failed")
+        raise TTSGenerationError(
+            f"Azure Speech failed ({type(exc).__name__}). Check the key, "
+            "region, voice name, and network connection."
+        ) from exc
+
+
+def generate_segment_audio(
+    *,
+    document_id: str,
+    segment_id: str,
+    text: str,
+    settings: dict[str, Any],
+) -> dict[str, Any]:
+    text = (text or "").strip()
+    if not text:
+        raise TTSGenerationError("Segment has no text to speak.")
+    azure = _settings_block(settings)
+    language = detect_language(text)
+    total_started = _now_ms()
+    filename = audio_store.segment_cache_filename(
+        document_id=document_id,
+        segment_id=segment_id,
+        text=text,
+        voice_profile_id="zayn",
+        provider=PROVIDER_ID,
+        voice=azure["voice"],
+        language=language,
+        cfg_weight=0.0,
+        exaggeration=0.0,
+        output_format=azure["output_format"],
+    )
+    output_path = audio_store.segment_audio_path(filename)
+    result = _metadata(
+        filename=filename,
+        output_path=output_path,
+        language=language,
+        voice=azure["voice"],
+        text=text,
+    )
+
+    if output_path.exists():
+        result["cached"] = True
+        result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+        _complete_duration(result, output_path)
+        return result
+
+    _synthesize_to_file(text, output_path, settings, result)
+    result["cached"] = False
+    result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+    _complete_duration(result, output_path)
+    return result
+
+
+def generate_benchmark_audio(
+    *,
+    text: str,
+    language: str | None,
+    settings: dict[str, Any],
+    voice: str | None = None,
+) -> dict[str, Any]:
+    text = (text or "").strip()
+    if not text:
+        raise TTSGenerationError("Benchmark text cannot be empty.")
+    azure = _settings_block(settings)
+    if voice:
+        azure["voice"] = voice
+    route = language or detect_language(text)
+    total_started = _now_ms()
+    filename = audio_store.benchmark_cache_filename(
+        text=text,
+        voice_profile_id="zayn",
+        provider=PROVIDER_ID,
+        voice=azure["voice"],
+        language=route,
+        cfg_weight=0.0,
+        exaggeration=0.0,
+        output_format=azure["output_format"],
+    )
+    output_path = audio_store.benchmark_audio_path(filename)
+    result = _metadata(
+        filename=filename,
+        output_path=output_path,
+        language=route,
+        voice=azure["voice"],
+        text=text,
+    )
+
+    if output_path.exists():
+        result["cached"] = True
+        result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+        _complete_duration(result, output_path)
+        return result
+
+    benchmark_settings = {
+        **settings,
+        "tts": {
+            **settings.get("tts", {}),
+            "azure_speech": {
+                **settings.get("tts", {}).get("azure_speech", {}),
+                "voice": azure["voice"],
+            },
+        },
+    }
+    _synthesize_to_file(text, output_path, benchmark_settings, result)
+    result["cached"] = False
+    result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+    _complete_duration(result, output_path)
+    return result

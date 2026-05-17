@@ -25,16 +25,29 @@ def test_settings_api():
                 assert resp.status_code == 200
                 data = resp.json()
                 assert "api_key" not in data["llm"]
+                assert data["tts"]["provider"] == "azure_speech"
+                assert "api_key" not in data["tts"]["azure_speech"]
                 
                 # POST updates
                 resp = client.post("/settings", json={
-                    "llm": {"provider": "test-provider", "api_key": "secret"}
+                    "llm": {"provider": "test-provider", "api_key": "secret"},
+                    "tts": {
+                        "provider": "azure_speech",
+                        "azure_speech": {
+                            "api_key": "azure-secret",
+                            "region": "eastus2",
+                            "voice": "en-GB-OllieMultilingualNeural",
+                        },
+                    },
                 })
                 assert resp.status_code == 200
                 data = resp.json()
                 assert data["llm"]["provider"] == "test-provider"
                 assert data["llm"]["api_key_configured"] is True
                 assert "api_key" not in data["llm"]
+                assert data["tts"]["azure_speech"]["api_key_configured"] is True
+                assert data["tts"]["azure_speech"]["region"] == "eastus2"
+                assert "api_key" not in data["tts"]["azure_speech"]
 
 def test_settings_exports():
     resp = client.post("/settings/test-export-path")

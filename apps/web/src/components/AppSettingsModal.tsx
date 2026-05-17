@@ -144,6 +144,8 @@ function diagnosticToText(entry: TtsDiagnosticEntry): string {
     `Document: ${entry.document_id ?? "n/a"}`,
     `Segment: ${entry.segment_id ?? "n/a"}`,
     `Cached: ${entry.cached ? "hit" : "miss"}`,
+    `Provider: ${timings.provider ?? "n/a"}`,
+    `Voice: ${timings.voice ?? "n/a"}`,
     `Configured device: ${timings.configured_device}`,
     `Resolved device: ${timings.resolved_device}`,
     `Model: ${timings.model_class}`,
@@ -173,6 +175,7 @@ export function AppSettingsModal({
   const [testDoclingResult, setTestDoclingResult] = useState<string | null>(
     null,
   );
+  const [testTtsResult, setTestTtsResult] = useState<string | null>(null);
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
   const [ttsStatusMessage, setTtsStatusMessage] = useState<string | null>(null);
@@ -189,6 +192,7 @@ export function AppSettingsModal({
     } else {
       setTestLlmResult(null);
       setTestDoclingResult(null);
+      setTestTtsResult(null);
       setTestExportResult(null);
       setTtsStatus(null);
       setTtsStatusMessage(null);
@@ -227,6 +231,12 @@ export function AppSettingsModal({
     delete payload.llm.api_key_configured;
     if (!payload.llm.api_key) {
       delete payload.llm.api_key;
+    }
+    if (payload.tts?.azure_speech) {
+      delete payload.tts.azure_speech.api_key_configured;
+      if (!payload.tts.azure_speech.api_key) {
+        delete payload.tts.azure_speech.api_key;
+      }
     }
 
     try {
@@ -292,9 +302,13 @@ export function AppSettingsModal({
   async function handleRunBenchmark() {
     setIsBenchmarking(true);
     setTtsStatusMessage(null);
+    setTestTtsResult(null);
     setCopyMessage(null);
     try {
-      const result = await runTtsBenchmark();
+      const result = await runTtsBenchmark({
+        provider: settings?.tts.provider,
+        voice: settings?.tts.azure_speech.voice,
+      });
       setBenchmarkDiagnostic({
         timestamp: new Date().toISOString(),
         source: "benchmark",
@@ -304,9 +318,15 @@ export function AppSettingsModal({
         duration_ms: result.duration_ms,
         timings: result.timings,
       });
+      setTestTtsResult(
+        `${result.tts_provider ?? "tts"} generated in ${ms(result.timings.total_ms)}.`,
+      );
+      const audio = new Audio(result.audio_url);
+      await audio.play();
       void handleRefreshTtsStatus();
     } catch (err) {
       setTtsStatusMessage(messageOf(err));
+      setTestTtsResult("Voice test failed: " + messageOf(err));
     } finally {
       setIsBenchmarking(false);
     }
@@ -327,6 +347,11 @@ export function AppSettingsModal({
   const selectedProvider = findProvider(providerId) ?? findProvider("custom")!;
   const selectedModel = findModel(selectedProvider, settings.llm.model);
   const visibleDiagnostic = benchmarkDiagnostic ?? latestTtsDiagnostic;
+  const ttsProvider = settings.tts.provider;
+  const azureConfigured = Boolean(
+    settings.tts.azure_speech.api_key_configured
+      || settings.tts.azure_speech.api_key,
+  );
 
   return (
     <div
@@ -350,6 +375,143 @@ export function AppSettingsModal({
 
         <form onSubmit={handleSave}>
           <div className="modal-body">
+            {/* Zayn voice */}
+            <section className="settings-section">
+              <h3 className="settings-section-title">
+                Zayn Voice · Text-to-Speech
+              </h3>
+              <p className="settings-help">
+                Azure Ollie is now the recommended Zayn voice for fast live
+                reading. Generated audio is cached locally, so replaying
+                already generated chunks does not cost again.
+              </p>
+              <div className="settings-grid">
+                <label className="settings-field">
+                  <span className="field-label">Voice Provider</span>
+                  <select
+                    className="field"
+                    value={ttsProvider}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        tts: {
+                          ...settings.tts,
+                          provider: e.target.value as
+                            | "azure_speech"
+                            | "chatterbox",
+                        },
+                      })
+                    }
+                  >
+                    <option value="azure_speech">
+                      Azure Speech — Ollie Multilingual (recommended)
+                    </option>
+                    <option value="chatterbox">
+                      Experimental Local Chatterbox
+                    </option>
+                  </select>
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">
+                    Azure Speech Key
+                    {azureConfigured && (
+                      <span className="field-badge">Configured</span>
+                    )}
+                  </span>
+                  <input
+                    type="password"
+                    className="field"
+                    placeholder={
+                      azureConfigured
+                        ? "•••••••• (leave blank to keep existing)"
+                        : "Enter Azure Speech key"
+                    }
+                    value={settings.tts.azure_speech.api_key || ""}
+                    disabled={ttsProvider !== "azure_speech"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        tts: {
+                          ...settings.tts,
+                          azure_speech: {
+                            ...settings.tts.azure_speech,
+                            api_key: e.target.value,
+                          },
+                        },
+                      })
+                    }
+                  />
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Azure Region</span>
+                  <input
+                    type="text"
+                    className="field"
+                    placeholder="eastus"
+                    value={settings.tts.azure_speech.region}
+                    disabled={ttsProvider !== "azure_speech"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        tts: {
+                          ...settings.tts,
+                          azure_speech: {
+                            ...settings.tts.azure_speech,
+                            region: e.target.value,
+                          },
+                        },
+                      })
+                    }
+                  />
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Azure Voice</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.tts.azure_speech.voice}
+                    disabled={ttsProvider !== "azure_speech"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        tts: {
+                          ...settings.tts,
+                          azure_speech: {
+                            ...settings.tts.azure_speech,
+                            voice: e.target.value,
+                          },
+                        },
+                      })
+                    }
+                  />
+                </label>
+              </div>
+
+              {ttsProvider === "chatterbox" && (
+                <p className="settings-help">
+                  Chatterbox keeps the local reference voice path available,
+                  but diagnostics showed it can be much slower for live reading.
+                </p>
+              )}
+
+              <div className="test-line">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRunBenchmark}
+                  disabled={isBenchmarking}
+                >
+                  {isBenchmarking ? "Testing voice..." : "Test voice"}
+                </button>
+                {testTtsResult && (
+                  <span className="test-result">{testTtsResult}</span>
+                )}
+              </div>
+            </section>
+
             {/* LLM provider */}
             <section className="settings-section">
               <h3 className="settings-section-title">
@@ -533,10 +695,12 @@ export function AppSettingsModal({
 
               <div className="diagnostics-mode">
                 <div>
-                  <strong>Current mode: Zayn Premium Voice</strong>
+                  <strong>
+                    Current mode: {ttsStatus?.provider_label ?? "Zayn Voice"}
+                  </strong>
                   <span>
-                    Chatterbox reference voice is active. Fast voice and Prepare
-                    Audio modes are planned.
+                    Azure Ollie is the default live-reading voice. Chatterbox
+                    remains available as an experimental local provider.
                   </span>
                 </div>
               </div>
@@ -564,6 +728,16 @@ export function AppSettingsModal({
                 <div className="diagnostics-card">
                   <div className="diagnostics-card-title">TTS Status</div>
                   <div className="diagnostics-grid">
+                    <span>Provider</span>
+                    <strong>{ttsStatus.provider_label}</strong>
+                    <span>Voice</span>
+                    <strong>{ttsStatus.voice}</strong>
+                    <span>Azure key</span>
+                    <strong>
+                      {ttsStatus.azure_speech?.api_key_configured
+                        ? "Configured"
+                        : "Missing"}
+                    </strong>
                     <span>Voice profile</span>
                     <strong>{ttsStatus.voice_profile_ready ? "Ready" : "Needs setup"}</strong>
                     <span>English reference</span>
@@ -608,6 +782,10 @@ export function AppSettingsModal({
                     <strong>{visibleDiagnostic.cached ? "hit" : "miss"}</strong>
                     <span>Model</span>
                     <strong>{visibleDiagnostic.timings.model_class}</strong>
+                    <span>Provider</span>
+                    <strong>{visibleDiagnostic.timings.provider ?? "n/a"}</strong>
+                    <span>Voice</span>
+                    <strong>{visibleDiagnostic.timings.voice ?? "n/a"}</strong>
                     <span>Language</span>
                     <strong>{visibleDiagnostic.timings.language}</strong>
                     <span>Text length</span>
@@ -659,6 +837,7 @@ export function AppSettingsModal({
                       <span>{new Date(entry.timestamp).toLocaleTimeString()}</span>
                       <span>{entry.cached ? "cache hit" : "cache miss"}</span>
                       <span>{entry.timings.resolved_device}</span>
+                      <span>{entry.timings.provider ?? "tts"}</span>
                       <strong>{ms(entry.timings.total_ms)}</strong>
                     </div>
                   ))}
