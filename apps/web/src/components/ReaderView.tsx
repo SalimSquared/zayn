@@ -21,6 +21,10 @@ interface ReaderViewProps {
   backendStatus: BackendStatus;
   onSelectSegment: (segmentId: string) => void;
   highlights?: Highlight[];
+  onOpenReadingSetup?: () => void;
+  onOpenSearch?: () => void;
+  onOpenNotes?: () => void;
+  onOpenArtifacts?: () => void;
 }
 
 interface BlockGroup {
@@ -80,6 +84,10 @@ export function ReaderView({
   backendStatus,
   onSelectSegment,
   highlights = [],
+  onOpenReadingSetup,
+  onOpenSearch,
+  onOpenNotes,
+  onOpenArtifacts,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -144,9 +152,41 @@ export function ReaderView({
     <main className="reader">
       <header className="reader-header">
         <div className="reader-header-inner">
-          <h2 className="reader-title">
-            {prettyTitle(document.original_filename)}
-          </h2>
+          <div className="reader-title-row">
+            <h2 className="reader-title">
+              {prettyTitle(document.original_filename)}
+            </h2>
+            <div className="reader-tools" aria-label="Document tools">
+              <button
+                type="button"
+                className="reader-tool-btn primary"
+                onClick={onOpenReadingSetup}
+              >
+                Reading Setup
+              </button>
+              <button
+                type="button"
+                className="reader-tool-btn"
+                onClick={onOpenSearch}
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                className="reader-tool-btn"
+                onClick={onOpenNotes}
+              >
+                Notes
+              </button>
+              <button
+                type="button"
+                className="reader-tool-btn"
+                onClick={onOpenArtifacts}
+              >
+                Artifacts
+              </button>
+            </div>
+          </div>
           <div className="reader-byline">
             <div className="meta-chips">
               <span className="chip">{document.page_count} pages</span>

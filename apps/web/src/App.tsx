@@ -35,12 +35,25 @@ import { ReaderView } from "./components/ReaderView";
 import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { SearchPanel } from "./components/SearchPanel";
+import { StudyNotesPanel } from "./components/StudyNotesPanel";
+import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
   page_number: "Page numbers",
   repeated_header_footer: "Headers / footers",
   empty_after_filtering: "Emptied by filters",
+};
+
+type DocumentTool = "reading_setup" | "search" | "notes" | "artifacts";
+
+const DOCUMENT_TOOL_TITLES: Record<DocumentTool, string> = {
+  reading_setup: "Reading Setup",
+  search: "Search Document",
+  notes: "Notes & Highlights",
+  artifacts: "Artifacts",
 };
 
 function skipReasonSummary(reasons: Record<string, number>): string {
@@ -105,6 +118,8 @@ export default function App() {
   const [isSettingUpDocling, setIsSettingUpDocling] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [openDocumentTool, setOpenDocumentTool] =
+    useState<DocumentTool | null>(null);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
@@ -416,6 +431,8 @@ export default function App() {
           }
         : null;
 
+  const closeDocumentTool = () => setOpenDocumentTool(null);
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -437,31 +454,17 @@ export default function App() {
         backendStatus={backendStatus}
         onSelectSegment={playback.selectSegment}
         highlights={highlights}
+        onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
+        onOpenSearch={() => setOpenDocumentTool("search")}
+        onOpenNotes={() => setOpenDocumentTool("notes")}
+        onOpenArtifacts={() => setOpenDocumentTool("artifacts")}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
         documentId={selectedDocumentId}
         activeSegmentId={playback.activeSegmentId}
-        filterSettings={filterSettings}
-        onSettingsChange={handleFilterSettingsChange}
-        onApplyFilters={() => applyFilters()}
-        onApplyRecommendedCleanup={applyRecommendedCleanup}
-        onDismissCleanupRecommendation={dismissCleanupRecommendation}
-        isApplyingFilters={isApplyingFilters}
-        recommendedCleanupApplied={recommendedCleanupApplied}
-        recommendationDismissed={cleanupRecommendationDismissed}
-        documentAudit={documentAudit}
-        isAuditing={isAuditing}
-        parserStatus={parserStatus}
-        onReprocess={handleReprocess}
-        isReprocessing={isReprocessing}
-        onSetupDocling={handleSetupDocling}
-        isSettingUpDocling={isSettingUpDocling}
         assistantStatus={assistantStatus}
         onAsk={handleAsk}
-        highlights={highlights}
-        onHighlightsChange={setHighlights}
-        onSelectSegment={playback.selectSegment}
       />
       <PlaybackBar playback={playback} />
 
@@ -490,6 +493,82 @@ export default function App() {
             getAssistantStatus().then(setAssistantStatus).catch(() => {});
           }}
         />
+      )}
+
+      {openDocumentTool && selectedDocumentId && (
+        <div className="modal-scrim" role="presentation">
+          <section
+            className={`modal document-tool-modal document-tool-${openDocumentTool}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={DOCUMENT_TOOL_TITLES[openDocumentTool]}
+          >
+            <header className="modal-head">
+              <div>
+                <div className="modal-title">
+                  {DOCUMENT_TOOL_TITLES[openDocumentTool]}
+                </div>
+                {selectedDocument && (
+                  <div className="document-tool-subtitle">
+                    {selectedDocument.original_filename}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={closeDocumentTool}
+              >
+                ×
+              </button>
+            </header>
+            <div className="modal-body document-tool-body">
+              {openDocumentTool === "reading_setup" && (
+                <SettingsPanel
+                  settings={filterSettings}
+                  onSettingsChange={handleFilterSettingsChange}
+                  onApply={() => applyFilters()}
+                  onApplyRecommended={applyRecommendedCleanup}
+                  onDismissRecommendation={dismissCleanupRecommendation}
+                  isApplying={isApplyingFilters}
+                  recommendedCleanupApplied={recommendedCleanupApplied}
+                  recommendationDismissed={cleanupRecommendationDismissed}
+                  documentAudit={documentAudit}
+                  isAuditing={isAuditing}
+                  parserStatus={parserStatus}
+                  onReprocess={handleReprocess}
+                  isReprocessing={isReprocessing}
+                  onSetupDocling={handleSetupDocling}
+                  isSettingUpDocling={isSettingUpDocling}
+                />
+              )}
+              {openDocumentTool === "search" && (
+                <SearchPanel
+                  documentId={selectedDocumentId}
+                  onSelectResult={(segmentId) => {
+                    playback.selectSegment(segmentId);
+                    closeDocumentTool();
+                  }}
+                />
+              )}
+              {openDocumentTool === "notes" && (
+                <StudyNotesPanel
+                  documentId={selectedDocumentId}
+                  activeSegmentId={playback.activeSegmentId}
+                  highlights={highlights}
+                  onHighlightsChange={setHighlights}
+                />
+              )}
+              {openDocumentTool === "artifacts" && (
+                <StudyArtifactsPanel
+                  documentId={selectedDocumentId}
+                  activeSegmentId={playback.activeSegmentId}
+                />
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

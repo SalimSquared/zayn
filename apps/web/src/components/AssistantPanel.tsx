@@ -38,15 +38,6 @@ interface AssistantPanelProps {
   ) => Promise<AskDocumentResponse | string>;
 }
 
-const MODE_OPTIONS: { id: AssistantMode; label: string; hint: string }[] = [
-  { id: "ask", label: "Ask", hint: "Direct answers" },
-  { id: "teach", label: "Teach", hint: "Map, terms, contrast" },
-  { id: "drill", label: "Drill", hint: "Active recall" },
-  { id: "source_check", label: "Source-check", hint: "Claim and evidence" },
-  { id: "notes", label: "Notes", hint: "Structured markdown" },
-  { id: "driving_lecture", label: "Driving lecture", hint: "Spoken explanation" },
-];
-
 const THINKING_PHRASES: Record<AssistantMode, string[]> = {
   ask: [
     "Finding the shape of the question...",
@@ -119,7 +110,15 @@ const FOLLOW_UPS: Record<AssistantMode, { label: string; mode: AssistantMode; te
 };
 
 function modeLabel(mode: string): string {
-  return MODE_OPTIONS.find((option) => option.id === mode)?.label ?? mode;
+  const labels: Record<AssistantMode, string> = {
+    ask: "Ask",
+    teach: "Teach",
+    drill: "Drill",
+    source_check: "Source-check",
+    notes: "Notes",
+    driving_lecture: "Driving lecture",
+  };
+  return labels[mode as AssistantMode] ?? mode;
 }
 
 export function AssistantPanel({
@@ -305,6 +304,7 @@ export function AssistantPanel({
       }
     } finally {
       setIsAsking(false);
+      setMode("ask");
       setTimeout(
         () => endRef.current?.scrollIntoView({ behavior: "smooth" }),
         100,
@@ -339,7 +339,7 @@ export function AssistantPanel({
 
   if (!status?.configured) {
     return (
-      <section className="ws-card">
+      <section className="ws-card zayn-card">
         <div className="ws-card-head">
           <span className="ws-card-title">Zayn</span>
         </div>
@@ -354,7 +354,7 @@ export function AssistantPanel({
   }
 
   return (
-    <section className="ws-card">
+    <section className="ws-card zayn-card">
       <div className="ws-card-head">
         <span className="ws-card-title">Zayn</span>
       </div>
@@ -421,24 +421,6 @@ export function AssistantPanel({
             : "Context: current document"}
         </div>
 
-        <details>
-          <summary className="context-hint">Learning mode: {modeLabel(mode)}</summary>
-          <div className="chip-row">
-            {MODE_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                className={`btn btn-sm${mode === option.id ? " btn-accent" : ""}`}
-                onClick={() => setMode(option.id)}
-                disabled={isAsking}
-                title={option.hint}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </details>
-
         <form onSubmit={handleSend} className="ask-form">
           <textarea
             ref={inputRef}
@@ -464,7 +446,7 @@ export function AssistantPanel({
             className="btn btn-accent btn-block"
             disabled={isAsking || !question.trim()}
           >
-            {isAsking ? "Working..." : `Send to ${modeLabel(mode)}`}
+            {isAsking ? "Working..." : "Send to Zayn"}
           </button>
         </form>
 
