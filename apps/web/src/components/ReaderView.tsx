@@ -1,7 +1,7 @@
 // The Reader — the heart of Zayn. A focused parchment reading surface that
 // renders the document as pages -> blocks -> sentences.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type {
   BackendStatus,
@@ -88,6 +88,20 @@ export function ReaderView({
   onOpenZayn,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastScrollTopRef = useRef(0);
+  const revealTimeoutRef = useRef<number | null>(null);
+  const [isHeaderRevealed, setIsHeaderRevealed] = useState(true);
+  const [isHeaderHovered, setIsHeaderHovered] = useState(false);
+
+  useEffect(() => {
+    lastScrollTopRef.current = 0;
+    setIsHeaderRevealed(true);
+    setIsHeaderHovered(false);
+    if (revealTimeoutRef.current) {
+      window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
+    }
+  }, [document?.document_id]);
 
   // Keep the active segment in view as playback advances — but only scroll
   // when it is actually off-screen, so clicking a visible segment is calm.
@@ -108,6 +122,14 @@ export function ReaderView({
       element.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   }, [activeSegmentId]);
+
+  useEffect(() => {
+    return () => {
+      if (revealTimeoutRef.current) {
+        window.clearTimeout(revealTimeoutRef.current);
+      }
+    };
+  }, []);
 
   if (!document) {
     const offline = backendStatus === "offline" || backendStatus === "error";
@@ -146,9 +168,66 @@ export function ReaderView({
   const highlightedIds = new Set(highlights.map((h) => h.segment_id));
   const pages = groupByPageAndBlock(segments);
 
+  function handleReaderScroll() {
+    const container = scrollRef.current;
+    if (!container) return;
+    const nextTop = container.scrollTop;
+    const previousTop = lastScrollTopRef.current;
+    const delta = nextTop - previousTop;
+    lastScrollTopRef.current = nextTop;
+
+    if (revealTimeoutRef.current) {
+      window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
+    }
+
+    if (nextTop < 48) {
+      setIsHeaderRevealed(true);
+      return;
+    }
+
+    if (delta > 8) {
+      setIsHeaderHovered(false);
+      setIsHeaderRevealed(false);
+    }
+  }
+
+  function revealHeaderFromTop() {
+    if (revealTimeoutRef.current) {
+      window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
+    }
+    setIsHeaderHovered(true);
+    setIsHeaderRevealed(true);
+  }
+
+  function maybeReleaseHeader() {
+    setIsHeaderHovered(false);
+    const container = scrollRef.current;
+    if (!container || container.scrollTop < 48) return;
+    revealTimeoutRef.current = window.setTimeout(() => {
+      setIsHeaderRevealed(false);
+    }, 650);
+  }
+
+  const headerVisible = isHeaderRevealed || isHeaderHovered;
+
   return (
-    <main className="reader">
-      <header className="reader-header">
+    <main className={`reader${headerVisible ? " header-revealed" : " header-hidden"}`}>
+      <div
+        className="reader-top-reveal-zone"
+        onMouseEnter={revealHeaderFromTop}
+        onMouseMove={revealHeaderFromTop}
+        aria-hidden="true"
+      />
+      <header
+        className="reader-header"
+        onMouseEnter={revealHeaderFromTop}
+        onMouseMove={revealHeaderFromTop}
+        onMouseLeave={maybeReleaseHeader}
+        onFocus={revealHeaderFromTop}
+        onBlur={maybeReleaseHeader}
+      >
         <div className="reader-header-inner">
           <div className="reader-title-row">
             <h2 className="reader-title">
@@ -194,7 +273,8 @@ export function ReaderView({
         </div>
       </header>
 
-      <div className="reader-scroll" ref={scrollRef}>
+      <div className="reader-scroll" ref={scrollRef} onScroll={handleReaderScroll}>
+        <div className="reader-header-spacer" aria-hidden="true" />
         <div className="reader-inner">
           {isLoadingSegments ? (
             <p className="reader-loading">Loading the reading stream…</p>

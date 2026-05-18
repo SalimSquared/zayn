@@ -375,10 +375,48 @@ p {
 }
 
 .reader-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
   flex-shrink: 0;
   padding: 32px 0 18px;
   background: linear-gradient(180deg, rgba(17, 27, 24, 0.98), rgba(14, 21, 19, 0.82));
   border-bottom: 1px solid var(--parchment-edge);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(18px);
+  transform: translateY(0);
+  opacity: 1;
+  transition: transform 0.22s ease, opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+.reader.header-hidden .reader-header {
+  transform: translateY(calc(-100% - 4px));
+  opacity: 0;
+  pointer-events: none;
+}
+.reader-top-reveal-zone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 39;
+  height: 34px;
+  cursor: default;
+}
+.reader.header-revealed .reader-top-reveal-zone {
+  height: 10px;
+}
+.reader-header-spacer {
+  height: 126px;
+  flex-shrink: 0;
+}
+.reader.header-hidden .reader-header-spacer {
+  height: 26px;
+}
+.reader-header-spacer {
+  transition: height 0.22s ease;
 }
 .reader-header-inner,
 .reader-inner {
@@ -2253,5 +2291,12 @@ textarea.field {
     left: 88px;
     right: 12px;
     width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-header,
+  .reader-header-spacer {
+    transition: none;
   }
 }
