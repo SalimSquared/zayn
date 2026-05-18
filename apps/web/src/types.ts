@@ -367,6 +367,57 @@ export interface WorkspaceMemoryResponse {
   updated_at: string | null;
 }
 
+export type WeakPointStatus = "open" | "closed" | "archived";
+export type MasteryLevel = "new" | "weak" | "improving" | "solid";
+export type DrillStatus = "queued" | "answered" | "missed" | "mastered";
+
+export interface WeakPoint {
+  id: string;
+  title: string;
+  description: string;
+  status: WeakPointStatus;
+  source_conversation_id: string | null;
+  source_message_ids: string[];
+  source_segment_ids: string[];
+  learning_profile: string | null;
+  created_at: string;
+  updated_at: string;
+  last_reviewed_at: string | null;
+  mastery: MasteryLevel;
+  tags: string[];
+}
+
+export interface DrillItem {
+  id: string;
+  weak_point_id: string | null;
+  question: string;
+  expected_answer: string;
+  status: DrillStatus;
+  created_at: string;
+  updated_at: string;
+  last_answer: string | null;
+  last_feedback: string | null;
+}
+
+export interface LearningTrace {
+  document_id: string;
+  weak_points: WeakPoint[];
+  drill_items: DrillItem[];
+  updated_at: string | null;
+}
+
+export interface WeakPointResponse {
+  status: string;
+  weak_point: WeakPoint;
+  trace: LearningTrace;
+}
+
+export interface DrillItemResponse {
+  status: string;
+  drill_item: DrillItem;
+  trace: LearningTrace;
+}
+
 export interface ConversationMessage {
   id: string;
   conversation_id: string;

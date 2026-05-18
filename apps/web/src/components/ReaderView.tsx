@@ -25,6 +25,7 @@ interface ReaderViewProps {
   onOpenSearch?: () => void;
   onOpenNotes?: () => void;
   onOpenArtifacts?: () => void;
+  onOpenMissList?: () => void;
 }
 
 interface BlockGroup {
@@ -88,6 +89,7 @@ export function ReaderView({
   onOpenSearch,
   onOpenNotes,
   onOpenArtifacts,
+  onOpenMissList,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -184,6 +186,13 @@ export function ReaderView({
                 onClick={onOpenArtifacts}
               >
                 Artifacts
+              </button>
+              <button
+                type="button"
+                className="reader-tool-btn"
+                onClick={onOpenMissList}
+              >
+                Miss List
               </button>
             </div>
           </div>

@@ -98,6 +98,66 @@ document_id: {document_id}
     return base
 
 
+def miss_list_markdown(document: dict[str, Any], trace: dict[str, Any]) -> str:
+    document_id = document.get("document_id") or document.get("id") or trace.get("document_id", "")
+    lines = [
+        "---",
+        "type: zayn-miss-list",
+        f"document_id: {document_id}",
+        f"updated_at: {trace.get('updated_at') or ''}",
+        "---",
+        "",
+        "# Miss List",
+        "",
+        "## Open Weak Points",
+        "",
+    ]
+    weak_points = trace.get("weak_points") or []
+    open_items = [item for item in weak_points if item.get("status") == "open"]
+    if open_items:
+        for item in open_items:
+            lines.extend([
+                f"### {item.get('title') or 'Untitled'}",
+                f"- Status: {item.get('status', '')}",
+                f"- Mastery: {item.get('mastery', '')}",
+                f"- Source conversation: {item.get('source_conversation_id') or ''}",
+                f"- Tags: {', '.join(item.get('tags') or [])}",
+                "",
+                item.get("description") or "",
+                "",
+            ])
+    else:
+        lines.extend(["No open weak points.", ""])
+
+    lines.extend(["## Drill Queue", ""])
+    drills = trace.get("drill_items") or []
+    queued = [item for item in drills if item.get("status") in {"queued", "missed"}]
+    if queued:
+        for item in queued:
+            lines.extend([
+                f"### {item.get('question') or 'Untitled drill'}",
+                f"- Status: {item.get('status', '')}",
+                f"- Weak point: {item.get('weak_point_id') or ''}",
+                "",
+                "Expected answer:",
+                "",
+                item.get("expected_answer") or "",
+                "",
+            ])
+    else:
+        lines.extend(["No queued drills.", ""])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def mirror_learning_trace(document: dict[str, Any], trace: dict[str, Any]) -> str | None:
+    base = ensure_document_workspace(document)
+    if base is None:
+        return None
+    out_path = base / "Miss List.md"
+    out_path.write_text(miss_list_markdown(document, trace), encoding="utf-8")
+    return str(out_path)
+
+
 def conversation_filename(conversation: dict[str, Any]) -> str:
     title = safe_filename(conversation.get("title") or "New chat", "New chat")
     return f"{conversation['id']} - {title}.md"

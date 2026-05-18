@@ -50,6 +50,8 @@ It collects a compact view of:
 
 - conversation summaries
 - important artifacts
+- open weak points
+- drill queue counts
 - workspace-level insights
 - next study directions
 
@@ -80,9 +82,9 @@ Zayn memory should not store:
 
 ## Future Work
 
-- user-editable memory
+- user-editable memory beyond miss lists
 - better memory search
 - cross-document memory
-- automatic miss lists from repeated weak points
+- automatic weak point suggestions from repeated confusion
 - spaced repetition from memory items
 - richer artifact-memory links

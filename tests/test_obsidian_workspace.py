@@ -134,6 +134,44 @@ def main() -> int:
         check("workspace memory omits private profile content",
               "User learning-profile Markdown" not in memory_md)
 
+        trace = {
+            "document_id": "doc_123",
+            "updated_at": "2026-05-17T12:04:00+00:00",
+            "weak_points": [
+                {
+                    "id": "wp_123",
+                    "title": "Mechanism vs regulation",
+                    "description": "User confuses process with control.",
+                    "status": "open",
+                    "mastery": "weak",
+                    "source_conversation_id": "conv_123",
+                    "tags": ["contrast_pair"],
+                }
+            ],
+            "drill_items": [
+                {
+                    "id": "drill_123",
+                    "weak_point_id": "wp_123",
+                    "question": "What is the difference between mechanism and regulation?",
+                    "expected_answer": "Mechanism is how; regulation is control.",
+                    "status": "queued",
+                }
+            ],
+        }
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True),
+        ):
+            miss_path = obsidian_workspace.mirror_learning_trace(document, trace)
+        miss_out = Path(miss_path)
+        check("miss list markdown is written", miss_out.exists())
+        miss_md = miss_out.read_text(encoding="utf-8")
+        check("miss list has frontmatter", "type: zayn-miss-list" in miss_md)
+        check("miss list includes weak point", "Mechanism vs regulation" in miss_md)
+        check("miss list includes drill question", "difference between mechanism" in miss_md)
+        check("miss list omits private profile content",
+              "User learning-profile Markdown" not in miss_md)
+
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault, enabled=False),

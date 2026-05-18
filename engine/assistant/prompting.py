@@ -114,6 +114,8 @@ def build_assistant_prompts(
     question: str | None = None,
     conversation_history: list[dict] | None = None,
     conversation_summary: str | None = None,
+    weak_points: list[dict] | None = None,
+    drill_items: list[dict] | None = None,
     learning_profile_id: str = "deep_learning",
     learning_profile_content: str = "",
 ) -> tuple[str, str, str]:
@@ -143,6 +145,23 @@ def build_assistant_prompts(
             "Use this memory silently for continuity. Do not announce it.",
             "",
         ])
+    if weak_points:
+        user_lines.extend(["Open weak points for this document:", "---"])
+        for item in weak_points[:10]:
+            title = item.get("title") or "Weak point"
+            desc = item.get("description") or ""
+            mastery = item.get("mastery") or "new"
+            user_lines.append(f"- {title} [{mastery}]: {desc}")
+        user_lines.extend([
+            "---",
+            "Use these quietly when the user asks to study, quiz, drill, or repair understanding. Prioritize weak/open items and do not over-drill solid concepts.",
+            "",
+        ])
+    if drill_items:
+        user_lines.extend(["Queued drill items:", "---"])
+        for item in drill_items[:5]:
+            user_lines.append(f"- {item.get('question', '')}")
+        user_lines.extend(["---", ""])
     if conversation_history:
         user_lines.extend(["Recent conversation:", "---"])
         for message in conversation_history[-10:]:

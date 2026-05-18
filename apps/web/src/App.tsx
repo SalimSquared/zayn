@@ -39,6 +39,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { SearchPanel } from "./components/SearchPanel";
 import { StudyNotesPanel } from "./components/StudyNotesPanel";
 import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
+import { MissListPanel } from "./components/MissListPanel";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -47,13 +48,14 @@ const SKIP_REASON_LABELS: Record<string, string> = {
   empty_after_filtering: "Emptied by filters",
 };
 
-type DocumentTool = "reading_setup" | "search" | "notes" | "artifacts";
+type DocumentTool = "reading_setup" | "search" | "notes" | "artifacts" | "miss_list";
 
 const DOCUMENT_TOOL_TITLES: Record<DocumentTool, string> = {
   reading_setup: "Reading Setup",
   search: "Search Document",
   notes: "Notes & Highlights",
   artifacts: "Artifacts",
+  miss_list: "Miss List",
 };
 
 function skipReasonSummary(reasons: Record<string, number>): string {
@@ -458,6 +460,7 @@ export default function App() {
         onOpenSearch={() => setOpenDocumentTool("search")}
         onOpenNotes={() => setOpenDocumentTool("notes")}
         onOpenArtifacts={() => setOpenDocumentTool("artifacts")}
+        onOpenMissList={() => setOpenDocumentTool("miss_list")}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
@@ -565,6 +568,9 @@ export default function App() {
                   documentId={selectedDocumentId}
                   activeSegmentId={playback.activeSegmentId}
                 />
+              )}
+              {openDocumentTool === "miss_list" && (
+                <MissListPanel documentId={selectedDocumentId} />
               )}
             </div>
           </section>

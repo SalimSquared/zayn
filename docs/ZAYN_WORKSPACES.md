@@ -39,6 +39,7 @@ workspaces into the configured vault path:
     Lectures/
     Claim Maps/
     Other/
+  Miss List.md
 ```
 
 Conversation markdown is readable, not JSON. It uses frontmatter with the
@@ -85,6 +86,25 @@ When Obsidian writing is enabled, Zayn mirrors this as:
 
 Conversation Markdown also includes a `Thread Summary` section when available.
 
+## Miss Lists
+
+Each document can also keep a Miss List: weak points plus a small drill queue.
+Local files live under:
+
+```text
+~/Library/Application Support/com.zayn/data/learning_traces/{document_id}.json
+```
+
+When Obsidian writing is enabled, Zayn mirrors these traces to:
+
+```text
+{Obsidian Vault}/Documents/{document}/Miss List.md
+```
+
+The Miss List stores titles, descriptions, mastery/status, source IDs, and
+queued drills. It does not copy private learning-profile Markdown or full
+conversation transcripts.
+
 ## Why This Matters
 
 Zayn should feel less like one chat box and more like a document-aware study
@@ -101,5 +121,5 @@ workspace:
 - fold the learning profile into document workspace notes
 - add a Reading Setup modal for parser/cleanup/voice choices
 - add richer artifact editing and backlinks
-- add conversation summaries and memory so very long chats stay useful
 - connect notes/highlights/artifacts more tightly to Obsidian links
+- add richer drill sessions and spaced repetition from miss lists

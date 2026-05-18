@@ -43,6 +43,12 @@ import type {
   TtsBenchmarkResponse,
   TtsStatusResponse,
   WorkspaceMemoryResponse,
+  DrillItemResponse,
+  DrillStatus,
+  LearningTrace,
+  MasteryLevel,
+  WeakPointResponse,
+  WeakPointStatus,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -360,6 +366,97 @@ export function getWorkspaceMemory(documentId: string): Promise<WorkspaceMemoryR
 export function refreshWorkspaceMemory(documentId: string): Promise<{ status: string; memory: WorkspaceMemoryResponse }> {
   return request<{ status: string; memory: WorkspaceMemoryResponse }>(
     `/documents/${encodeURIComponent(documentId)}/workspace-memory/refresh`,
+    { method: "POST" },
+  );
+}
+
+export function getLearningTrace(documentId: string): Promise<LearningTrace> {
+  return request<LearningTrace>(`/documents/${encodeURIComponent(documentId)}/learning-traces`);
+}
+
+export function createWeakPoint(documentId: string, payload: {
+  title: string;
+  description?: string;
+  status?: WeakPointStatus;
+  source_conversation_id?: string | null;
+  source_message_ids?: string[];
+  source_segment_ids?: string[];
+  learning_profile?: string | null;
+  mastery?: MasteryLevel;
+  tags?: string[];
+}): Promise<WeakPointResponse> {
+  return request<WeakPointResponse>(`/documents/${encodeURIComponent(documentId)}/weak-points`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateWeakPoint(documentId: string, weakPointId: string, payload: Partial<{
+  title: string;
+  description: string;
+  status: WeakPointStatus;
+  mastery: MasteryLevel;
+  tags: string[];
+  last_reviewed_at: string | null;
+}>): Promise<WeakPointResponse> {
+  return request<WeakPointResponse>(
+    `/documents/${encodeURIComponent(documentId)}/weak-points/${encodeURIComponent(weakPointId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteWeakPoint(documentId: string, weakPointId: string): Promise<{ status: string; trace: LearningTrace }> {
+  return request<{ status: string; trace: LearningTrace }>(
+    `/documents/${encodeURIComponent(documentId)}/weak-points/${encodeURIComponent(weakPointId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function createDrillItem(documentId: string, payload: {
+  weak_point_id?: string | null;
+  question: string;
+  expected_answer?: string;
+  status?: DrillStatus;
+}): Promise<DrillItemResponse> {
+  return request<DrillItemResponse>(`/documents/${encodeURIComponent(documentId)}/drill-items`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateDrillItem(documentId: string, drillItemId: string, payload: Partial<{
+  question: string;
+  expected_answer: string;
+  status: DrillStatus;
+  last_answer: string | null;
+  last_feedback: string | null;
+}>): Promise<DrillItemResponse> {
+  return request<DrillItemResponse>(
+    `/documents/${encodeURIComponent(documentId)}/drill-items/${encodeURIComponent(drillItemId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteDrillItem(documentId: string, drillItemId: string): Promise<{ status: string; trace: LearningTrace }> {
+  return request<{ status: string; trace: LearningTrace }>(
+    `/documents/${encodeURIComponent(documentId)}/drill-items/${encodeURIComponent(drillItemId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function generateDrillFromWeakPoint(documentId: string, weakPointId: string): Promise<DrillItemResponse> {
+  return request<DrillItemResponse>(
+    `/documents/${encodeURIComponent(documentId)}/weak-points/${encodeURIComponent(weakPointId)}/generate-drill`,
     { method: "POST" },
   );
 }

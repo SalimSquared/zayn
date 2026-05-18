@@ -21,8 +21,8 @@ from pydantic import BaseModel
 from typing import Optional
 
 from engine.db import repository
-from engine.storage import artifact_store, document_store, obsidian_workspace
-from engine.assistant import learning_profiles
+from engine.storage import artifact_store, document_store, learning_trace_store, obsidian_workspace
+from engine.assistant import learning_profiles, memory
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompts import build_artifact_system_prompt, build_artifact_user_prompt
@@ -159,6 +159,38 @@ class ArtifactPatchRequest(BaseModel):
 class ExportArtifactRequest(BaseModel):
     write_to_file: bool = False
 
+class WeakPointCreateRequest(BaseModel):
+    title: str
+    description: str = ""
+    status: str = "open"
+    source_conversation_id: Optional[str] = None
+    source_message_ids: list[str] = []
+    source_segment_ids: list[str] = []
+    learning_profile: Optional[str] = None
+    mastery: str = "new"
+    tags: list[str] = []
+
+class WeakPointPatchRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    status: Optional[str] = None
+    mastery: Optional[str] = None
+    tags: Optional[list[str]] = None
+    last_reviewed_at: Optional[str] = None
+
+class DrillItemCreateRequest(BaseModel):
+    weak_point_id: Optional[str] = None
+    question: str
+    expected_answer: str = ""
+    status: str = "queued"
+
+class DrillItemPatchRequest(BaseModel):
+    question: Optional[str] = None
+    expected_answer: Optional[str] = None
+    status: Optional[str] = None
+    last_answer: Optional[str] = None
+    last_feedback: Optional[str] = None
+
 def _document_or_404(document_id: str) -> dict:
     entry = document_store.get_manifest_entry(document_id)
     if entry is not None:
@@ -178,6 +210,116 @@ def _mirror_artifact_if_enabled(document: dict, artifact: dict) -> dict:
         )
         return updated or artifact
     return artifact
+
+def _mirror_trace_if_enabled(document: dict, trace: dict) -> None:
+    obsidian_workspace.mirror_learning_trace(document, trace)
+    workspace = memory.build_workspace_memory(trace["document_id"])
+    obsidian_workspace.mirror_workspace_memory(document, workspace)
+
+@router.get("/{document_id}/learning-traces")
+def get_learning_traces(document_id: str) -> dict:
+    _document_or_404(document_id)
+    return learning_trace_store.get_trace(document_id)
+
+@router.post("/{document_id}/weak-points")
+def create_weak_point(document_id: str, payload: WeakPointCreateRequest) -> dict:
+    document = _document_or_404(document_id)
+    item = learning_trace_store.create_weak_point(
+        document_id,
+        title=payload.title,
+        description=payload.description,
+        status=payload.status,
+        source_conversation_id=payload.source_conversation_id,
+        source_message_ids=payload.source_message_ids,
+        source_segment_ids=payload.source_segment_ids,
+        learning_profile=payload.learning_profile or learning_profiles.get_document_profile_id(document_id),
+        mastery=payload.mastery,
+        tags=payload.tags,
+    )
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "weak_point": item, "trace": trace}
+
+@router.patch("/{document_id}/weak-points/{weak_point_id}")
+def update_weak_point(document_id: str, weak_point_id: str, payload: WeakPointPatchRequest) -> dict:
+    document = _document_or_404(document_id)
+    item = learning_trace_store.update_weak_point(
+        document_id,
+        weak_point_id,
+        payload.model_dump(exclude_none=True),
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Weak point not found.")
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "weak_point": item, "trace": trace}
+
+@router.delete("/{document_id}/weak-points/{weak_point_id}")
+def delete_weak_point(document_id: str, weak_point_id: str) -> dict:
+    document = _document_or_404(document_id)
+    deleted = learning_trace_store.delete_weak_point(document_id, weak_point_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Weak point not found.")
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "trace": trace}
+
+@router.post("/{document_id}/drill-items")
+def create_drill_item(document_id: str, payload: DrillItemCreateRequest) -> dict:
+    document = _document_or_404(document_id)
+    item = learning_trace_store.create_drill_item(
+        document_id,
+        weak_point_id=payload.weak_point_id,
+        question=payload.question,
+        expected_answer=payload.expected_answer,
+        status=payload.status,
+    )
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "drill_item": item, "trace": trace}
+
+@router.patch("/{document_id}/drill-items/{drill_item_id}")
+def update_drill_item(document_id: str, drill_item_id: str, payload: DrillItemPatchRequest) -> dict:
+    document = _document_or_404(document_id)
+    item = learning_trace_store.update_drill_item(
+        document_id,
+        drill_item_id,
+        payload.model_dump(exclude_none=True),
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Drill item not found.")
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "drill_item": item, "trace": trace}
+
+@router.delete("/{document_id}/drill-items/{drill_item_id}")
+def delete_drill_item(document_id: str, drill_item_id: str) -> dict:
+    document = _document_or_404(document_id)
+    deleted = learning_trace_store.delete_drill_item(document_id, drill_item_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Drill item not found.")
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "trace": trace}
+
+@router.post("/{document_id}/weak-points/{weak_point_id}/generate-drill")
+def generate_drill_from_weak_point(document_id: str, weak_point_id: str) -> dict:
+    document = _document_or_404(document_id)
+    trace = learning_trace_store.get_trace(document_id)
+    weak = next((item for item in trace["weak_points"] if item.get("id") == weak_point_id), None)
+    if not weak:
+        raise HTTPException(status_code=404, detail="Weak point not found.")
+    question = f"In your own words, repair this weak point: {weak.get('title')}"
+    expected = weak.get("description") or "Explain the distinction clearly and connect it to the document context."
+    item = learning_trace_store.create_drill_item(
+        document_id,
+        weak_point_id=weak_point_id,
+        question=question,
+        expected_answer=expected,
+    )
+    trace = learning_trace_store.get_trace(document_id)
+    _mirror_trace_if_enabled(document, trace)
+    return {"status": "ok", "drill_item": item, "trace": trace}
 
 @router.get("/{document_id}/artifacts")
 def get_artifacts(

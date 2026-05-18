@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from engine.storage import document_store
 from engine.db import repository
-from engine.storage import conversation_store, obsidian_workspace
+from engine.storage import conversation_store, learning_trace_store, obsidian_workspace
 from engine.assistant import learning_profiles, memory
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
@@ -279,6 +279,8 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         question=payload.question,
         conversation_history=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
         conversation_summary=conversation.get("summary") or "",
+        weak_points=learning_trace_store.open_weak_points(document_id, limit=8),
+        drill_items=learning_trace_store.queued_drills(document_id, limit=5),
         learning_profile_id=profile_id,
         learning_profile_content=profile_content,
     )

@@ -11,7 +11,7 @@ from engine.assistant.providers import (
     generate_chat_response,
     get_assistant_status,
 )
-from engine.storage import artifact_store, conversation_store, workspace_memory
+from engine.storage import artifact_store, conversation_store, learning_trace_store, workspace_memory
 
 logger = logging.getLogger("zayn.memory")
 
@@ -115,6 +115,15 @@ Write the updated compact memory summary."""
 def build_workspace_memory(document_id: str) -> dict[str, Any]:
     conversations = conversation_store.list_conversations(document_id, ensure_default=False)
     artifacts = artifact_store.list_artifacts(document_id)
+    trace = learning_trace_store.get_trace(document_id)
+    weak_points = [
+        item for item in trace.get("weak_points", [])
+        if item.get("status") == "open" and item.get("mastery") != "solid"
+    ]
+    queued_drills = [
+        item for item in trace.get("drill_items", [])
+        if item.get("status") in {"queued", "missed"}
+    ]
 
     lines = [
         "## Document Summary",
@@ -140,6 +149,16 @@ def build_workspace_memory(document_id: str) -> dict[str, Any]:
     else:
         lines.append("- No artifacts yet.")
 
+    lines.extend(["", "## Open Weak Points"])
+    if weak_points:
+        for item in weak_points[:10]:
+            lines.append(f"- {item.get('title')}: {item.get('description', '')[:180]}")
+    else:
+        lines.append("- No open weak points.")
+
+    lines.extend(["", "## Drill Queue"])
+    lines.append(f"- Queued or missed drills: {len(queued_drills)}")
+
     items = []
     for conv in conversations[:12]:
         if conv.get("summary"):
@@ -154,6 +173,13 @@ def build_workspace_memory(document_id: str) -> dict[str, Any]:
             text=f"{artifact.get('title') or 'Untitled'} ({artifact.get('type') or artifact.get('artifact_type')})",
             source_conversation_id=artifact.get("conversation_id"),
             source_message_ids=artifact.get("source_message_ids") or [],
+        ))
+    for weak in weak_points[:10]:
+        items.append(workspace_memory.memory_item(
+            item_type="weak_point",
+            text=f"{weak.get('title')}: {weak.get('description', '')[:200]}",
+            source_conversation_id=weak.get("source_conversation_id"),
+            source_message_ids=weak.get("source_message_ids") or [],
         ))
     return workspace_memory.save_workspace_memory(
         document_id,

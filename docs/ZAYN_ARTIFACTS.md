@@ -13,7 +13,6 @@ Examples:
 - driving lectures
 - claim maps
 - concept maps
-- miss lists
 - study guides
 
 Artifacts are not a separate study dashboard. They are saved results from a document conversation or from a deliberate document-tool action.
@@ -50,6 +49,17 @@ The Artifacts document tool can still generate a structured artifact from curren
 ## Notes
 
 Notes are artifact type `note`. The Notes tool now saves manual notes into the artifact store while still keeping highlights available around selected document segments.
+
+## Miss Lists
+
+Miss Lists are related to artifacts but stored separately as learning traces.
+They track editable weak points and drill items under:
+
+```text
+~/Library/Application Support/com.zayn/data/learning_traces/{document_id}.json
+```
+
+See `docs/ZAYN_MISS_LISTS.md` for the retention workflow.
 
 ## Obsidian Mirroring
 
@@ -93,7 +103,7 @@ Learning profile content is never copied into artifact files. Only the profile i
 
 - richer artifact editing
 - artifact cards that can be inserted back into conversations
-- spaced repetition miss lists
+- spaced repetition from miss lists
 - links across documents
 - artifact search
 - Obsidian backlinks and tags

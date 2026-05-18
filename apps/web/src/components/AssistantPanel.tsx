@@ -11,16 +11,20 @@ import type {
   ArtifactType,
   ConversationMessage,
   ConversationSummaryResponse,
+  DrillItem,
   DocumentLearningProfileResponse,
   LearningProfileId,
   LearningProfilesStatusResponse,
   StudyArtifact,
+  WeakPoint,
   ZaynConversation,
 } from "../types";
 import {
   ApiError,
   createConversation,
   createArtifactFromConversation,
+  createDrillItem,
+  createWeakPoint,
   deleteConversation,
   getConversationMessages,
   getConversationSummary,
@@ -154,6 +158,12 @@ export function AssistantPanel({
   const [savedArtifactsByMessage, setSavedArtifactsByMessage] = useState<
     Record<string, StudyArtifact>
   >({});
+  const [savedWeakPointsByMessage, setSavedWeakPointsByMessage] = useState<
+    Record<string, WeakPoint>
+  >({});
+  const [savedDrillsByMessage, setSavedDrillsByMessage] = useState<
+    Record<string, DrillItem>
+  >({});
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -168,6 +178,8 @@ export function AssistantPanel({
     setMessages([]);
     setSummary(null);
     setSavedArtifactsByMessage({});
+    setSavedWeakPointsByMessage({});
+    setSavedDrillsByMessage({});
     if (documentId) {
       void reloadConversations(documentId);
       void reloadLearningProfiles(documentId);
@@ -432,6 +444,53 @@ export function AssistantPanel({
     }
   }
 
+  async function saveAssistantMessageAsWeakPoint(message: ConversationMessage) {
+    if (!documentId || !activeConversationId) return;
+    setError(null);
+    try {
+      const title = artifactTitleFromMessage(message, "Weak point");
+      const result = await createWeakPoint(documentId, {
+        title,
+        description: message.content.slice(0, 900),
+        source_conversation_id: activeConversationId,
+        source_message_ids: [message.id],
+        source_segment_ids: message.context_segment_ids ?? [],
+        mastery: "new",
+        tags: ["from_zayn"],
+      });
+      setSavedWeakPointsByMessage((current) => ({
+        ...current,
+        [message.id]: result.weak_point,
+      }));
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    }
+  }
+
+  async function makeDrillFromAssistantMessage(message: ConversationMessage) {
+    if (!documentId) return;
+    setError(null);
+    try {
+      const title = artifactTitleFromMessage(message, "Zayn response");
+      const result = await createDrillItem(documentId, {
+        question: `Explain the key idea from "${title}" in your own words.`,
+        expected_answer: message.content.slice(0, 900),
+      });
+      setSavedDrillsByMessage((current) => ({
+        ...current,
+        [message.id]: result.drill_item,
+      }));
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    }
+  }
+
   const latestAssistantMode =
     [...messages].reverse().find((msg) => msg.role === "assistant")?.mode ?? mode;
   const activeFollowUps = FOLLOW_UPS[latestAssistantMode as AssistantMode] ?? FOLLOW_UPS.ask;
@@ -671,6 +730,20 @@ export function AssistantPanel({
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
+                    onClick={() => saveAssistantMessageAsWeakPoint(msg)}
+                  >
+                    Save as Weak Point
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => makeDrillFromAssistantMessage(msg)}
+                  >
+                    Make Drill
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
                     onClick={() => navigator.clipboard.writeText(msg.content)}
                   >
                     Copy Markdown
@@ -694,6 +767,28 @@ export function AssistantPanel({
                       ? "Synced to Obsidian"
                       : "Saved locally"}
                   </span>
+                </div>
+              )}
+              {msg.role === "assistant" && savedWeakPointsByMessage[msg.id] && (
+                <div className="artifact-chat-card">
+                  <div>
+                    <div className="artifact-chat-kicker">Saved weak point</div>
+                    <div className="artifact-chat-title">
+                      {savedWeakPointsByMessage[msg.id].title}
+                    </div>
+                  </div>
+                  <span className="status-pill ok">Miss List</span>
+                </div>
+              )}
+              {msg.role === "assistant" && savedDrillsByMessage[msg.id] && (
+                <div className="artifact-chat-card">
+                  <div>
+                    <div className="artifact-chat-kicker">Queued drill</div>
+                    <div className="artifact-chat-title">
+                      {savedDrillsByMessage[msg.id].question}
+                    </div>
+                  </div>
+                  <span className="status-pill ok">Drill Queue</span>
                 </div>
               )}
             </div>
