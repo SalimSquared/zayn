@@ -84,6 +84,10 @@ def _metadata(conversation: dict[str, Any]) -> dict[str, Any]:
         "created_at": conversation["created_at"],
         "updated_at": conversation["updated_at"],
         "summary": conversation.get("summary"),
+        "summary_updated_at": conversation.get("summary_updated_at"),
+        "memory_items": conversation.get("memory_items") or [],
+        "last_summarized_message_id": conversation.get("last_summarized_message_id"),
+        "last_summarized_at": conversation.get("last_summarized_at"),
         "metadata": conversation.get("metadata") or {},
         "message_count": len(conversation.get("messages") or []),
     }
@@ -121,6 +125,10 @@ def create_conversation(
         "created_at": now,
         "updated_at": now,
         "summary": None,
+        "summary_updated_at": None,
+        "memory_items": [],
+        "last_summarized_message_id": None,
+        "last_summarized_at": None,
         "metadata": metadata or {},
         "messages": [],
     }
@@ -139,6 +147,11 @@ def get_conversation(document_id: str, conversation_id: str) -> dict[str, Any] |
     if data.get("document_id") != document_id:
         return None
     data.setdefault("messages", [])
+    data.setdefault("summary", None)
+    data.setdefault("summary_updated_at", None)
+    data.setdefault("memory_items", [])
+    data.setdefault("last_summarized_message_id", None)
+    data.setdefault("last_summarized_at", None)
     return data
 
 
@@ -239,3 +252,32 @@ def recent_messages(
     if not conversation:
         return []
     return conversation.get("messages", [])[-limit:]
+
+
+def update_conversation_summary(
+    document_id: str,
+    conversation_id: str,
+    *,
+    summary: str,
+    memory_items: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    conversation = get_conversation(document_id, conversation_id)
+    if not conversation:
+        return None
+    now = utc_now_iso()
+    messages = conversation.get("messages") or []
+    conversation["summary"] = summary.strip()
+    conversation["summary_updated_at"] = now
+    conversation["last_summarized_at"] = now
+    conversation["last_summarized_message_id"] = messages[-1]["id"] if messages else None
+    if memory_items is not None:
+        conversation["memory_items"] = memory_items
+    return save_conversation(conversation)
+
+
+def needs_summary(conversation: dict[str, Any], threshold: int = 12) -> bool:
+    messages = conversation.get("messages") or []
+    if len(messages) < threshold:
+        return False
+    last_id = messages[-1].get("id") if messages else None
+    return bool(last_id and conversation.get("last_summarized_message_id") != last_id)

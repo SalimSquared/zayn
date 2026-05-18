@@ -121,6 +121,14 @@ def conversation_markdown(conversation: dict[str, Any], document: dict[str, Any]
         f"Document: {document.get('original_filename') or document.get('title') or conversation['document_id']}",
         "",
     ]
+    if conversation.get("summary"):
+        lines.extend([
+            "## Thread Summary",
+            "",
+            conversation.get("summary", ""),
+            "",
+        ])
+    lines.extend(["## Conversation", ""])
     for message in conversation.get("messages", []):
         speaker = "Zayn" if message.get("role") == "assistant" else message.get("role", "user").title()
         lines.extend([
@@ -186,4 +194,35 @@ def mirror_artifact(document: dict[str, Any], artifact: dict[str, Any]) -> str |
 
     out_path = out_dir / current_name
     out_path.write_text(artifact_store.artifact_markdown(artifact), encoding="utf-8")
+    return str(out_path)
+
+
+def workspace_memory_markdown(document: dict[str, Any], memory: dict[str, Any]) -> str:
+    document_id = document.get("document_id") or document.get("id") or memory.get("document_id", "")
+    lines = [
+        "---",
+        "type: zayn-workspace-memory",
+        f"document_id: {document_id}",
+        f"updated_at: {memory.get('updated_at') or ''}",
+        "---",
+        "",
+        "# Workspace Memory",
+        "",
+        memory.get("summary") or "No workspace memory yet.",
+        "",
+    ]
+    items = memory.get("memory_items") or []
+    if items:
+        lines.extend(["## Memory Items", ""])
+        for item in items:
+            lines.append(f"- **{item.get('type', 'item')}**: {item.get('text', '')}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def mirror_workspace_memory(document: dict[str, Any], memory: dict[str, Any]) -> str | None:
+    base = ensure_document_workspace(document)
+    if base is None:
+        return None
+    out_path = base / "Workspace Memory.md"
+    out_path.write_text(workspace_memory_markdown(document, memory), encoding="utf-8")
     return str(out_path)

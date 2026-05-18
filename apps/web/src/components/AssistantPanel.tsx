@@ -10,6 +10,7 @@ import type {
   AskDocumentResponse,
   ArtifactType,
   ConversationMessage,
+  ConversationSummaryResponse,
   DocumentLearningProfileResponse,
   LearningProfileId,
   LearningProfilesStatusResponse,
@@ -22,9 +23,11 @@ import {
   createArtifactFromConversation,
   deleteConversation,
   getConversationMessages,
+  getConversationSummary,
   getDocumentLearningProfile,
   getLearningProfilesStatus,
   listConversations,
+  refreshConversationSummary,
   updateConversation,
   updateDocumentLearningProfile,
 } from "../api/client";
@@ -145,6 +148,9 @@ export function AssistantPanel({
   const [isLoadingConversation, setIsLoadingConversation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
+  const [summary, setSummary] = useState<ConversationSummaryResponse | null>(null);
+  const [isMemoryOpen, setIsMemoryOpen] = useState(false);
+  const [isRefreshingSummary, setIsRefreshingSummary] = useState(false);
   const [savedArtifactsByMessage, setSavedArtifactsByMessage] = useState<
     Record<string, StudyArtifact>
   >({});
@@ -160,6 +166,7 @@ export function AssistantPanel({
     setActiveConversationId(null);
     setDocumentLearningProfile(null);
     setMessages([]);
+    setSummary(null);
     setSavedArtifactsByMessage({});
     if (documentId) {
       void reloadConversations(documentId);
@@ -173,6 +180,15 @@ export function AssistantPanel({
     getConversationMessages(documentId, activeConversationId)
       .then((res) => {
         setMessages(res.messages);
+        setSummary({
+          document_id: documentId,
+          conversation_id: activeConversationId,
+          summary: res.conversation.summary ?? "",
+          summary_updated_at: res.conversation.summary_updated_at ?? null,
+          last_summarized_message_id: res.conversation.last_summarized_message_id ?? null,
+          message_count: res.messages.length,
+          memory_items: res.conversation.memory_items ?? [],
+        });
         setConversations((current) =>
           current.map((item) =>
             item.id === res.conversation.id ? res.conversation : item,
@@ -237,6 +253,7 @@ export function AssistantPanel({
       setConversations((current) => [res.conversation, ...current]);
       setActiveConversationId(res.conversation.id);
       setMessages([]);
+      setSummary(null);
       setQuestion("");
     } catch (err) {
       setError(messageOf(err));
@@ -293,6 +310,17 @@ export function AssistantPanel({
       if (typeof result !== "string") {
         setMessages(result.messages ?? []);
         if (result.conversation) {
+          setSummary({
+            document_id: documentId,
+            conversation_id: result.conversation.id,
+            summary: result.conversation.summary ?? result.summary ?? "",
+            summary_updated_at: result.conversation.summary_updated_at ?? result.summary_updated_at ?? null,
+            last_summarized_message_id: result.conversation.last_summarized_message_id ?? null,
+            message_count: result.messages?.length ?? result.conversation.message_count ?? 0,
+            memory_items: result.conversation.memory_items ?? [],
+          });
+        }
+        if (result.conversation) {
           const updatedConversation = result.conversation;
           setConversations((current) => {
             const rest = current.filter((item) => item.id !== updatedConversation.id);
@@ -303,6 +331,8 @@ export function AssistantPanel({
       } else {
         const res = await getConversationMessages(documentId, conversationId);
         setMessages(res.messages);
+        const summaryRes = await getConversationSummary(documentId, conversationId);
+        setSummary(summaryRes);
       }
     } catch (err) {
       setError(messageOf(err));
@@ -338,6 +368,30 @@ export function AssistantPanel({
     setMode("ask");
     setQuestion(text);
     window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
+
+  async function handleRefreshSummary() {
+    if (!documentId || !activeConversationId) return;
+    setIsRefreshingSummary(true);
+    setError(null);
+    try {
+      const result = await refreshConversationSummary(documentId, activeConversationId);
+      setSummary(result);
+      if (result.conversation) {
+        setConversations((current) =>
+          current.map((item) =>
+            item.id === result.conversation?.id ? result.conversation : item,
+          ),
+        );
+      }
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    } finally {
+      setIsRefreshingSummary(false);
+    }
   }
 
   function artifactTitleFromMessage(message: ConversationMessage, fallback: string): string {
@@ -460,6 +514,61 @@ export function AssistantPanel({
             Delete
           </button>
         </div>
+
+        <div className="memory-strip">
+          <button
+            type="button"
+            className="memory-chip"
+            onClick={() => setIsMemoryOpen((open) => !open)}
+          >
+            {summary?.summary ? "Memory ready" : "Summary pending"}
+          </button>
+          {summary?.summary_updated_at && (
+            <span className="memory-updated">
+              Updated {new Date(summary.summary_updated_at).toLocaleDateString()}
+            </span>
+          )}
+        </div>
+
+        {isMemoryOpen && (
+          <div className="thread-memory-card">
+            <div className="thread-memory-head">
+              <div>
+                <div className="thread-memory-title">Thread Summary</div>
+                <div className="ws-note">
+                  Zayn uses this quietly so longer chats stay coherent.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={handleRefreshSummary}
+                disabled={isRefreshingSummary}
+              >
+                {isRefreshingSummary ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+            {summary?.summary ? (
+              <>
+                <div className="thread-memory-body">{summary.summary}</div>
+                <div className="chip-row">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => navigator.clipboard.writeText(summary.summary)}
+                  >
+                    Copy summary
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="ws-note">
+                Zayn will summarize longer conversations automatically. You can
+                refresh memory now once this thread has enough context.
+              </p>
+            )}
+          </div>
+        )}
 
         <div className="context-hint">
           {activeSegmentId

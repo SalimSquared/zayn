@@ -1108,6 +1108,55 @@ textarea.field {
   background: var(--gold);
   flex-shrink: 0;
 }
+.memory-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.memory-chip {
+  border: 1px solid #d8c99f;
+  border-radius: 999px;
+  background: #fbf6ea;
+  color: var(--gold-deep);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.memory-updated {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.thread-memory-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: #fbf6ea;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.thread-memory-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.thread-memory-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.thread-memory-body {
+  max-height: 220px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
 
 /* chat / list bubbles */
 .chat-list {

@@ -66,6 +66,25 @@ document workspace `Artifacts/` folder with stable artifact-id filenames. Notes
 are artifact type `note`, so document notes and generated study outputs share
 the same workspace model.
 
+## Memory
+
+Each conversation can keep a compact thread summary so long chats remain useful
+without sending the full transcript into every future LLM call.
+
+Document-level memory lives under:
+
+```text
+~/Library/Application Support/com.zayn/data/workspace_memory/{document_id}.json
+```
+
+When Obsidian writing is enabled, Zayn mirrors this as:
+
+```text
+{Obsidian Vault}/Documents/{document}/Workspace Memory.md
+```
+
+Conversation Markdown also includes a `Thread Summary` section when available.
+
 ## Why This Matters
 
 Zayn should feel less like one chat box and more like a document-aware study

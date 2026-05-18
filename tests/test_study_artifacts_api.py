@@ -1,12 +1,16 @@
 """Tests for Study Artifacts API."""
 
 import sys
+import tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import os
 from unittest import mock
 from fastapi.testclient import TestClient
+
+_TEST_DATA_DIR = tempfile.TemporaryDirectory()
+os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
 
 from engine.api.main import app
 from engine.db.schema import init_db

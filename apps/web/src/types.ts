@@ -287,6 +287,8 @@ export interface AskDocumentResponse {
   messages?: ConversationMessage[];
   user_message?: ConversationMessage;
   assistant_message?: ConversationMessage;
+  summary?: string;
+  summary_updated_at?: string | null;
   learning_profile?: LearningProfileId;
   active_segment_id?: string;
   context_segment_ids: string[];
@@ -328,9 +330,41 @@ export interface ZaynConversation {
   created_at: string;
   updated_at: string;
   summary?: string | null;
+  summary_updated_at?: string | null;
+  memory_items?: MemoryItem[];
+  last_summarized_message_id?: string | null;
+  last_summarized_at?: string | null;
   metadata?: Record<string, unknown>;
   message_count?: number;
   messages?: ConversationMessage[];
+}
+
+export interface MemoryItem {
+  id: string;
+  type: "concept" | "question" | "weak_point" | "artifact" | "insight" | "todo" | string;
+  text: string;
+  source_conversation_id?: string | null;
+  source_message_ids?: string[];
+  created_at: string;
+}
+
+export interface ConversationSummaryResponse {
+  status?: string;
+  document_id: string;
+  conversation_id: string;
+  conversation?: ZaynConversation;
+  summary: string;
+  summary_updated_at: string | null;
+  last_summarized_message_id?: string | null;
+  message_count?: number;
+  memory_items: MemoryItem[];
+}
+
+export interface WorkspaceMemoryResponse {
+  document_id: string;
+  summary: string;
+  memory_items: MemoryItem[];
+  updated_at: string | null;
 }
 
 export interface ConversationMessage {

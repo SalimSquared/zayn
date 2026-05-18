@@ -1,6 +1,8 @@
 # Zayn Artifacts
 
 Artifacts are durable outputs created from work with a document and Zayn conversation.
+They also feed document workspace memory, so Zayn can remember which outputs
+were created without rereading every conversation turn.
 
 Examples:
 

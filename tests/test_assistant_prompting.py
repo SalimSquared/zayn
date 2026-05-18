@@ -50,6 +50,7 @@ def main() -> int:
         document_title="Cell Signaling",
         context_text="[p1_s1] Mechanism describes how a process happens.",
         question="I don't get mechanism versus regulation.",
+        conversation_summary="## Thread focus\nMechanism confusion",
         learning_profile_id="deep_learning",
         learning_profile_content="Prefer causal maps and active recall repair.",
     )
@@ -63,6 +64,8 @@ def main() -> int:
     check("user prompt includes document title", "Cell Signaling" in user_prompt)
     check("user prompt preserves messy question",
           "mechanism versus regulation" in user_prompt)
+    check("user prompt includes thread memory", "Mechanism confusion" in user_prompt)
+    check("thread memory is marked silent", "Use this memory silently" in user_prompt)
 
     print()
     failed = [name for name, ok in results if not ok]

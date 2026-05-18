@@ -99,6 +99,21 @@ def main() -> int:
     check("ask response includes learning profile",
           body.get("learning_profile") in {"deep_learning", "academic_study"})
 
+    with mock.patch(
+        "engine.assistant.memory.generate_chat_response",
+        return_value="## Thread focus\n\nBenefit of structured study.",
+    ):
+        resp = client.post(
+            f"/documents/{doc_id}/conversations/{conv_id}/summary",
+            json={"force": True},
+        )
+    check("refresh summary returns 200", resp.status_code == 200)
+    check("summary response has content", bool(resp.json().get("summary")))
+
+    resp = client.post(f"/documents/{doc_id}/workspace-memory/refresh")
+    check("workspace memory refresh returns 200", resp.status_code == 200)
+    check("workspace memory includes summary", "summary" in resp.json().get("memory", {}))
+
     resp = client.post(f"/documents/{doc_id}/conversations", json={"title": "Second line"})
     check("create second conversation returns 200", resp.status_code == 200)
     second_id = resp.json()["conversation"]["id"]

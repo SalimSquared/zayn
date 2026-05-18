@@ -20,6 +20,7 @@ import type {
   ReadingProgress,
   AssistantMessage,
   ConversationMessagesResponse,
+  ConversationSummaryResponse,
   ConversationsResponse,
   ZaynConversation,
   DocumentLearningProfileResponse,
@@ -41,6 +42,7 @@ import type {
   TtsBenchmarkRequest,
   TtsBenchmarkResponse,
   TtsStatusResponse,
+  WorkspaceMemoryResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -323,6 +325,42 @@ export function getConversationMessages(
 ): Promise<ConversationMessagesResponse> {
   return request<ConversationMessagesResponse>(
     `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+  );
+}
+
+export function getConversationSummary(
+  documentId: string,
+  conversationId: string,
+): Promise<ConversationSummaryResponse> {
+  return request<ConversationSummaryResponse>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}/summary`,
+  );
+}
+
+export function refreshConversationSummary(
+  documentId: string,
+  conversationId: string,
+): Promise<ConversationSummaryResponse> {
+  return request<ConversationSummaryResponse>(
+    `/documents/${encodeURIComponent(documentId)}/conversations/${encodeURIComponent(conversationId)}/summary`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force: true }),
+    },
+  );
+}
+
+export function getWorkspaceMemory(documentId: string): Promise<WorkspaceMemoryResponse> {
+  return request<WorkspaceMemoryResponse>(
+    `/documents/${encodeURIComponent(documentId)}/workspace-memory`,
+  );
+}
+
+export function refreshWorkspaceMemory(documentId: string): Promise<{ status: string; memory: WorkspaceMemoryResponse }> {
+  return request<{ status: string; memory: WorkspaceMemoryResponse }>(
+    `/documents/${encodeURIComponent(documentId)}/workspace-memory/refresh`,
+    { method: "POST" },
   );
 }
 

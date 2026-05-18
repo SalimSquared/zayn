@@ -113,6 +113,7 @@ def build_assistant_prompts(
     context_text: str,
     question: str | None = None,
     conversation_history: list[dict] | None = None,
+    conversation_summary: str | None = None,
     learning_profile_id: str = "deep_learning",
     learning_profile_content: str = "",
 ) -> tuple[str, str, str]:
@@ -132,6 +133,16 @@ def build_assistant_prompts(
         "---",
         "",
     ]
+    if conversation_summary and conversation_summary.strip():
+        user_lines.extend([
+            "Thread memory summary:",
+            "---",
+            conversation_summary.strip(),
+            "---",
+            "",
+            "Use this memory silently for continuity. Do not announce it.",
+            "",
+        ])
     if conversation_history:
         user_lines.extend(["Recent conversation:", "---"])
         for message in conversation_history[-10:]:

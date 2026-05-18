@@ -113,6 +113,27 @@ def main() -> int:
         check("artifact markdown records learning profile",
               "learning_profile: deep_learning" in artifact_md)
 
+        memory = {
+            "document_id": "doc_123",
+            "summary": "## Document Summary\n\nA compact memory.",
+            "memory_items": [
+                {"type": "insight", "text": "Key idea", "created_at": "now"}
+            ],
+            "updated_at": "2026-05-17T12:03:00+00:00",
+        }
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True),
+        ):
+            memory_path = obsidian_workspace.mirror_workspace_memory(document, memory)
+        memory_out = Path(memory_path)
+        check("workspace memory markdown is written", memory_out.exists())
+        memory_md = memory_out.read_text(encoding="utf-8")
+        check("workspace memory frontmatter is safe",
+              "type: zayn-workspace-memory" in memory_md)
+        check("workspace memory omits private profile content",
+              "User learning-profile Markdown" not in memory_md)
+
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault, enabled=False),

@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from engine.storage import document_store
 from engine.db import repository
 from engine.storage import conversation_store, obsidian_workspace
-from engine.assistant import learning_profiles
+from engine.assistant import learning_profiles, memory
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
@@ -48,6 +48,9 @@ class LearningProfilePatchRequest(BaseModel):
     default_learning_profile: str | None = None
     deep_learning_path: str | None = None
     academic_study_path: str | None = None
+
+class ConversationSummaryPatchRequest(BaseModel):
+    force: bool = True
 
 @router.get("/assistant/status")
 def assistant_status() -> dict:
@@ -97,6 +100,8 @@ def _mirror_if_enabled(document: dict, conversation: dict) -> None:
         doc = dict(document)
         doc["learning_profile"] = conversation.get("metadata", {}).get("learning_profile", "")
         obsidian_workspace.mirror_conversation(doc, conversation)
+        workspace = memory.build_workspace_memory(conversation["document_id"])
+        obsidian_workspace.mirror_workspace_memory(doc, workspace)
     except Exception:  # noqa: BLE001
         logger.exception("Failed to mirror conversation to Obsidian")
 
@@ -167,6 +172,60 @@ def get_conversation_messages(document_id: str, conversation_id: str) -> dict:
         "messages": conversation.get("messages", []),
     }
 
+@router.get("/documents/{document_id}/conversations/{conversation_id}/summary")
+def get_conversation_summary(document_id: str, conversation_id: str) -> dict:
+    _document_or_404(document_id)
+    conversation = conversation_store.get_conversation(document_id, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {
+        "document_id": document_id,
+        "conversation_id": conversation_id,
+        "summary": conversation.get("summary") or "",
+        "summary_updated_at": conversation.get("summary_updated_at"),
+        "last_summarized_message_id": conversation.get("last_summarized_message_id"),
+        "message_count": len(conversation.get("messages") or []),
+        "memory_items": conversation.get("memory_items") or [],
+    }
+
+@router.post("/documents/{document_id}/conversations/{conversation_id}/summary")
+async def refresh_conversation_summary(
+    document_id: str,
+    conversation_id: str,
+    payload: ConversationSummaryPatchRequest = Body(default=ConversationSummaryPatchRequest()),
+) -> dict:
+    document = _document_or_404(document_id)
+    conversation = conversation_store.get_conversation(document_id, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    conversation = await memory.summarize_conversation(conversation, force=payload.force)
+    _mirror_if_enabled(document, conversation)
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        "conversation_id": conversation_id,
+        "conversation": conversation,
+        "summary": conversation.get("summary") or "",
+        "summary_updated_at": conversation.get("summary_updated_at"),
+        "memory_items": conversation.get("memory_items") or [],
+    }
+
+@router.get("/documents/{document_id}/workspace-memory")
+def get_document_workspace_memory(document_id: str) -> dict:
+    _document_or_404(document_id)
+    from engine.storage import workspace_memory
+    return workspace_memory.get_workspace_memory(document_id)
+
+@router.post("/documents/{document_id}/workspace-memory/refresh")
+def refresh_document_workspace_memory(document_id: str) -> dict:
+    document = _document_or_404(document_id)
+    workspace = memory.build_workspace_memory(document_id)
+    try:
+        obsidian_workspace.mirror_workspace_memory(document, workspace)
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to mirror workspace memory")
+    return {"status": "ok", "memory": workspace}
+
 @router.post("/documents/{document_id}/ask")
 async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     """Ask the assistant a question about the document."""
@@ -218,7 +277,8 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         document_title=document_title,
         context_text=context_text,
         question=payload.question,
-        conversation_history=conversation.get("messages", [])[-10:],
+        conversation_history=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
+        conversation_summary=conversation.get("summary") or "",
         learning_profile_id=profile_id,
         learning_profile_content=profile_content,
     )
@@ -260,6 +320,10 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         metadata={"learning_profile": profile_id},
     )
     conversation = conversation_store.get_conversation(document_id, conversation["id"])
+    try:
+        conversation = await memory.summarize_conversation(conversation, force=False)
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to update conversation memory")
     _mirror_if_enabled(entry, conversation)
 
     return {
@@ -272,6 +336,8 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "messages": conversation.get("messages", []),
         "user_message": user_message,
         "assistant_message": assistant_message,
+        "summary": conversation.get("summary") or "",
+        "summary_updated_at": conversation.get("summary_updated_at"),
         "learning_profile": profile_id,
         "active_segment_id": payload.active_segment_id,
         "context_segment_ids": included_ids,
