@@ -36,10 +36,7 @@ import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { SearchPanel } from "./components/SearchPanel";
-import { StudyNotesPanel } from "./components/StudyNotesPanel";
-import { StudyArtifactsPanel } from "./components/StudyArtifactsPanel";
-import { MissListPanel } from "./components/MissListPanel";
+import { NotebookPanel, type NotebookTab } from "./components/NotebookPanel";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -48,14 +45,11 @@ const SKIP_REASON_LABELS: Record<string, string> = {
   empty_after_filtering: "Emptied by filters",
 };
 
-type DocumentTool = "reading_setup" | "search" | "notes" | "artifacts" | "miss_list";
+type DocumentTool = "reading_setup" | "notebook";
 
 const DOCUMENT_TOOL_TITLES: Record<DocumentTool, string> = {
   reading_setup: "Reading Setup",
-  search: "Search Document",
-  notes: "Notes & Highlights",
-  artifacts: "Artifacts",
-  miss_list: "Miss List",
+  notebook: "Notebook",
 };
 
 function skipReasonSummary(reasons: Record<string, number>): string {
@@ -122,6 +116,8 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [openDocumentTool, setOpenDocumentTool] =
     useState<DocumentTool | null>(null);
+  const [notebookTab, setNotebookTab] = useState<NotebookTab>("search");
+  const [isZaynOpen, setIsZaynOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
@@ -230,6 +226,8 @@ export default function App() {
       [documentId]: false,
     }));
     setErrorMessage(null);
+    setIsZaynOpen(false);
+    setOpenDocumentTool(null);
     setIsLoadingSegments(true);
     setIsAuditing(true);
     try {
@@ -457,16 +455,20 @@ export default function App() {
         onSelectSegment={playback.selectSegment}
         highlights={highlights}
         onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
-        onOpenSearch={() => setOpenDocumentTool("search")}
-        onOpenNotes={() => setOpenDocumentTool("notes")}
-        onOpenArtifacts={() => setOpenDocumentTool("artifacts")}
-        onOpenMissList={() => setOpenDocumentTool("miss_list")}
+        onOpenNotebook={() => {
+          setNotebookTab("search");
+          setOpenDocumentTool("notebook");
+        }}
+        onOpenZayn={() => setIsZaynOpen(true)}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
         documentId={selectedDocumentId}
         activeSegmentId={playback.activeSegmentId}
         assistantStatus={assistantStatus}
+        isOpen={isZaynOpen}
+        onOpen={() => setIsZaynOpen(true)}
+        onClose={() => setIsZaynOpen(false)}
         onAsk={handleAsk}
       />
       <PlaybackBar playback={playback} />
@@ -546,31 +548,19 @@ export default function App() {
                   isSettingUpDocling={isSettingUpDocling}
                 />
               )}
-              {openDocumentTool === "search" && (
-                <SearchPanel
+              {openDocumentTool === "notebook" && (
+                <NotebookPanel
                   documentId={selectedDocumentId}
-                  onSelectResult={(segmentId) => {
+                  activeSegmentId={playback.activeSegmentId}
+                  activeTab={notebookTab}
+                  highlights={highlights}
+                  onTabChange={setNotebookTab}
+                  onHighlightsChange={setHighlights}
+                  onSelectSearchResult={(segmentId) => {
                     playback.selectSegment(segmentId);
                     closeDocumentTool();
                   }}
                 />
-              )}
-              {openDocumentTool === "notes" && (
-                <StudyNotesPanel
-                  documentId={selectedDocumentId}
-                  activeSegmentId={playback.activeSegmentId}
-                  highlights={highlights}
-                  onHighlightsChange={setHighlights}
-                />
-              )}
-              {openDocumentTool === "artifacts" && (
-                <StudyArtifactsPanel
-                  documentId={selectedDocumentId}
-                  activeSegmentId={playback.activeSegmentId}
-                />
-              )}
-              {openDocumentTool === "miss_list" && (
-                <MissListPanel documentId={selectedDocumentId} />
               )}
             </div>
           </section>

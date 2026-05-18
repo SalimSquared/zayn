@@ -22,10 +22,8 @@ interface ReaderViewProps {
   onSelectSegment: (segmentId: string) => void;
   highlights?: Highlight[];
   onOpenReadingSetup?: () => void;
-  onOpenSearch?: () => void;
-  onOpenNotes?: () => void;
-  onOpenArtifacts?: () => void;
-  onOpenMissList?: () => void;
+  onOpenNotebook?: () => void;
+  onOpenZayn?: () => void;
 }
 
 interface BlockGroup {
@@ -86,10 +84,8 @@ export function ReaderView({
   onSelectSegment,
   highlights = [],
   onOpenReadingSetup,
-  onOpenSearch,
-  onOpenNotes,
-  onOpenArtifacts,
-  onOpenMissList,
+  onOpenNotebook,
+  onOpenZayn,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -161,38 +157,24 @@ export function ReaderView({
             <div className="reader-tools" aria-label="Document tools">
               <button
                 type="button"
-                className="reader-tool-btn primary"
+                className="reader-tool-btn"
                 onClick={onOpenReadingSetup}
               >
-                Reading Setup
+                Setup
               </button>
               <button
                 type="button"
                 className="reader-tool-btn"
-                onClick={onOpenSearch}
+                onClick={onOpenNotebook}
               >
-                Search
+                Notebook
               </button>
               <button
                 type="button"
-                className="reader-tool-btn"
-                onClick={onOpenNotes}
+                className="reader-tool-btn primary"
+                onClick={onOpenZayn}
               >
-                Notes
-              </button>
-              <button
-                type="button"
-                className="reader-tool-btn"
-                onClick={onOpenArtifacts}
-              >
-                Artifacts
-              </button>
-              <button
-                type="button"
-                className="reader-tool-btn"
-                onClick={onOpenMissList}
-              >
-                Miss List
+                Zayn
               </button>
             </div>
           </div>
