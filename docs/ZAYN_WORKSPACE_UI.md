@@ -15,6 +15,23 @@ When a document is open, the right panel is dedicated to Zayn conversations. It 
 
 Visible learning or study modes are intentionally de-emphasized. Zayn should infer whether the user wants explanation, drilling, notes, source-checking, or a listenable lecture from the natural question and the selected learning profile.
 
+## Zayn Drawer
+
+The Zayn drawer should feel like a companion, not a settings form.
+
+The drawer hierarchy is:
+
+- compact Zayn header with a small close control
+- subtle context chips for document context, learning lens, and memory
+- compact conversation switcher with new chat as a small action
+- rename/delete hidden behind a small menu
+- message timeline as the main visual area
+- bottom-anchored composer for typed or Wispr Flow dictated input
+
+Empty chats show a calm centered state with a few natural starter prompts. Assistant message actions remain available, but they live behind a compact message menu so saved notes, artifacts, weak points, and drills do not visually crowd the conversation.
+
+The composer is intentionally sticky at the bottom of the drawer. It supports Enter to send and Shift+Enter for new lines, with only a small Wispr Flow hint below the input.
+
 ## Reading Setup
 
 The old Clean workspace is now a reader toolbar action named **Reading Setup**.

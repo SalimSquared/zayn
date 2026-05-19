@@ -36,9 +36,12 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
       {props.isOpen && (
         <aside className="workspace zayn-drawer" aria-label="Zayn conversation">
           <div className="drawer-head">
-            <div>
-              <div className="drawer-kicker">Document companion</div>
-              <div className="drawer-title">Zayn</div>
+            <div className="drawer-brand">
+              <div className="drawer-mark" aria-hidden="true">Z</div>
+              <div>
+                <div className="drawer-title">Zayn</div>
+                <div className="drawer-kicker">Document companion</div>
+              </div>
             </div>
             <button
               type="button"
@@ -46,7 +49,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
               onClick={props.onClose}
               aria-label="Close Zayn"
             >
-              ×
+              <span aria-hidden="true">×</span>
             </button>
           </div>
           {!props.documentSelected ? (

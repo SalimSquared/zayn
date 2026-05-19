@@ -494,16 +494,24 @@ export function AssistantPanel({
   const latestAssistantMode =
     [...messages].reverse().find((msg) => msg.role === "assistant")?.mode ?? mode;
   const activeFollowUps = FOLLOW_UPS[latestAssistantMode as AssistantMode] ?? FOLLOW_UPS.ask;
-  const activeConversation = conversations.find((item) => item.id === activeConversationId);
+  const selectedLensLabel =
+    documentLearningProfile?.selected_profile === "academic_study"
+      ? learningProfiles?.profiles.academic_study.label ?? "Academic Study"
+      : learningProfiles?.profiles.deep_learning.label ?? "Deep Learning";
+  const contextLabel = activeSegmentId ? "Selected passage" : "Current document";
+
+  function fillPrompt(text: string) {
+    setQuestion(text);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  }
 
   if (!status?.configured) {
     return (
-      <section className="ws-card zayn-card">
-        <div className="ws-card-head">
-          <span className="ws-card-title">Zayn</span>
-        </div>
-        <div className="ws-card-body">
-          <p className="ws-note">
+      <section className="zayn-panel zayn-panel-unconfigured">
+        <div className="zayn-empty-state">
+          <div className="zayn-empty-mark" aria-hidden="true">Z</div>
+          <h3>Zayn is waiting for an LLM</h3>
+          <p>
             The assistant is not configured yet. Add an LLM provider and API
             key in Settings to ask Zayn about this document.
           </p>
@@ -513,18 +521,43 @@ export function AssistantPanel({
   }
 
   return (
-    <section className="ws-card zayn-card">
-      <div className="ws-card-head">
-        <span className="ws-card-title">Zayn</span>
-      </div>
-      <div className="ws-card-body">
-        <div className="settings-field">
-          <span className="field-label">Conversation</span>
+    <section className="zayn-panel">
+      <div className="zayn-panel-top">
+        <div className="zayn-context-strip" aria-label="Current Zayn context">
+          <span className="zayn-chip">Context: {contextLabel}</span>
+          <label className="zayn-chip zayn-chip-select">
+            <span>Lens:</span>
+            <select
+              value={documentLearningProfile?.selected_profile ?? "deep_learning"}
+              onChange={(event) =>
+                handleLearningProfileChange(event.target.value as LearningProfileId)}
+              disabled={isAsking}
+              aria-label={`Learning lens: ${selectedLensLabel}`}
+            >
+              <option value="deep_learning">
+                {learningProfiles?.profiles.deep_learning.label ?? "Deep Learning"}
+              </option>
+              <option value="academic_study">
+                {learningProfiles?.profiles.academic_study.label ?? "Academic Study"}
+              </option>
+            </select>
+          </label>
+          <button
+            type="button"
+            className="zayn-chip zayn-chip-button"
+            onClick={() => setIsMemoryOpen((open) => !open)}
+          >
+            {summary?.summary ? "Memory ready" : "Memory pending"}
+          </button>
+        </div>
+
+        <div className="zayn-thread-row">
           <select
-            className="field"
+            className="zayn-thread-select"
             value={activeConversationId ?? ""}
             onChange={(event) => setActiveConversationId(event.target.value || null)}
             disabled={isAsking || isLoadingConversation}
+            aria-label="Conversation"
           >
             {conversations.map((conversation) => (
               <option key={conversation.id} value={conversation.id}>
@@ -532,61 +565,35 @@ export function AssistantPanel({
               </option>
             ))}
           </select>
-        </div>
-
-        <label className="settings-field">
-          <span className="field-label">Learning lens</span>
-          <select
-            className="field"
-            value={documentLearningProfile?.selected_profile ?? "deep_learning"}
-            onChange={(event) =>
-              handleLearningProfileChange(event.target.value as LearningProfileId)}
+          <button
+            type="button"
+            className="zayn-icon-btn"
+            onClick={handleNewChat}
             disabled={isAsking}
+            aria-label="New chat"
+            title="New chat"
           >
-            <option value="deep_learning">
-              {learningProfiles?.profiles.deep_learning.label ?? "Deep Learning"}
-            </option>
-            <option value="academic_study">
-              {learningProfiles?.profiles.academic_study.label ?? "Academic Study"}
-            </option>
-          </select>
-        </label>
-
-        <div className="chip-row">
-          <button type="button" className="btn btn-sm" onClick={handleNewChat} disabled={isAsking}>
-            New chat
+            +
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={handleRenameChat}
-            disabled={isAsking || !activeConversationId}
-          >
-            Rename
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={handleDeleteChat}
-            disabled={isAsking || !activeConversationId}
-          >
-            Delete
-          </button>
-        </div>
-
-        <div className="memory-strip">
-          <button
-            type="button"
-            className="memory-chip"
-            onClick={() => setIsMemoryOpen((open) => !open)}
-          >
-            {summary?.summary ? "Memory ready" : "Summary pending"}
-          </button>
-          {summary?.summary_updated_at && (
-            <span className="memory-updated">
-              Updated {new Date(summary.summary_updated_at).toLocaleDateString()}
-            </span>
-          )}
+          <details className="zayn-more-menu">
+            <summary aria-label="Conversation actions">...</summary>
+            <div className="zayn-menu-popover">
+              <button
+                type="button"
+                onClick={handleRenameChat}
+                disabled={isAsking || !activeConversationId}
+              >
+                Rename chat
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteChat}
+                disabled={isAsking || !activeConversationId}
+              >
+                Delete chat
+              </button>
+            </div>
+          </details>
         </div>
 
         {isMemoryOpen && (
@@ -628,69 +635,68 @@ export function AssistantPanel({
             )}
           </div>
         )}
+      </div>
 
-        <div className="context-hint">
-          {activeSegmentId
-            ? "Context: selected passage"
-            : "Context: current document"}
-        </div>
-
-        <form onSubmit={handleSend} className="ask-form">
-          <textarea
-            ref={inputRef}
-            className="field field-textarea"
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                void handleAsk(mode, question);
-              }
-            }}
-            placeholder="Ask Zayn about this document, or dictate with Wispr Flow..."
-            disabled={isAsking}
-            rows={4}
-          />
-          <div className="context-hint">
-            Tip: dictate into this box with Wispr Flow. Shift+Enter adds a new line.
+      {error && (
+        <div className="zayn-inline-error">
+          <div>{error}</div>
+          <div className="ws-note">
+            Check Settings → Assistant and use Test connection.
           </div>
+          {errorDetails && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => navigator.clipboard.writeText(errorDetails)}
+            >
+              Copy error details
+            </button>
+          )}
+        </div>
+      )}
 
-          <button
-            type="submit"
-            className="btn btn-accent btn-block"
-            disabled={isAsking || !question.trim()}
-          >
-            {isAsking ? "Working..." : "Send to Zayn"}
-          </button>
-        </form>
-
+      <div className="zayn-timeline">
         {error && (
-          <div className="inline-error">
-            <div>{error}</div>
-            <div className="ws-note">
-              Check Settings → Assistant and use Test connection.
-            </div>
-            {errorDetails && (
+          <div className="zayn-timeline-spacer" aria-hidden="true" />
+        )}
+        {messages.length === 0 && !isAsking && !isLoadingConversation && (
+          <div className="zayn-empty-state">
+            <div className="zayn-empty-mark" aria-hidden="true">Z</div>
+            <h3>Start a thread with Zayn</h3>
+            <p>
+              Ask about this document, challenge an argument, turn a section into notes,
+              or dictate a question with Wispr Flow.
+            </p>
+            <div className="zayn-suggestion-row">
               <button
                 type="button"
-                className="btn btn-sm"
-                onClick={() => navigator.clipboard.writeText(errorDetails)}
+                onClick={() => fillPrompt("What is this document really about?")}
               >
-                Copy error details
+                What is this really about?
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => fillPrompt("Explain the selected passage in plain language.")}
+              >
+                Explain selected passage
+              </button>
+              <button
+                type="button"
+                onClick={() => fillPrompt("Make this into concise Obsidian-style notes.")}
+              >
+                Make notes
+              </button>
+              <button
+                type="button"
+                onClick={() => fillPrompt("What should I pay attention to while reading this?")}
+              >
+                What matters here?
+              </button>
+            </div>
           </div>
         )}
-
+        {isLoadingConversation && <p className="list-empty">Loading chat...</p>}
         <div className="chat-list">
-          {messages.length === 0 && !isAsking && !isLoadingConversation && (
-            <p className="list-empty">
-              {activeConversation?.title && activeConversation.title !== "New chat"
-                ? "This chat is empty."
-                : "Start a separate line of thought for this document."}
-            </p>
-          )}
-          {isLoadingConversation && <p className="list-empty">Loading chat...</p>}
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -712,43 +718,41 @@ export function AssistantPanel({
                   </div>
                 )}
               {msg.role === "assistant" && (
-                <div className="message-actions">
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
-                  >
-                    Save as Note
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
-                  >
-                    Save as Artifact
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => saveAssistantMessageAsWeakPoint(msg)}
-                  >
-                    Save as Weak Point
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => makeDrillFromAssistantMessage(msg)}
-                  >
-                    Make Drill
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => navigator.clipboard.writeText(msg.content)}
-                  >
-                    Copy Markdown
-                  </button>
-                </div>
+                <details className="message-actions-menu">
+                  <summary aria-label="Message actions">...</summary>
+                  <div className="zayn-menu-popover message-menu-popover">
+                    <button
+                      type="button"
+                      onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
+                    >
+                      Save as Note
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
+                    >
+                      Save as Artifact
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => saveAssistantMessageAsWeakPoint(msg)}
+                    >
+                      Save as Weak Point
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => makeDrillFromAssistantMessage(msg)}
+                    >
+                      Make Drill
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard.writeText(msg.content)}
+                    >
+                      Copy Markdown
+                    </button>
+                  </div>
+                </details>
               )}
               {msg.role === "assistant" && savedArtifactsByMessage[msg.id] && (
                 <div className="artifact-chat-card">
@@ -807,12 +811,11 @@ export function AssistantPanel({
         </div>
 
         {messages.some((msg) => msg.role === "assistant") && !isAsking && (
-          <div className="chip-row">
+          <div className="zayn-followups">
             {activeFollowUps.map((action) => (
               <button
                 key={`${action.mode}-${action.label}`}
                 type="button"
-                className="btn btn-sm"
                 onClick={() => queueFollowUp(action.mode, action.text)}
               >
                 {action.label}
@@ -821,6 +824,36 @@ export function AssistantPanel({
           </div>
         )}
       </div>
+
+      <form onSubmit={handleSend} className="zayn-composer">
+        <div className="zayn-composer-box">
+          <textarea
+            ref={inputRef}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                void handleAsk(mode, question);
+              }
+            }}
+            placeholder="Ask Zayn about this document..."
+            disabled={isAsking}
+            rows={3}
+          />
+          <button
+            type="submit"
+            className="zayn-send-btn"
+            disabled={isAsking || !question.trim()}
+            aria-label="Send to Zayn"
+          >
+            {isAsking ? "..." : "↑"}
+          </button>
+        </div>
+        <div className="zayn-composer-hint">
+          Shift+Enter for newline · Works with Wispr Flow
+        </div>
+      </form>
     </section>
   );
 }
