@@ -51,11 +51,19 @@ The UI displays a compact card with:
 Confirming creates a local task and marks the action completed. Dismissing marks
 the action canceled.
 
+Editing an action opens the same focused Task Composer used by Command Center,
+prefilled from the action payload. This keeps Zayn from silently turning vague
+phrasing into a task without giving Salim a chance to adjust the title, priority,
+due date, reminder, and notes.
+
 ## Manual Message Actions
 
 Message menus can create a task or follow-up from either a user or assistant
 message. Assistant messages also keep existing note, artifact, weak point, drill,
 and copy actions.
+
+Task/follow-up message actions open Task Composer rather than creating
+immediately.
 
 ## Obsidian Mirroring
 

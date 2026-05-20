@@ -216,6 +216,17 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [successMessage]);
 
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setIsCommandOpen(true);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   const openDocument = useCallback(async (documentId: string) => {
     setSelectedDocumentId(documentId);
     setSegments([]);
@@ -522,6 +533,7 @@ export default function App() {
 
       {isCommandOpen && (
         <CommandModal
+          documentId={selectedDocumentId}
           onClose={() => setIsCommandOpen(false)}
           onOpenBriefing={() => {
             setIsCommandOpen(false);
@@ -543,6 +555,10 @@ export default function App() {
             setIsCommandOpen(false);
             const recent = documents[0]?.document_id;
             if (recent) void openDocument(recent);
+          }}
+          onOpenSettings={() => {
+            setIsCommandOpen(false);
+            setIsSettingsOpen(true);
           }}
         />
       )}

@@ -295,6 +295,8 @@ export interface AskDocumentResponse {
   retrieval_used: boolean;
   retrieved_segment_ids: string[];
   proposed_actions?: ZaynAction[];
+  router_intents?: string[];
+  context_trace?: ZaynContextTrace;
   provider: string;
   model: string;
 }
@@ -678,6 +680,22 @@ export interface StudyArtifact {
   metadata?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+export interface ZaynContextTrace {
+  router_intents: string[];
+  included_context: Record<string, boolean>;
+  document_context_count: number;
+  recent_message_count: number;
+  personal_context_used: boolean;
+  learning_profile_id: LearningProfileId | string;
+  tasks_included_count: number;
+  weak_points_included_count: number;
+  drill_items_included_count?: number;
+  briefing_context_included: boolean;
+  obsidian_search_results_count: number;
+  obsidian_search_error?: boolean;
+  proposed_actions_count: number;
 }
 
 export interface CreateArtifactRequest {

@@ -64,6 +64,15 @@ It detects:
 The router returns intent labels and a bounded context bundle. It does not call
 an LLM and does not expose router internals in the UI.
 
+## Tool Trace
+
+Assistant responses can now include a safe collapsed trace showing which broad
+context/tool categories Zayn used. This is transparency, not debugging noise.
+The trace only contains counts and booleans: document segments, thread memory,
+personal context used, learning lens id, task count, weak point count, Obsidian
+result count, and action proposal count. It never includes raw prompts, API
+keys, or private profile text.
+
 ## Context Bundle
 
 The assistant context bundle can contain:

@@ -1715,6 +1715,33 @@ textarea.field {
   font-style: italic;
   color: var(--text-faint);
 }
+.tool-trace {
+  margin-top: 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: rgba(233, 226, 212, 0.035);
+  overflow: hidden;
+}
+.tool-trace > summary {
+  cursor: pointer;
+  padding: 7px 9px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.tool-trace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  padding: 0 9px 9px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+.tool-trace-grid strong {
+  color: var(--text-soft);
+  font-weight: 700;
+  text-align: right;
+}
 .message-actions-menu {
   position: absolute;
   top: 8px;
@@ -1878,6 +1905,33 @@ textarea.field {
   border-radius: var(--r-sm);
   background: var(--card-raised);
   padding: 10px;
+}
+.task-composer-modal {
+  max-width: 620px;
+}
+.task-composer-body {
+  gap: 14px;
+}
+.task-composer-body textarea.field {
+  min-height: 96px;
+  resize: vertical;
+}
+.task-created-state {
+  padding: 16px;
+  border: 1px solid rgba(127, 160, 109, 0.24);
+  border-radius: var(--r-md);
+  background: rgba(127, 160, 109, 0.08);
+}
+.task-created-state h3 {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 18px;
+}
+.task-created-state p {
+  margin-top: 8px;
+  color: var(--text-soft);
+  font-size: 13px;
+  line-height: 1.5;
 }
 .tasks-panel .settings-grid {
   align-items: end;
@@ -2464,7 +2518,7 @@ textarea.field {
   max-width: 760px;
 }
 .command-modal {
-  max-width: 720px;
+  max-width: 780px;
 }
 .assistant-modal-body,
 .command-body {
@@ -2523,31 +2577,66 @@ textarea.field {
 .briefing-section li + li {
   margin-top: 6px;
 }
-.command-grid {
+.command-palette-input {
+  font-size: 15px;
+  padding: 12px 13px;
+}
+.command-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
-.command-grid button {
-  min-height: 72px;
+.command-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
+  min-height: 66px;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-md);
   background: var(--card-raised);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 750;
   text-align: left;
-  padding: 14px;
+  padding: 11px 12px;
   cursor: pointer;
 }
-.command-grid button:hover {
+.command-row:hover {
   border-color: rgba(184, 145, 85, 0.3);
   background: rgba(233, 226, 212, 0.055);
+}
+.command-category {
+  grid-row: span 2;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(184, 145, 85, 0.12);
+  color: var(--gold-deep);
+  font-size: 10px;
+  font-weight: 800;
+}
+.command-label {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 800;
+}
+.command-detail {
+  min-width: 0;
+  color: var(--text-faint);
+  font-size: 11.5px;
 }
 .command-search {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+}
+.open-loops-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid rgba(184, 145, 85, 0.2);
+  border-radius: var(--r-md);
+  background: rgba(184, 145, 85, 0.06);
 }
 .vault-results {
   display: flex;

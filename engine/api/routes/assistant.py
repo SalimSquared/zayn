@@ -174,6 +174,37 @@ def _propose_local_action_from_message(
         requires_confirmation=True,
     )
 
+def _safe_context_trace(context_bundle: dict, *, included_ids: list[str], profile_id: str) -> dict:
+    obsidian_results = context_bundle.get("obsidian_search_results") or []
+    tasks = context_bundle.get("tasks") or []
+    weak_points = context_bundle.get("weak_points") or []
+    drill_items = context_bundle.get("drill_items") or []
+    return {
+        "router_intents": context_bundle.get("intents") or [],
+        "included_context": {
+            "document": bool(included_ids),
+            "thread_memory": bool(context_bundle.get("conversation_summary")),
+            "personal_context": bool(context_bundle.get("personal_context")),
+            "learning_profile": bool(context_bundle.get("learning_profile_content")),
+            "tasks": bool(tasks),
+            "weak_points": bool(weak_points),
+            "drills": bool(drill_items),
+            "briefing": bool(context_bundle.get("briefing_context")),
+            "obsidian_search": bool(obsidian_results or context_bundle.get("obsidian_search_error")),
+        },
+        "document_context_count": len(included_ids),
+        "recent_message_count": len(context_bundle.get("recent_messages") or []),
+        "personal_context_used": bool(context_bundle.get("personal_context")),
+        "learning_profile_id": profile_id,
+        "tasks_included_count": len(tasks),
+        "weak_points_included_count": len(weak_points),
+        "drill_items_included_count": len(drill_items),
+        "briefing_context_included": bool(context_bundle.get("briefing_context")),
+        "obsidian_search_results_count": len(obsidian_results),
+        "obsidian_search_error": bool(context_bundle.get("obsidian_search_error")),
+        "proposed_actions_count": len(context_bundle.get("proposed_action_types") or []),
+    }
+
 @router.get("/documents/{document_id}/conversations")
 def list_document_conversations(document_id: str) -> dict:
     """List conversations for one document."""
@@ -372,6 +403,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         briefing_context=context_bundle["briefing_context"],
         route_intents=context_bundle["intents"],
     )
+    context_trace = _safe_context_trace(context_bundle, included_ids=included_ids, profile_id=profile_id)
     conversation.setdefault("metadata", {})
     conversation["metadata"]["learning_profile"] = profile_id
     conversation_store.save_conversation(conversation)
@@ -407,7 +439,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         context_segment_ids=included_ids,
         provider=status["provider"],
         model=status["model"],
-        metadata={"learning_profile": profile_id},
+        metadata={"learning_profile": profile_id, "context_trace": context_trace},
     )
     conversation = conversation_store.get_conversation(document_id, conversation["id"])
     try:
@@ -446,6 +478,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "retrieved_segment_ids": retrieved_ids,
         "proposed_actions": proposed_actions,
         "router_intents": context_bundle["intents"],
+        "context_trace": context_trace,
         "provider": status["provider"],
         "model": status["model"]
     }

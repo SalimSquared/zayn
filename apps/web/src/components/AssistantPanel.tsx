@@ -19,6 +19,7 @@ import type {
   StudyArtifact,
   WeakPoint,
   ZaynAction,
+  ZaynContextTrace,
   ZaynConversation,
 } from "../types";
 import {
@@ -28,7 +29,6 @@ import {
   createConversation,
   createArtifactFromConversation,
   createDrillItem,
-  createTask,
   createWeakPoint,
   deleteConversation,
   getConversationMessages,
@@ -42,6 +42,7 @@ import {
   updateDocumentLearningProfile,
 } from "../api/client";
 import { messageOf } from "../format";
+import { TaskComposerModal, type TaskComposerInitial } from "./TaskComposerModal";
 
 interface AssistantPanelProps {
   documentId: string | null;
@@ -174,6 +175,12 @@ export function AssistantPanel({
   const [createdTasksByMessage, setCreatedTasksByMessage] = useState<
     Record<string, LocalTask>
   >({});
+  const [taskComposer, setTaskComposer] = useState<{
+    title: string;
+    initial: TaskComposerInitial;
+    sourceMessageId?: string;
+    action?: ZaynAction;
+  } | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -508,15 +515,16 @@ export function AssistantPanel({
     return artifactTitleFromMessage(message, fallback).replace(/^[-*]\s*/, "");
   }
 
-  async function createTaskFromMessage(message: ConversationMessage, kind: "task" | "follow_up") {
+  function createTaskFromMessage(message: ConversationMessage, kind: "task" | "follow_up") {
     if (!documentId) return;
-    setError(null);
-    try {
-      const title = titleFromMessage(
-        message,
-        kind === "follow_up" ? "Follow up from Zayn" : "Task from Zayn",
-      );
-      const result = await createTask({
+    const title = titleFromMessage(
+      message,
+      kind === "follow_up" ? "Follow up from Zayn" : "Task from Zayn",
+    );
+    setTaskComposer({
+      title: kind === "follow_up" ? "Create Follow-up" : "Create Task",
+      sourceMessageId: message.id,
+      initial: {
         title,
         description: message.content.slice(0, 900),
         kind,
@@ -525,17 +533,8 @@ export function AssistantPanel({
         conversation_id: activeConversationId,
         source_message_ids: [message.id],
         tags: ["from_zayn_message"],
-      });
-      setCreatedTasksByMessage((current) => ({
-        ...current,
-        [message.id]: result.task,
-      }));
-    } catch (err) {
-      setError(messageOf(err));
-      if (err instanceof ApiError) {
-        setErrorDetails(JSON.stringify(err.detail, null, 2));
-      }
-    }
+      },
+    });
   }
 
   async function handleConfirmAction(action: ZaynAction) {
@@ -566,26 +565,40 @@ export function AssistantPanel({
   }
 
   async function handleEditAction(action: ZaynAction) {
-    const title = window.prompt("Task title", action.title);
-    if (title === null) return;
-    const description = window.prompt("Task notes", action.description) ?? action.description;
-    const nextPayload = {
-      ...action.payload,
-      title,
-      description,
-    };
-    try {
-      const result = await updateAction(action.id, {
-        title,
-        description,
-        payload: nextPayload,
-      });
-      setProposedActions((current) =>
-        current.map((item) => item.id === action.id ? result.action : item),
-      );
-    } catch (err) {
-      setError(messageOf(err));
-    }
+    const payload = action.payload ?? {};
+    setTaskComposer({
+      title: action.type === "create_follow_up" ? "Edit Follow-up" : "Edit Task",
+      action,
+      initial: {
+        title: String(payload.title ?? action.title ?? ""),
+        description: String(payload.description ?? action.description ?? ""),
+        kind: action.type === "create_follow_up" ? "follow_up" : "task",
+        priority: (payload.priority as "low" | "normal" | "high") ?? "normal",
+        due_date: (payload.due_date as string | null) ?? null,
+        reminder_at: (payload.reminder_at as string | null) ?? null,
+        document_id: (payload.document_id as string | null) ?? documentId,
+        conversation_id: (payload.conversation_id as string | null) ?? activeConversationId,
+        source_message_ids: (payload.source_message_ids as string[]) ?? [],
+        tags: (payload.tags as string[]) ?? ["from_zayn_action"],
+        metadata: (payload.metadata as Record<string, unknown>) ?? {},
+      },
+    });
+  }
+
+  function traceForMessage(message: ConversationMessage): ZaynContextTrace | null {
+    const trace = message.metadata?.context_trace;
+    if (!trace || typeof trace !== "object") return null;
+    return trace as ZaynContextTrace;
+  }
+
+  function traceSummary(trace: ZaynContextTrace): string {
+    const parts = [];
+    if (trace.included_context.document) parts.push("document");
+    if (trace.included_context.thread_memory) parts.push("memory");
+    if (trace.personal_context_used) parts.push("personal context");
+    if (trace.tasks_included_count) parts.push(`${trace.tasks_included_count} task${trace.tasks_included_count === 1 ? "" : "s"}`);
+    if (trace.obsidian_search_results_count) parts.push(`${trace.obsidian_search_results_count} notes`);
+    return parts.length ? `Used ${parts.join(", ")}` : "Used current conversation";
   }
 
   const latestAssistantMode =
@@ -814,6 +827,29 @@ export function AssistantPanel({
                     {msg.context_segment_ids.length === 1 ? "" : "s"}
                   </div>
                 )}
+              {msg.role === "assistant" && traceForMessage(msg) && (
+                <details className="tool-trace">
+                  <summary>{traceSummary(traceForMessage(msg)!)}</summary>
+                  <div className="tool-trace-grid">
+                    <span>Document context</span>
+                    <strong>{traceForMessage(msg)!.document_context_count} segments</strong>
+                    <span>Thread memory</span>
+                    <strong>{traceForMessage(msg)!.included_context.thread_memory ? "included" : "not used"}</strong>
+                    <span>Personal context</span>
+                    <strong>{traceForMessage(msg)!.personal_context_used ? "included" : "not used"}</strong>
+                    <span>Learning lens</span>
+                    <strong>{traceForMessage(msg)!.learning_profile_id}</strong>
+                    <span>Tasks</span>
+                    <strong>{traceForMessage(msg)!.tasks_included_count}</strong>
+                    <span>Weak points</span>
+                    <strong>{traceForMessage(msg)!.weak_points_included_count}</strong>
+                    <span>Obsidian search</span>
+                    <strong>{traceForMessage(msg)!.obsidian_search_results_count} notes</strong>
+                    <span>Actions suggested</span>
+                    <strong>{traceForMessage(msg)!.proposed_actions_count}</strong>
+                  </div>
+                </details>
+              )}
               <details className="message-actions-menu">
                 <summary aria-label="Message actions">...</summary>
                 <div className="zayn-menu-popover message-menu-popover">
@@ -1028,6 +1064,40 @@ export function AssistantPanel({
           Shift+Enter for newline · Works with Wispr Flow
         </div>
       </form>
+      {taskComposer && (
+        <TaskComposerModal
+          title={taskComposer.title}
+          initial={taskComposer.initial}
+          onClose={() => setTaskComposer(null)}
+          onCreated={(task) => {
+            if (taskComposer.sourceMessageId) {
+              setCreatedTasksByMessage((current) => ({
+                ...current,
+                [taskComposer.sourceMessageId!]: task,
+              }));
+            }
+          }}
+          onSubmitTask={taskComposer.action ? async (payload) => {
+            const nextPayload = {
+              ...taskComposer.action!.payload,
+              ...payload,
+            };
+            const updated = await updateAction(taskComposer.action!.id, {
+              title: payload.title,
+              description: payload.description ?? "",
+              payload: nextPayload,
+            });
+            const confirmed = await confirmAction(updated.action.id);
+            setProposedActions((current) =>
+              current.map((item) =>
+                item.id === confirmed.action.id ? confirmed.action : item,
+              ),
+            );
+            const task = (confirmed.result?.task ?? null) as LocalTask | null;
+            return task;
+          } : undefined}
+        />
+      )}
     </section>
   );
 }

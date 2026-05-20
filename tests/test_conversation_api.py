@@ -98,6 +98,14 @@ def main() -> int:
           body.get("conversation", {}).get("title", "").startswith("What is the benefit"))
     check("ask response includes learning profile",
           body.get("learning_profile") in {"deep_learning", "academic_study"})
+    trace = body.get("context_trace", {})
+    check("ask response includes safe context trace",
+          trace.get("document_context_count") == 1 and "personal_context_used" in trace)
+    assistant_messages = [m for m in body.get("messages", []) if m.get("role") == "assistant"]
+    check("assistant message stores context trace",
+          bool(assistant_messages[0].get("metadata", {}).get("context_trace")))
+    check("context trace does not expose profile contents",
+          "working_with_salim" not in json.dumps(trace).lower())
 
     with mock.patch(
         "engine.assistant.memory.generate_chat_response",
