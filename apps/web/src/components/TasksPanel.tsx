@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import type { LocalTask, LocalTaskPriority } from "../types";
-import { createTask, deleteTask, listTasks, updateTask } from "../api/client";
+import { confirmAction, createTask, deleteTask, listTasks, proposeAction, updateTask } from "../api/client";
 import { messageOf } from "../format";
 
 interface TasksPanelProps {
@@ -68,6 +68,37 @@ export function TasksPanel({ documentId }: TasksPanelProps) {
     try {
       await deleteTask(task.id);
       setTasks((current) => current.filter((item) => item.id !== task.id));
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function addToAppleReminders(task: LocalTask) {
+    if (!window.confirm(`Create an Apple Reminder for "${task.title}"?`)) return;
+    setError(null);
+    try {
+      const proposed = await proposeAction({
+        type: "create_apple_reminder",
+        title: task.title,
+        description: task.description || "Created from a local Zayn task.",
+        payload: {
+          title: task.title,
+          notes: task.description,
+          due_date: task.reminder_at || task.due_date || null,
+          linked_zayn_task_id: task.id,
+          document_id: task.document_id,
+          conversation_id: task.conversation_id,
+          source_message_ids: task.source_message_ids,
+        },
+        source: {
+          document_id: task.document_id,
+          conversation_id: task.conversation_id,
+          task_id: task.id,
+          source_message_ids: task.source_message_ids,
+        },
+      });
+      await confirmAction(proposed.action.id);
+      await loadTasks();
     } catch (err) {
       setError(messageOf(err));
     }
@@ -181,6 +212,15 @@ export function TasksPanel({ documentId }: TasksPanelProps) {
                       onClick={() => patchTask(task, { status: "open" })}
                     >
                       Reopen
+                    </button>
+                  )}
+                  {task.status !== "completed" && !task.metadata?.apple_reminder_created && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => addToAppleReminders(task)}
+                    >
+                      Add to Reminders
                     </button>
                   )}
                   <button

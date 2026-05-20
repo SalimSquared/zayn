@@ -2638,6 +2638,26 @@ textarea.field {
   border-radius: var(--r-md);
   background: rgba(184, 145, 85, 0.06);
 }
+.activity-list {
+  display: grid;
+  gap: 8px;
+}
+.activity-row {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.025);
+}
+.activity-row span {
+  color: var(--text);
+  font-size: 0.88rem;
+}
+.activity-row small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
 .vault-results {
   display: flex;
   flex-direction: column;

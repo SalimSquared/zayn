@@ -93,3 +93,7 @@ audio, or vault internals into briefing files.
 - voice-first briefing mode
 - morning/evening review flows
 - task aging and open-loop prioritization
+
+## Apple Calendar and Reminders Context
+
+Morning Briefing can include today's Apple Calendar events and open Apple Reminders when the local macOS integration is available and enabled in Settings. If macOS access is denied or unavailable, Zayn falls back to local tasks, documents, weak points, and workspace memory.

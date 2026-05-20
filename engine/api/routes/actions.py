@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from engine.actions.executor import execute_action
 from engine.actions.registry import list_action_definitions
-from engine.storage import action_store, document_store, obsidian_workspace, task_store
+from engine.storage import activity_store, action_store, document_store, obsidian_workspace, task_store
 
 logger = logging.getLogger("zayn.actions")
 
@@ -74,6 +74,13 @@ def _mirror_tasks(tasks: list[dict[str, Any]], document_id: str | None = None) -
         logger.exception("Failed to mirror tasks to Obsidian")
 
 
+def _mirror_activity() -> None:
+    try:
+        obsidian_workspace.mirror_activity(activity_store.list_activity(limit=100))
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to mirror activity to Obsidian")
+
+
 @router.get("/tasks")
 def list_tasks(
     status: Optional[str] = None,
@@ -95,7 +102,21 @@ def list_tasks(
 @router.post("/tasks")
 def create_task(payload: TaskCreateRequest) -> dict:
     task = task_store.create_task(**payload.model_dump())
+    activity_store.record_activity(
+        event_type="task_created",
+        title=f"Task created: {task.get('title')}",
+        description=task.get("description") or "",
+        source={
+            "document_id": task.get("document_id"),
+            "conversation_id": task.get("conversation_id"),
+            "message_ids": task.get("source_message_ids") or [],
+            "task_id": task.get("id"),
+        },
+        metadata={"kind": task.get("kind"), "priority": task.get("priority")},
+        status="completed",
+    )
     _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
+    _mirror_activity()
     return {"status": "ok", "task": task}
 
 
@@ -112,7 +133,15 @@ def update_task(task_id: str, payload: TaskPatchRequest) -> dict:
     task = task_store.update_task(task_id, payload.model_dump(exclude_unset=True))
     if not task:
         raise HTTPException(status_code=404, detail="Task not found.")
+    if task.get("status") == "completed":
+        activity_store.record_activity(
+            event_type="task_completed",
+            title=f"Task completed: {task.get('title')}",
+            source={"document_id": task.get("document_id"), "conversation_id": task.get("conversation_id"), "task_id": task.get("id")},
+            status="completed",
+        )
     _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
+    _mirror_activity()
     return {"status": "ok", "task": task}
 
 
@@ -145,6 +174,15 @@ def propose_action(payload: ActionProposalRequest) -> dict:
         source=payload.source,
         requires_confirmation=payload.requires_confirmation,
     )
+    activity_store.record_activity(
+        event_type="action_proposed",
+        title=f"Action proposed: {action.get('title')}",
+        description=action.get("description") or "",
+        source={**(action.get("source") or {}), "action_id": action.get("id")},
+        metadata={"action_type": action.get("type")},
+        status="pending",
+    )
+    _mirror_activity()
     return {"status": "ok", "action": action}
 
 
@@ -174,15 +212,52 @@ def confirm_action(action_id: str) -> dict:
     if action.get("status") == "canceled":
         raise HTTPException(status_code=400, detail="Canceled actions cannot be confirmed.")
     action_store.update_action(action_id, {"status": "confirmed", "error": None})
+    activity_store.record_activity(
+        event_type="action_confirmed",
+        title=f"Action confirmed: {action.get('title')}",
+        source={**(action.get("source") or {}), "action_id": action_id},
+        metadata={"action_type": action.get("type")},
+        status="pending",
+    )
     try:
         result = execute_action(action)
     except Exception as exc:  # noqa: BLE001
         failed = action_store.update_action(action_id, {"status": "failed", "error": str(exc)})
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     completed = action_store.update_action(action_id, {"status": "completed", "result": result})
+    event_type = "action_completed"
+    if action.get("type") == "create_apple_reminder":
+        event_type = "reminder_created"
+    elif action.get("type") == "create_calendar_event":
+        event_type = "calendar_event_created"
+    activity_store.record_activity(
+        event_type=event_type,
+        title=f"{completed.get('label') if completed else 'Action'} completed: {action.get('title')}",
+        description=action.get("description") or "",
+        source={**(action.get("source") or {}), "action_id": action_id},
+        metadata={"action_type": action.get("type"), "result_keys": list((result or {}).keys())},
+        status="completed",
+    )
+    if isinstance(result, dict) and result.get("task"):
+        task = result["task"]
+        activity_store.record_activity(
+            event_type="task_created",
+            title=f"Task created: {task.get('title')}",
+            description=task.get("description") or "",
+            source={
+                "document_id": task.get("document_id"),
+                "conversation_id": task.get("conversation_id"),
+                "message_ids": task.get("source_message_ids") or [],
+                "task_id": task.get("id"),
+                "action_id": action_id,
+            },
+            metadata={"kind": task.get("kind"), "priority": task.get("priority")},
+            status="completed",
+        )
     tasks = task_store.list_tasks()
     document_id = (action.get("source") or {}).get("document_id") or (action.get("payload") or {}).get("document_id")
     _mirror_tasks(tasks, document_id)
+    _mirror_activity()
     return {"status": "ok", "action": completed, "result": result}
 
 
@@ -191,4 +266,12 @@ def cancel_action(action_id: str) -> dict:
     action = action_store.cancel_action(action_id)
     if not action:
         raise HTTPException(status_code=404, detail="Action not found.")
+    activity_store.record_activity(
+        event_type="action_canceled",
+        title=f"Action canceled: {action.get('title')}",
+        source={**(action.get("source") or {}), "action_id": action_id},
+        metadata={"action_type": action.get("type")},
+        status="canceled",
+    )
+    _mirror_activity()
     return {"status": "ok", "action": action}

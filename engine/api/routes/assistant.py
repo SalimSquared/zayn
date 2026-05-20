@@ -138,6 +138,46 @@ def _propose_local_action_from_message(
     user_message_id: str,
 ) -> dict | None:
     lowered = text.lower()
+    if "calendar" in lowered or "schedule" in lowered or "study block" in lowered:
+        title = _task_title_from_text(text)
+        return action_store.create_action(
+            action_type="create_calendar_event",
+            title=title,
+            description=f"Create an Apple Calendar event after confirmation: {text.strip()}",
+            payload={
+                "title": title,
+                "notes": text.strip(),
+                "document_id": document_id,
+                "conversation_id": conversation_id,
+                "source_message_ids": [user_message_id],
+            },
+            source={
+                "document_id": document_id,
+                "conversation_id": conversation_id,
+                "source_message_ids": [user_message_id],
+            },
+            requires_confirmation=True,
+        )
+    if "remind me" in lowered or "apple reminder" in lowered or "add this to reminders" in lowered or "create a reminder" in lowered:
+        title = _task_title_from_text(text)
+        return action_store.create_action(
+            action_type="create_apple_reminder",
+            title=title,
+            description=f"Create an Apple Reminder after confirmation: {text.strip()}",
+            payload={
+                "title": title,
+                "notes": text.strip(),
+                "document_id": document_id,
+                "conversation_id": conversation_id,
+                "source_message_ids": [user_message_id],
+            },
+            source={
+                "document_id": document_id,
+                "conversation_id": conversation_id,
+                "source_message_ids": [user_message_id],
+            },
+            requires_confirmation=True,
+        )
     task_markers = (
         "i need to",
         "i should",
@@ -200,6 +240,10 @@ def _safe_context_trace(context_bundle: dict, *, included_ids: list[str], profil
         "weak_points_included_count": len(weak_points),
         "drill_items_included_count": len(drill_items),
         "briefing_context_included": bool(context_bundle.get("briefing_context")),
+        "activity_context_included": bool(context_bundle.get("activity_context")),
+        "activity_events_included_count": len(context_bundle.get("activity_context") or []),
+        "apple_calendar_events_count": len(context_bundle.get("apple_calendar_events") or []),
+        "apple_reminders_count": len(context_bundle.get("apple_reminders") or []),
         "obsidian_search_results_count": len(obsidian_results),
         "obsidian_search_error": bool(context_bundle.get("obsidian_search_error")),
         "proposed_actions_count": len(context_bundle.get("proposed_action_types") or []),
@@ -401,6 +445,9 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         obsidian_search_results=context_bundle["obsidian_search_results"],
         obsidian_search_error=context_bundle["obsidian_search_error"],
         briefing_context=context_bundle["briefing_context"],
+        activity_context=context_bundle["activity_context"],
+        apple_calendar_events=context_bundle["apple_calendar_events"],
+        apple_reminders=context_bundle["apple_reminders"],
         route_intents=context_bundle["intents"],
     )
     context_trace = _safe_context_trace(context_bundle, included_ids=included_ids, profile_id=profile_id)

@@ -222,6 +222,50 @@ def mirror_global_tasks(tasks: list[dict[str, Any]]) -> str | None:
     return str(out_path)
 
 
+def activity_markdown(events: list[dict[str, Any]]) -> str:
+    lines = [
+        "---",
+        "type: zayn-activity",
+        f"updated_at: {events[0].get('created_at') if events else ''}",
+        "---",
+        "",
+        "# Zayn Activity",
+        "",
+    ]
+    if not events:
+        lines.append("No activity recorded yet.")
+        return "\n".join(lines).rstrip() + "\n"
+    current_day = ""
+    for event in events:
+        day = (event.get("created_at") or "")[:10] or "Undated"
+        if day != current_day:
+            current_day = day
+            lines.extend(["", f"## {day}", ""])
+        status = event.get("status") or "info"
+        event_type = event.get("type") or "system_event"
+        lines.append(f"- **{event.get('title') or 'Zayn activity'}** `{event_type}` `{status}`")
+        if event.get("description"):
+            lines.append(f"  - {event.get('description')}")
+        source = event.get("source") or {}
+        if source.get("document_id"):
+            lines.append(f"  - Document: `{source.get('document_id')}`")
+        if source.get("task_id"):
+            lines.append(f"  - Task: `{source.get('task_id')}`")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def mirror_activity(events: list[dict[str, Any]]) -> str | None:
+    exports = get_settings().get("exports", {})
+    vault = exports.get("obsidian_vault_path")
+    if not exports.get("write_to_obsidian") or not vault:
+        return None
+    out_dir = Path(vault).expanduser() / "Zayn System"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "Activity.md"
+    out_path.write_text(activity_markdown(events), encoding="utf-8")
+    return str(out_path)
+
+
 def mirror_briefing(briefing: dict[str, Any]) -> str | None:
     exports = get_settings().get("exports", {})
     vault = exports.get("obsidian_vault_path")

@@ -24,7 +24,11 @@ def main() -> int:
         results.append((name, ok))
         print(f"  {'PASS' if ok else 'FAIL'}  {name}")
 
-    empty = briefing.build_today_briefing()
+    with mock.patch("engine.assistant.briefing.apple_calendar.list_events", return_value=[]), mock.patch(
+        "engine.assistant.briefing.apple_reminders_module.list_reminders",
+        return_value=[],
+    ):
+        empty = briefing.build_today_briefing()
     check("briefing returns ok without local data", empty["status"] == "ok")
     check("briefing has markdown", "# Morning Briefing" in empty["markdown"])
     check("briefing has spoken text", empty["spoken_text"].startswith("Good morning, Salim."))
@@ -45,6 +49,12 @@ def main() -> int:
     ), mock.patch(
         "engine.assistant.briefing._recent_artifacts",
         return_value=[{"id": "art_1", "title": "Placement notes"}],
+    ), mock.patch(
+        "engine.assistant.briefing.apple_calendar.list_events",
+        return_value=[{"id": "evt_1", "title": "Seminar", "start": "10:00"}],
+    ), mock.patch(
+        "engine.assistant.briefing.apple_reminders_module.list_reminders",
+        return_value=[{"id": "rem_1", "title": "Email professor"}],
     ):
         full = briefing.build_today_briefing()
 
@@ -54,6 +64,8 @@ def main() -> int:
     check("recent document included", "Research Plan.pdf" in full["markdown"])
     check("recent conversation included", "Placement thread" in full["markdown"])
     check("task title appears in spoken briefing", "Email professor about placement" in full["spoken_text"])
+    check("calendar context counted", full["source_counts"]["apple_calendar_events"] == 1)
+    check("reminder context counted", full["source_counts"]["apple_reminders"] == 1)
     check("briefing does not leak api keys", "api_key" not in full["markdown"].lower())
 
     print()

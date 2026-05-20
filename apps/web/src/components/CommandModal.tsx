@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { LocalTask, ObsidianSearchResult } from "../types";
-import { getLearningTrace, listTasks, searchObsidian } from "../api/client";
+import type { ActivityEvent, LocalTask, ObsidianSearchResult } from "../types";
+import { getAppleCalendarEvents, getAppleReminders, getLearningTrace, listActivity, listTasks, searchObsidian } from "../api/client";
 import { messageOf } from "../format";
 import { TaskComposerModal } from "./TaskComposerModal";
 
@@ -35,6 +35,9 @@ export function CommandModal({
   const [openTasks, setOpenTasks] = useState<LocalTask[]>([]);
   const [weakPointCount, setWeakPointCount] = useState<number | null>(null);
   const [drillCount, setDrillCount] = useState<number | null>(null);
+  const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [calendarPreview, setCalendarPreview] = useState<string | null>(null);
+  const [remindersPreview, setRemindersPreview] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -65,11 +68,51 @@ export function CommandModal({
     }
   }
 
+  async function loadActivity() {
+    setError(null);
+    try {
+      const res = await listActivity({ limit: 30 });
+      setActivity(res.events);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function loadCalendarToday() {
+    setError(null);
+    try {
+      const today = new Date();
+      const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
+      const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toISOString();
+      const res = await getAppleCalendarEvents(start, end);
+      setCalendarPreview(res.events.length ? res.events.map((event) => event.title).slice(0, 5).join(", ") : "No events found today.");
+    } catch (err) {
+      setCalendarPreview(null);
+      setError(messageOf(err));
+    }
+  }
+
+  async function loadAppleReminders() {
+    setError(null);
+    try {
+      const res = await getAppleReminders({ open_only: true });
+      setRemindersPreview(res.reminders.length ? res.reminders.map((item) => item.title).slice(0, 5).join(", ") : "No open reminders found.");
+    } catch (err) {
+      setRemindersPreview(null);
+      setError(messageOf(err));
+    }
+  }
+
   const commands = useMemo(() => [
     { id: "briefing", category: "Today", label: "Morning Briefing", detail: "Orient the day", run: onOpenBriefing },
     { id: "open-loops", category: "Today", label: "Open Loops", detail: "Tasks, follow-ups, weak points", run: loadOpenLoops },
+    { id: "calendar-today", category: "Today", label: "What's on my calendar today?", detail: "Read Apple Calendar", run: loadCalendarToday },
+    { id: "apple-reminders", category: "Today", label: "Show Apple Reminders", detail: "Read open reminders", run: loadAppleReminders },
+    { id: "activity", category: "Today", label: "Activity History", detail: "What Zayn did recently", run: loadActivity },
     { id: "create-task", category: "Capture", label: "Create Task", detail: "Capture a local task", run: () => { setComposerKind("task"); setIsTaskComposerOpen(true); } },
     { id: "create-follow-up", category: "Capture", label: "Create Follow-up", detail: "Capture a local follow-up", run: () => { setComposerKind("follow_up"); setIsTaskComposerOpen(true); } },
+    { id: "create-reminder", category: "Capture", label: "Create Apple Reminder", detail: "Ask Zayn to prepare a confirmed reminder", run: () => { setQuery("Remind me to "); onOpenZayn(); } },
+    { id: "create-event", category: "Capture", label: "Create Calendar Event", detail: "Ask Zayn to prepare a confirmed event", run: () => { setQuery("Schedule "); onOpenZayn(); } },
     { id: "search", category: "Search", label: "Search Obsidian", detail: "Use the search box below", run: () => inputRef.current?.focus() },
     { id: "tasks", category: "Workspace", label: "Open Tasks", detail: "Show local tasks", run: onOpenTasks },
     { id: "miss-list", category: "Learning", label: "Review Weak Points", detail: "Open Miss List", run: onOpenMissList },
@@ -160,6 +203,26 @@ export function CommandModal({
                 <strong>{weakPointCount ?? "Select a document"}</strong>
                 <span>Queued drills</span>
                 <strong>{drillCount ?? "Select a document"}</strong>
+              </div>
+            </section>
+          )}
+          {(calendarPreview || remindersPreview) && (
+            <section className="open-loops-card">
+              <div className="thread-memory-title">Apple Context</div>
+              {calendarPreview && <p className="ws-note">Calendar: {calendarPreview}</p>}
+              {remindersPreview && <p className="ws-note">Reminders: {remindersPreview}</p>}
+            </section>
+          )}
+          {activity.length > 0 && (
+            <section className="open-loops-card">
+              <div className="thread-memory-title">Activity History</div>
+              <div className="activity-list">
+                {activity.map((event) => (
+                  <article key={event.id} className="activity-row">
+                    <span>{event.title}</span>
+                    <small>{event.type} · {event.status} · {event.created_at}</small>
+                  </article>
+                ))}
               </div>
             </section>
           )}

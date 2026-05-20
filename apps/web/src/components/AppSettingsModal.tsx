@@ -9,6 +9,7 @@ import type {
   LearningProfileId,
   LearningProfilesStatusResponse,
   PersonalContextStatusResponse,
+  AppleStatusResponse,
   TtsDiagnosticEntry,
   TtsStatusResponse,
 } from "../types";
@@ -17,6 +18,7 @@ import {
   getSettings,
   getLearningProfilesStatus,
   getPersonalContextStatus,
+  getAppleStatus,
   getTtsStatus,
   runTtsBenchmark,
   updateSettings,
@@ -165,6 +167,7 @@ export function AppSettingsModal({
     useState<LearningProfilesStatusResponse | null>(null);
   const [personalContextStatus, setPersonalContextStatus] =
     useState<PersonalContextStatusResponse | null>(null);
+  const [appleStatus, setAppleStatus] = useState<AppleStatusResponse | null>(null);
   const [learningProfileMessage, setLearningProfileMessage] =
     useState<string | null>(null);
   const [personalContextMessage, setPersonalContextMessage] =
@@ -181,6 +184,7 @@ export function AppSettingsModal({
       loadSettings();
       void handleRefreshLearningProfiles();
       void handleRefreshPersonalContext();
+      void handleRefreshAppleStatus();
       void handleRefreshTtsStatus();
     } else {
       setTestLlmResult(null);
@@ -191,6 +195,7 @@ export function AppSettingsModal({
       setTtsStatus(null);
       setLearningProfileStatus(null);
       setPersonalContextStatus(null);
+      setAppleStatus(null);
       setLearningProfileMessage(null);
       setPersonalContextMessage(null);
       setTtsStatusMessage(null);
@@ -315,6 +320,14 @@ export function AppSettingsModal({
       setTtsStatusMessage(messageOf(err));
     } finally {
       setIsRefreshingTtsStatus(false);
+    }
+  }
+
+  async function handleRefreshAppleStatus() {
+    try {
+      setAppleStatus(await getAppleStatus());
+    } catch {
+      setAppleStatus(null);
     }
   }
 
@@ -884,6 +897,67 @@ export function AppSettingsModal({
                 {personalContextMessage && (
                   <span className="test-result">{personalContextMessage}</span>
                 )}
+              </div>
+            </section>
+
+            <section className="settings-section">
+              <h3 className="settings-section-title">Apple Integrations</h3>
+              <p className="settings-help">
+                Zayn can read local Apple Calendar and Reminders context for
+                planning. Creating external reminders or calendar events still
+                requires explicit confirmation.
+              </p>
+              <div className="settings-grid">
+                <label className="checkbox-line">
+                  <input
+                    type="checkbox"
+                    checked={settings.apple_integrations?.include_calendar_in_briefing ?? true}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        apple_integrations: {
+                          ...settings.apple_integrations,
+                          include_calendar_in_briefing: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Include Calendar in Morning Briefing</span>
+                </label>
+                <label className="checkbox-line">
+                  <input
+                    type="checkbox"
+                    checked={settings.apple_integrations?.include_reminders_in_briefing ?? true}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        apple_integrations: {
+                          ...settings.apple_integrations,
+                          include_reminders_in_briefing: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Include Reminders in Morning Briefing</span>
+                </label>
+              </div>
+              {appleStatus && (
+                <div className="diagnostics-card">
+                  <div className="diagnostics-grid">
+                    <span>Apple Calendar</span>
+                    <strong>{appleStatus.calendar.permission_state}<br /><span className="diagnostics-path">{appleStatus.calendar.message}</span></strong>
+                    <span>Apple Reminders</span>
+                    <strong>{appleStatus.reminders.permission_state}<br /><span className="diagnostics-path">{appleStatus.reminders.message}</span></strong>
+                  </div>
+                </div>
+              )}
+              <div className="test-line">
+                <button type="button" className="btn btn-sm" onClick={handleRefreshAppleStatus}>
+                  Test Apple access
+                </button>
+                <span className="settings-help">
+                  macOS may ask for permission. Enable access in System Settings → Privacy &amp; Security if needed.
+                </span>
               </div>
             </section>
 

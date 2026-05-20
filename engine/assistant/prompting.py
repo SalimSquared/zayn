@@ -141,6 +141,9 @@ def build_assistant_prompts(
     obsidian_search_results: list[dict] | None = None,
     obsidian_search_error: str = "",
     briefing_context: dict | None = None,
+    activity_context: list[dict] | None = None,
+    apple_calendar_events: list[dict] | None = None,
+    apple_reminders: list[dict] | None = None,
     route_intents: list[str] | None = None,
 ) -> tuple[str, str, str]:
     """Return sanitized mode, system prompt, and user prompt."""
@@ -200,6 +203,22 @@ def build_assistant_prompts(
             "Use this only for day-planning, focus, and open-loop questions.",
             "",
         ])
+    if apple_calendar_events:
+        user_lines.extend(["Apple Calendar events for today:", "---"])
+        for event in apple_calendar_events[:8]:
+            user_lines.append(f"- {event.get('title') or 'Untitled event'} ({event.get('start')} to {event.get('end')})")
+        user_lines.extend(["---", "Use this only for planning/calendar questions.", ""])
+    if apple_reminders:
+        user_lines.extend(["Open Apple Reminders:", "---"])
+        for reminder in apple_reminders[:8]:
+            due = reminder.get("due_date") or "no due date"
+            user_lines.append(f"- {reminder.get('title') or 'Untitled reminder'} [due: {due}]")
+        user_lines.extend(["---", "Use this only for planning/reminder questions.", ""])
+    if activity_context:
+        user_lines.extend(["Recent Zayn activity:", "---"])
+        for event in activity_context[:12]:
+            user_lines.append(f"- {event.get('title')} [{event.get('type')}, {event.get('status')}, {event.get('created_at')}]")
+        user_lines.extend(["---", "Use this only when the user asks what Zayn did, saved, searched, or created.", ""])
     if obsidian_search_results:
         user_lines.extend(["Local Obsidian search results:", "---"])
         for item in obsidian_search_results[:5]:

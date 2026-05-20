@@ -469,7 +469,9 @@ export type ZaynActionType =
   | "save_note"
   | "save_artifact"
   | "create_weak_point"
-  | "create_drill_item";
+  | "create_drill_item"
+  | "create_apple_reminder"
+  | "create_calendar_event";
 
 export interface ZaynAction {
   id: string;
@@ -515,6 +517,54 @@ export interface ActionResponse {
   status: string;
   action: ZaynAction;
   result?: Record<string, unknown> | null;
+}
+
+export interface ActivityEvent {
+  id: string;
+  type: string;
+  title: string;
+  description: string;
+  created_at: string;
+  source: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  status: "info" | "pending" | "completed" | "failed" | "canceled";
+}
+
+export interface ActivityResponse {
+  status: string;
+  events: ActivityEvent[];
+}
+
+export interface AppleIntegrationStatus {
+  available: boolean;
+  permission_state: "unknown" | "working" | "denied" | "error" | "unavailable" | string;
+  message: string;
+}
+
+export interface AppleStatusResponse {
+  platform: string;
+  calendar: AppleIntegrationStatus;
+  reminders: AppleIntegrationStatus;
+}
+
+export interface AppleCalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  calendar_name: string;
+  location?: string;
+  notes?: string;
+  all_day?: boolean;
+}
+
+export interface AppleReminder {
+  id: string;
+  title: string;
+  due_date?: string | null;
+  completed: boolean;
+  list_name: string;
+  notes?: string;
 }
 
 export interface BriefingSection {
@@ -693,6 +743,10 @@ export interface ZaynContextTrace {
   weak_points_included_count: number;
   drill_items_included_count?: number;
   briefing_context_included: boolean;
+  activity_context_included?: boolean;
+  activity_events_included_count?: number;
+  apple_calendar_events_count?: number;
+  apple_reminders_count?: number;
   obsidian_search_results_count: number;
   obsidian_search_error?: boolean;
   proposed_actions_count: number;
@@ -756,6 +810,10 @@ export interface LocalSettings {
   personal_context: {
     enabled: boolean;
     working_with_salim_path: string;
+  };
+  apple_integrations: {
+    include_calendar_in_briefing: boolean;
+    include_reminders_in_briefing: boolean;
   };
   tts: {
     provider: "azure_speech" | "chatterbox";

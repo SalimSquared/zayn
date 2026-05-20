@@ -51,6 +51,10 @@ import type {
   WeakPointResponse,
   WeakPointStatus,
   ActionResponse,
+  ActivityResponse,
+  AppleStatusResponse,
+  AppleCalendarEvent,
+  AppleReminder,
   ActionsResponse,
   LocalTaskKind,
   LocalTaskPriority,
@@ -595,6 +599,33 @@ export function cancelAction(actionId: string): Promise<ActionResponse> {
   return request<ActionResponse>(`/actions/${encodeURIComponent(actionId)}/cancel`, {
     method: "POST",
   });
+}
+
+export function listActivity(params: { type?: string; document_id?: string; limit?: number } = {}): Promise<ActivityResponse> {
+  const url = new URL(`${API_BASE}/activity`);
+  if (params.type) url.searchParams.append("type", params.type);
+  if (params.document_id) url.searchParams.append("document_id", params.document_id);
+  if (params.limit) url.searchParams.append("limit", String(params.limit));
+  return request<ActivityResponse>(`${url.pathname}${url.search}`);
+}
+
+export function getAppleStatus(): Promise<AppleStatusResponse> {
+  return request<AppleStatusResponse>("/integrations/apple/status");
+}
+
+export function getAppleCalendarEvents(start: string, end: string): Promise<{ status: string; events: AppleCalendarEvent[] }> {
+  const url = new URL(`${API_BASE}/integrations/apple/calendar/events`);
+  url.searchParams.append("start", start);
+  url.searchParams.append("end", end);
+  return request<{ status: string; events: AppleCalendarEvent[] }>(`${url.pathname}${url.search}`);
+}
+
+export function getAppleReminders(params: { open_only?: boolean; due_today?: boolean; list_name?: string } = {}): Promise<{ status: string; reminders: AppleReminder[] }> {
+  const url = new URL(`${API_BASE}/integrations/apple/reminders`);
+  if (params.open_only !== undefined) url.searchParams.append("open_only", String(params.open_only));
+  if (params.due_today !== undefined) url.searchParams.append("due_today", String(params.due_today));
+  if (params.list_name) url.searchParams.append("list_name", params.list_name);
+  return request<{ status: string; reminders: AppleReminder[] }>(`${url.pathname}${url.search}`);
 }
 
 export function getTodayBriefing(): Promise<MorningBriefingResponse> {

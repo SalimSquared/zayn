@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from engine.storage import (
@@ -13,6 +13,9 @@ from engine.storage import (
     task_store,
     workspace_memory,
 )
+from engine.integrations.apple import calendar as apple_calendar
+from engine.integrations.apple import reminders as apple_reminders_module
+from engine.settings.local_settings import get_settings
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -78,6 +81,21 @@ def build_today_briefing() -> dict[str, Any]:
     conversations = _recent_conversations(documents)
     artifacts = _recent_artifacts(documents)
     tasks = task_store.list_tasks(open_only=True)
+    apple_settings = get_settings().get("apple_integrations", {})
+    calendar_events: list[dict[str, Any]] = []
+    apple_reminder_items: list[dict[str, Any]] = []
+    if apple_settings.get("include_calendar_in_briefing", True):
+        try:
+            start = datetime.combine(today, time.min).isoformat()
+            end = datetime.combine(today + timedelta(days=1), time.min).isoformat()
+            calendar_events = apple_calendar.list_events(start=start, end=end)[:8]
+        except Exception:  # noqa: BLE001
+            calendar_events = []
+    if apple_settings.get("include_reminders_in_briefing", True):
+        try:
+            apple_reminder_items = apple_reminders_module.list_reminders(open_only=True, due_today=False)[:8]
+        except Exception:  # noqa: BLE001
+            apple_reminder_items = []
     high_priority = [task for task in tasks if task.get("priority") == "high"]
     due_today = []
     overdue = []
@@ -134,6 +152,26 @@ def build_today_briefing() -> dict[str, Any]:
             ] or [_item("No open tasks yet.")],
         },
         {
+            "title": "Calendar Today",
+            "items": [
+                _item(
+                    f"{event.get('title') or 'Untitled event'} — {event.get('start')}",
+                    {"id": event.get("id"), "calendar_name": event.get("calendar_name")},
+                )
+                for event in calendar_events[:6]
+            ] or [_item("No Apple Calendar events found for today.")],
+        },
+        {
+            "title": "Apple Reminders",
+            "items": [
+                _item(
+                    reminder.get("title") or "Untitled reminder",
+                    {"id": reminder.get("id"), "list_name": reminder.get("list_name"), "due_date": reminder.get("due_date")},
+                )
+                for reminder in apple_reminder_items[:6]
+            ] or [_item("No open Apple Reminders found.")],
+        },
+        {
             "title": "Documents To Continue",
             "items": [
                 _item(doc.get("original_filename") or doc.get("document_id"), {"document_id": doc.get("document_id")})
@@ -184,6 +222,10 @@ def build_today_briefing() -> dict[str, Any]:
     if tasks:
         spoken_parts.append(f"You have {len(tasks)} open local task{'s' if len(tasks) != 1 else ''}.")
         spoken_parts.append(f"Start with: {tasks[0].get('title')}.")
+    if calendar_events:
+        spoken_parts.append(f"You have {len(calendar_events)} calendar event{'s' if len(calendar_events) != 1 else ''} today.")
+    if apple_reminder_items:
+        spoken_parts.append(f"You have {len(apple_reminder_items)} open Apple Reminder{'s' if len(apple_reminder_items) != 1 else ''}.")
     if weak_points:
         spoken_parts.append(f"One weak point worth reviewing is: {weak_points[0].get('title')}.")
     spoken_parts.append("Start with the smallest concrete move.")
@@ -197,6 +239,8 @@ def build_today_briefing() -> dict[str, Any]:
         "spoken_text": " ".join(spoken_parts),
         "source_counts": {
             "open_tasks": len(tasks),
+            "apple_calendar_events": len(calendar_events),
+            "apple_reminders": len(apple_reminder_items),
             "high_priority_tasks": len(high_priority),
             "due_today": len(due_today),
             "overdue": len(overdue),

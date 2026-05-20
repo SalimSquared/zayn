@@ -7,7 +7,9 @@ from typing import Any
 
 from engine.assistant.briefing import build_today_briefing
 from engine.assistant.obsidian_search import search_vault
-from engine.storage import learning_trace_store, task_store
+from engine.integrations.apple import calendar as apple_calendar
+from engine.integrations.apple import reminders as apple_reminders
+from engine.storage import activity_store, learning_trace_store, task_store
 
 
 @dataclass
@@ -17,6 +19,9 @@ class AssistantRoute:
     include_tasks: bool = False
     include_weak_points: bool = False
     include_briefing: bool = False
+    include_activity: bool = False
+    include_apple_calendar: bool = False
+    include_apple_reminders: bool = False
     search_obsidian: bool = False
     strong_personal_context: bool = False
     proposed_action_types: list[str] = field(default_factory=list)
@@ -46,6 +51,24 @@ def route_message(
         route.intents.append("planning")
         route.include_tasks = True
         route.include_briefing = True
+        route.include_apple_calendar = True
+        route.include_apple_reminders = True
+
+    if _has_any(lowered, ("what did you do", "what have we worked on", "what did you save", "activity history", "recent activity", "what happened today")):
+        route.intents.append("activity_history")
+        route.include_activity = True
+
+    if _has_any(lowered, ("calendar", "schedule this", "put this on my calendar", "study block")):
+        route.intents.append("calendar")
+        route.include_apple_calendar = True
+        if _has_any(lowered, ("schedule", "put this on my calendar", "create event", "study block")):
+            route.proposed_action_types.append("create_calendar_event")
+
+    if _has_any(lowered, ("apple reminder", "apple reminders", "add this to reminders", "create a reminder", "reminders")):
+        route.intents.append("apple_reminders")
+        route.include_apple_reminders = True
+        if _has_any(lowered, ("remind me", "add this to reminders", "create a reminder")):
+            route.proposed_action_types.append("create_apple_reminder")
 
     if _has_any(lowered, ("search my notes", "check my obsidian", "what have i written", "do i have anything", "search obsidian")):
         route.intents.append("obsidian_search")
@@ -86,6 +109,25 @@ def _tasks_context(document_id: str | None, limit: int = 8) -> list[dict[str, An
     return tasks[:limit]
 
 
+def _apple_context() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    from datetime import date, datetime, time, timedelta
+    today = date.today()
+    events: list[dict[str, Any]] = []
+    reminders: list[dict[str, Any]] = []
+    try:
+        events = apple_calendar.list_events(
+            start=datetime.combine(today, time.min).isoformat(),
+            end=datetime.combine(today + timedelta(days=1), time.min).isoformat(),
+        )[:8]
+    except Exception:  # noqa: BLE001
+        events = []
+    try:
+        reminders = apple_reminders.list_reminders(open_only=True)[:8]
+    except Exception:  # noqa: BLE001
+        reminders = []
+    return events, reminders
+
+
 def build_context_bundle(
     *,
     message: str,
@@ -120,6 +162,19 @@ def build_context_bundle(
         except Exception:  # noqa: BLE001
             briefing_context = None
 
+    activity_context: list[dict[str, Any]] = []
+    if route.include_activity:
+        activity_context = activity_store.list_activity(limit=12)
+
+    apple_events: list[dict[str, Any]] = []
+    apple_reminder_items: list[dict[str, Any]] = []
+    if route.include_apple_calendar or route.include_apple_reminders:
+        apple_events, apple_reminder_items = _apple_context()
+        if not route.include_apple_calendar:
+            apple_events = []
+        if not route.include_apple_reminders:
+            apple_reminder_items = []
+
     weak_points: list[dict[str, Any]] = []
     drill_items: list[dict[str, Any]] = []
     if route.include_weak_points and document_id:
@@ -140,5 +195,8 @@ def build_context_bundle(
         "obsidian_search_results": obsidian_results,
         "obsidian_search_error": obsidian_error,
         "briefing_context": briefing_context,
+        "activity_context": activity_context,
+        "apple_calendar_events": apple_events,
+        "apple_reminders": apple_reminder_items,
         "proposed_action_types": route.proposed_action_types,
     }

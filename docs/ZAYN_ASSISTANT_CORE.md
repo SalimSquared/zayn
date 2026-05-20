@@ -130,3 +130,7 @@ user's local provider settings.
 4. personal integrations such as Calendar/Reminders
 5. push-to-talk
 6. realtime voice mode with cost and privacy controls
+
+## Execution History and Apple Routing
+
+Zayn now has an activity ledger for confirmed actions, task changes, searches, briefings, and Apple integration executions. Router hints can include activity history, Apple Calendar, and Apple Reminders when the user asks planning, schedule, reminder, or "what did you do" questions. Creation of external Apple items remains confirmation-gated.

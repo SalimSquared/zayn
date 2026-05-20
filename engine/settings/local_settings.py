@@ -42,6 +42,10 @@ DEFAULT_SETTINGS = {
         "enabled": True,
         "working_with_salim_path": ""
     },
+    "apple_integrations": {
+        "include_calendar_in_briefing": True,
+        "include_reminders_in_briefing": True
+    },
     "tts": {
         "provider": "azure_speech",
         "azure_speech": {
@@ -84,7 +88,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "learning_profiles", "personal_context", "tts", "exports"]:
+    for section in ["llm", "docling", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -115,6 +119,10 @@ def get_settings() -> Dict[str, Any]:
             "enabled": os.environ.get("ZAYN_PERSONAL_CONTEXT_ENABLED"),
             "working_with_salim_path": os.environ.get("ZAYN_WORKING_WITH_SALIM_PATH"),
         },
+        "apple_integrations": {
+            "include_calendar_in_briefing": os.environ.get("ZAYN_INCLUDE_APPLE_CALENDAR_IN_BRIEFING"),
+            "include_reminders_in_briefing": os.environ.get("ZAYN_INCLUDE_APPLE_REMINDERS_IN_BRIEFING"),
+        },
         "tts": {
             "provider": os.environ.get("ZAYN_TTS_PROVIDER"),
         },
@@ -134,7 +142,7 @@ def get_settings() -> Dict[str, Any]:
             continue
         for k, v in overrides.items():
             if v is not None:
-                if section == "personal_context" and k == "enabled":
+                if (section == "personal_context" and k == "enabled") or section == "apple_integrations":
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
                 else:
                     active[section][k] = v

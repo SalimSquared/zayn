@@ -100,3 +100,7 @@ Action proposals are now routed through Zayn Assistant Core. The router detects
 task/follow-up language, planning language, Obsidian search requests, and study
 drill requests before prompt construction. It proposes local actions without
 executing them.
+
+## Activity History and Apple Targets
+
+Confirmed actions now write compact activity events so Zayn can answer what it did recently. Local tasks can also be pushed to Apple Reminders, but only after the user confirms the action. Calendar events and Apple Reminders are external targets, not silent background automations.

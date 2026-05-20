@@ -538,6 +538,13 @@ export function AssistantPanel({
   }
 
   async function handleConfirmAction(action: ZaynAction) {
+    if (
+      action.type === "create_calendar_event"
+      && (!action.payload.start_datetime || !action.payload.end_datetime)
+    ) {
+      await handleEditAction(action);
+      return;
+    }
     setError(null);
     try {
       const result = await confirmAction(action.id);
@@ -566,12 +573,29 @@ export function AssistantPanel({
 
   async function handleEditAction(action: ZaynAction) {
     const payload = action.payload ?? {};
+    if (action.type === "create_calendar_event") {
+      const start = window.prompt("Start date/time (ISO, e.g. 2026-05-22T10:00:00)", String(payload.start_datetime ?? ""));
+      if (!start) return;
+      const end = window.prompt("End date/time (ISO, e.g. 2026-05-22T11:00:00)", String(payload.end_datetime ?? ""));
+      if (!end) return;
+      const updated = await updateAction(action.id, {
+        title: String(payload.title ?? action.title ?? ""),
+        description: action.description,
+        payload: { ...payload, start_datetime: start, end_datetime: end },
+      });
+      setProposedActions((current) => current.map((item) => item.id === action.id ? updated.action : item));
+      return;
+    }
     setTaskComposer({
-      title: action.type === "create_follow_up" ? "Edit Follow-up" : "Edit Task",
+      title: action.type === "create_apple_reminder"
+        ? "Edit Apple Reminder"
+        : action.type === "create_follow_up"
+          ? "Edit Follow-up"
+          : "Edit Task",
       action,
       initial: {
         title: String(payload.title ?? action.title ?? ""),
-        description: String(payload.description ?? action.description ?? ""),
+        description: String(payload.description ?? payload.notes ?? action.description ?? ""),
         kind: action.type === "create_follow_up" ? "follow_up" : "task",
         priority: (payload.priority as "low" | "normal" | "high") ?? "normal",
         due_date: (payload.due_date as string | null) ?? null,
@@ -597,6 +621,9 @@ export function AssistantPanel({
     if (trace.included_context.thread_memory) parts.push("memory");
     if (trace.personal_context_used) parts.push("personal context");
     if (trace.tasks_included_count) parts.push(`${trace.tasks_included_count} task${trace.tasks_included_count === 1 ? "" : "s"}`);
+    if (trace.apple_calendar_events_count) parts.push(`${trace.apple_calendar_events_count} calendar`);
+    if (trace.apple_reminders_count) parts.push(`${trace.apple_reminders_count} reminders`);
+    if (trace.activity_events_included_count) parts.push(`${trace.activity_events_included_count} activity`);
     if (trace.obsidian_search_results_count) parts.push(`${trace.obsidian_search_results_count} notes`);
     return parts.length ? `Used ${parts.join(", ")}` : "Used current conversation";
   }
@@ -841,6 +868,12 @@ export function AssistantPanel({
                     <strong>{traceForMessage(msg)!.learning_profile_id}</strong>
                     <span>Tasks</span>
                     <strong>{traceForMessage(msg)!.tasks_included_count}</strong>
+                    <span>Calendar</span>
+                    <strong>{traceForMessage(msg)!.apple_calendar_events_count ?? 0}</strong>
+                    <span>Apple Reminders</span>
+                    <strong>{traceForMessage(msg)!.apple_reminders_count ?? 0}</strong>
+                    <span>Activity</span>
+                    <strong>{traceForMessage(msg)!.activity_events_included_count ?? 0}</strong>
                     <span>Weak points</span>
                     <strong>{traceForMessage(msg)!.weak_points_included_count}</strong>
                     <span>Obsidian search</span>
@@ -1012,7 +1045,7 @@ export function AssistantPanel({
                   </div>
                 ) : (
                   <div className="action-card-done">
-                    {action.status === "completed" ? "Task created" : "Action dismissed"}
+                    {action.status === "completed" ? `${action.label} completed` : "Action dismissed"}
                   </div>
                 )}
               </article>
@@ -1078,9 +1111,18 @@ export function AssistantPanel({
             }
           }}
           onSubmitTask={taskComposer.action ? async (payload) => {
+            const actionType = taskComposer.action!.type;
             const nextPayload = {
               ...taskComposer.action!.payload,
-              ...payload,
+              ...(actionType === "create_apple_reminder"
+                ? {
+                    title: payload.title,
+                    notes: payload.description ?? "",
+                    due_date: payload.due_date ?? payload.reminder_at ?? null,
+                    list_name: (taskComposer.action!.payload.list_name as string | undefined) ?? undefined,
+                    linked_zayn_task_id: taskComposer.action!.payload.linked_zayn_task_id,
+                  }
+                : payload),
             };
             const updated = await updateAction(taskComposer.action!.id, {
               title: payload.title,
@@ -1094,7 +1136,25 @@ export function AssistantPanel({
               ),
             );
             const task = (confirmed.result?.task ?? null) as LocalTask | null;
-            return task;
+            if (task) return task;
+            return {
+              id: confirmed.action.id,
+              title: confirmed.action.title,
+              description: confirmed.action.description,
+              kind: payload.kind ?? "task",
+              status: "completed",
+              priority: payload.priority ?? "normal",
+              due_date: payload.due_date ?? null,
+              reminder_at: payload.reminder_at ?? null,
+              document_id: payload.document_id ?? null,
+              conversation_id: payload.conversation_id ?? null,
+              source_message_ids: payload.source_message_ids ?? [],
+              tags: payload.tags ?? [],
+              created_at: confirmed.action.created_at,
+              updated_at: confirmed.action.updated_at,
+              completed_at: confirmed.action.updated_at,
+              metadata: {},
+            };
           } : undefined}
         />
       )}
