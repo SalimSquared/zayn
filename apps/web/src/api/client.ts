@@ -57,6 +57,8 @@ import type {
   TaskResponse,
   TasksResponse,
   ZaynActionType,
+  MorningBriefingResponse,
+  ObsidianSearchResponse,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -577,6 +579,29 @@ export function cancelAction(actionId: string): Promise<ActionResponse> {
   return request<ActionResponse>(`/actions/${encodeURIComponent(actionId)}/cancel`, {
     method: "POST",
   });
+}
+
+export function getTodayBriefing(): Promise<MorningBriefingResponse> {
+  return request<MorningBriefingResponse>("/briefing/today");
+}
+
+export function saveTodayBriefing(): Promise<{
+  status: string;
+  briefing: MorningBriefingResponse;
+  obsidian_path: string;
+}> {
+  return request<{
+    status: string;
+    briefing: MorningBriefingResponse;
+    obsidian_path: string;
+  }>("/briefing/today/save", { method: "POST" });
+}
+
+export function searchObsidian(query: string, limit: number = 10): Promise<ObsidianSearchResponse> {
+  const url = new URL(`${API_BASE}/obsidian/search`);
+  url.searchParams.append("q", query);
+  url.searchParams.append("limit", String(limit));
+  return request<ObsidianSearchResponse>(`${url.pathname}${url.search}`);
 }
 
 export function sendConversationMessage(

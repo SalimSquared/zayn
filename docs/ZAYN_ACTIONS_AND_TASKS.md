@@ -77,3 +77,11 @@ into task files.
 - Better extraction from conversations
 - Apple Reminders/Calendar integration with explicit confirmation
 - Email/action integrations with stricter safety gates
+
+## Morning Briefing Foundation
+
+Tasks now feed the local Morning Briefing. The briefing can surface open,
+high-priority, due-today, and overdue tasks alongside recent document work and
+weak points. This keeps Zayn assistant behavior local-first while preserving the
+fields needed for future Apple Reminders, Calendar, and scheduled briefing
+integrations.

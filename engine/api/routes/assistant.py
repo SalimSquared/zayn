@@ -15,6 +15,7 @@ from engine.storage import document_store
 from engine.db import repository
 from engine.storage import action_store, conversation_store, learning_trace_store, obsidian_workspace
 from engine.assistant import learning_profiles, memory
+from engine.assistant.obsidian_search import search_vault
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
@@ -327,10 +328,27 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     if not context_text:
         raise HTTPException(status_code=400, detail="No valid context found for this document.")
 
+    vault_context = ""
+    lowered_question = payload.question.lower()
+    if any(marker in lowered_question for marker in (
+        "search my notes",
+        "check my obsidian",
+        "what have i written",
+        "do i have anything related",
+    )):
+        vault_result = search_vault(payload.question, limit=5)
+        if vault_result.get("status") == "ok" and vault_result.get("results"):
+            vault_context = "\n\nLocal Obsidian search results:\n" + "\n".join(
+                f"- {item.get('title')} ({item.get('relative_path') or item.get('path')}): {item.get('snippet')}"
+                for item in vault_result.get("results", [])
+            )
+        elif vault_result.get("message"):
+            vault_context = f"\n\nLocal Obsidian search note: {vault_result.get('message')}"
+
     mode, system_prompt, user_prompt = build_assistant_prompts(
         mode=mode,
         document_title=document_title,
-        context_text=context_text,
+        context_text=context_text + vault_context,
         question=payload.question,
         conversation_history=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
         conversation_summary=conversation.get("summary") or "",

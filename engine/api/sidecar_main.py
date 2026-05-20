@@ -14,6 +14,7 @@ from engine.api.routes.assistant import router as assistant_router
 from engine.api.routes.workspace import router as workspace_router
 from engine.api.routes.settings import router as settings_router
 from engine.api.routes.actions import router as actions_router
+from engine.api.routes.briefing import router as briefing_router
 from engine.api.settings import settings
 from engine.db.schema import init_db
 from engine.tts.voice_profile import ensure_zayn_profile
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     app.include_router(workspace_router)
     app.include_router(settings_router)
     app.include_router(actions_router)
+    app.include_router(briefing_router)
 
     return app
 

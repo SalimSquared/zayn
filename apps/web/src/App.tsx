@@ -37,6 +37,8 @@ import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { NotebookPanel, type NotebookTab } from "./components/NotebookPanel";
+import { BriefingModal } from "./components/BriefingModal";
+import { CommandModal } from "./components/CommandModal";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -118,6 +120,8 @@ export default function App() {
     useState<DocumentTool | null>(null);
   const [notebookTab, setNotebookTab] = useState<NotebookTab>("search");
   const [isZaynOpen, setIsZaynOpen] = useState(false);
+  const [isBriefingOpen, setIsBriefingOpen] = useState(false);
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
@@ -433,6 +437,11 @@ export default function App() {
 
   const closeDocumentTool = () => setOpenDocumentTool(null);
 
+  const openTasksNotebook = () => {
+    setNotebookTab("tasks");
+    setOpenDocumentTool("notebook");
+  };
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -444,6 +453,8 @@ export default function App() {
         onSelectDocument={openDocument}
         onUpload={handleUpload}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenBriefing={() => setIsBriefingOpen(true)}
+        onOpenCommand={() => setIsCommandOpen(true)}
       />
       <ReaderView
         document={selectedDocument}
@@ -500,7 +511,26 @@ export default function App() {
         />
       )}
 
-      {openDocumentTool && selectedDocumentId && (
+      {isBriefingOpen && (
+        <BriefingModal onClose={() => setIsBriefingOpen(false)} />
+      )}
+
+      {isCommandOpen && (
+        <CommandModal
+          onClose={() => setIsCommandOpen(false)}
+          onOpenBriefing={() => {
+            setIsCommandOpen(false);
+            setIsBriefingOpen(true);
+          }}
+          onOpenTasks={() => {
+            setIsCommandOpen(false);
+            openTasksNotebook();
+          }}
+        />
+      )}
+
+      {openDocumentTool &&
+        (selectedDocumentId || openDocumentTool === "notebook") && (
         <div className="modal-scrim" role="presentation">
           <section
             className={`modal document-tool-modal document-tool-${openDocumentTool}`}
@@ -529,7 +559,7 @@ export default function App() {
               </button>
             </header>
             <div className="modal-body document-tool-body">
-              {openDocumentTool === "reading_setup" && (
+              {openDocumentTool === "reading_setup" && selectedDocumentId && (
                 <SettingsPanel
                   settings={filterSettings}
                   onSettingsChange={handleFilterSettingsChange}

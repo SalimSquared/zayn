@@ -35,6 +35,8 @@ interface SidebarProps {
   onSelectDocument: (documentId: string) => void;
   onUpload: (file: File, parser: ParserChoice) => void;
   onOpenSettings: () => void;
+  onOpenBriefing: () => void;
+  onOpenCommand: () => void;
 }
 
 export function Sidebar({
@@ -46,6 +48,8 @@ export function Sidebar({
   onSelectDocument,
   onUpload,
   onOpenSettings,
+  onOpenBriefing,
+  onOpenCommand,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parser, setParser] = useState<ParserChoice>("pymupdf");
@@ -125,6 +129,17 @@ export function Sidebar({
           {!doclingAvailable && parser === "docling" && (
             <p className="rail-hint">Docling can be enabled in Settings.</p>
           )}
+        </div>
+
+        <div className="rail-assistant-actions" aria-label="Zayn assistant tools">
+          <button type="button" className="rail-action-btn" onClick={onOpenBriefing}>
+            <span>Morning Briefing</span>
+            <small>Orient the day</small>
+          </button>
+          <button type="button" className="rail-action-btn" onClick={onOpenCommand}>
+            <span>Command</span>
+            <small>Search notes · tasks</small>
+          </button>
         </div>
         <input
           ref={fileInputRef}

@@ -71,6 +71,15 @@ Conversation Markdown also includes a `Thread Summary` section near the top when
 
 Zayn does not copy private learning-profile Markdown into memory files. It may record the selected learning profile id, but not the full profile content.
 
+## Briefing Use
+
+Morning Briefing reads memory summaries as one local signal among tasks, recent
+documents, artifacts, and miss lists. Memory summaries help Zayn identify open
+loops without sending entire conversation transcripts into the briefing.
+
+The briefing does not store or mirror private learning-profile Markdown. It may
+refer to document work, task titles, weak point titles, and workspace summaries.
+
 ## What Is Not Stored
 
 Zayn memory should not store:

@@ -503,6 +503,40 @@ export interface ActionResponse {
   result?: Record<string, unknown> | null;
 }
 
+export interface BriefingSection {
+  title: string;
+  items: Array<{
+    text: string;
+    metadata?: Record<string, unknown>;
+  }>;
+}
+
+export interface MorningBriefingResponse {
+  date: string;
+  created_at: string;
+  status: string;
+  sections: BriefingSection[];
+  markdown: string;
+  spoken_text: string;
+  source_counts: Record<string, number>;
+}
+
+export interface ObsidianSearchResult {
+  path: string;
+  relative_path?: string;
+  title: string;
+  snippet: string;
+  score: number;
+  modified?: number;
+}
+
+export interface ObsidianSearchResponse {
+  status: string;
+  query: string;
+  vault_path?: string;
+  results: ObsidianSearchResult[];
+}
+
 export interface ConversationMessage {
   id: string;
   conversation_id: string;

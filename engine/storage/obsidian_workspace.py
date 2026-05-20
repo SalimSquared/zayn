@@ -222,6 +222,29 @@ def mirror_global_tasks(tasks: list[dict[str, Any]]) -> str | None:
     return str(out_path)
 
 
+def mirror_briefing(briefing: dict[str, Any]) -> str | None:
+    exports = get_settings().get("exports", {})
+    vault = exports.get("obsidian_vault_path")
+    if not exports.get("write_to_obsidian") or not vault:
+        return None
+    date = briefing.get("date") or "today"
+    out_dir = Path(vault).expanduser() / "Zayn System" / "Briefings"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{date} Morning Briefing.md"
+    markdown = briefing.get("markdown") or ""
+    content = "\n".join([
+        "---",
+        "type: zayn-briefing",
+        f"date: {date}",
+        f"created_at: {briefing.get('created_at') or ''}",
+        "---",
+        "",
+        markdown,
+    ]).rstrip() + "\n"
+    out_path.write_text(content, encoding="utf-8")
+    return str(out_path)
+
+
 def mirror_document_tasks(document: dict[str, Any], tasks: list[dict[str, Any]]) -> str | None:
     base = ensure_document_workspace(document)
     if base is None:

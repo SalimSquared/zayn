@@ -119,6 +119,21 @@ When Obsidian writing is enabled, Zayn mirrors global tasks to
 `{Obsidian Vault}/Zayn System/Tasks.md` and document-linked tasks to the
 document workspace `Tasks.md`.
 
+## Morning Briefings And Vault Search
+
+Zayn can build a local Morning Briefing from open tasks, recent documents,
+recent conversations, artifacts, weak points, queued drills, and workspace
+memory. Saved briefings are mirrored to:
+
+```text
+{Obsidian Vault}/Zayn System/Briefings/YYYY-MM-DD Morning Briefing.md
+```
+
+Zayn also has a keyword-search foundation for the configured Obsidian vault. It
+searches Markdown files under the vault path, skips `.obsidian`, and returns
+titles, snippets, and paths. It does not index the full filesystem or use
+embeddings yet.
+
 ## Why This Matters
 
 Zayn should feel less like one chat box and more like a document-aware study
@@ -137,3 +152,4 @@ workspace:
 - add richer artifact editing and backlinks
 - connect notes/highlights/artifacts more tightly to Obsidian links
 - add richer drill sessions and spaced repetition from miss lists
+- improve briefing synthesis and Obsidian search ranking
