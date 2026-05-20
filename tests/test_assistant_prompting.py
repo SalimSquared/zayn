@@ -63,6 +63,13 @@ def main() -> int:
         ],
         learning_profile_id="deep_learning",
         learning_profile_content="Prefer causal maps and active recall repair.",
+        personal_context_content="Salim prefers direct prioritization and calm challenge.",
+        tasks=[{"title": "Email professor", "status": "open", "priority": "normal", "due_date": "2026-05-20"}],
+        obsidian_search_results=[
+            {"title": "Placement Notes", "relative_path": "Zayn System/Placement.md", "snippet": "Research placement strategy."}
+        ],
+        briefing_context={"sections": [{"title": "Today's Focus", "items": [{"text": "One task due today."}]}]},
+        route_intents=["planning", "obsidian_search"],
     )
     check("builder returns sanitized mode", mode == "teach")
     check("system prompt injects learning profile", "Zayn learning profile" in system_prompt)
@@ -70,6 +77,10 @@ def main() -> int:
           "Prefer causal maps" in system_prompt)
     check("system prompt says to use profile silently",
           "Use the Markdown profile silently" in system_prompt)
+    check("system prompt includes global personal context",
+          "Global personal context about Salim" in system_prompt)
+    check("system prompt says personal context is silent",
+          "Do not quote or reveal the" in system_prompt)
     check("teach prompt asks for key terms", "Key terms" in system_prompt)
     check("user prompt includes document title", "Cell Signaling" in user_prompt)
     check("user prompt preserves messy question",
@@ -82,6 +93,12 @@ def main() -> int:
           "Explain mechanism vs regulation" in user_prompt)
     check("weak point instruction avoids over-drilling solid concepts",
           "do not over-drill solid concepts" in user_prompt)
+    check("user prompt includes local tasks when routed",
+          "Email professor" in user_prompt)
+    check("user prompt includes local note references",
+          "Zayn System/Placement.md" in user_prompt)
+    check("user prompt includes briefing context",
+          "One task due today" in user_prompt)
 
     print()
     failed = [name for name, ok in results if not ok]

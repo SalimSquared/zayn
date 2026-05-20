@@ -14,8 +14,8 @@ from pydantic import BaseModel
 from engine.storage import document_store
 from engine.db import repository
 from engine.storage import action_store, conversation_store, learning_trace_store, obsidian_workspace
-from engine.assistant import learning_profiles, memory
-from engine.assistant.obsidian_search import search_vault
+from engine.assistant import learning_profiles, memory, personal_context
+from engine.assistant.router import build_context_bundle
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
@@ -50,6 +50,10 @@ class LearningProfilePatchRequest(BaseModel):
     deep_learning_path: str | None = None
     academic_study_path: str | None = None
 
+class PersonalContextPatchRequest(BaseModel):
+    enabled: bool | None = None
+    working_with_salim_path: str | None = None
+
 class ConversationSummaryPatchRequest(BaseModel):
     force: bool = True
 
@@ -66,6 +70,15 @@ def learning_profile_status() -> dict:
 @router.patch("/assistant/learning-profiles/settings")
 def patch_learning_profile_settings(payload: LearningProfilePatchRequest) -> dict:
     return learning_profiles.update_profile_settings(payload.model_dump(exclude_none=True))
+
+@router.get("/assistant/personal-context/status")
+def get_personal_context_status() -> dict:
+    """Return personal-context discovery status without exposing file content."""
+    return personal_context.personal_context_status()
+
+@router.patch("/assistant/personal-context/settings")
+def patch_personal_context_settings(payload: PersonalContextPatchRequest) -> dict:
+    return personal_context.update_personal_context_settings(payload.model_dump(exclude_none=True))
 
 @router.get("/documents/{document_id}/learning-profile")
 def get_document_learning_profile(document_id: str) -> dict:
@@ -328,34 +341,36 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     if not context_text:
         raise HTTPException(status_code=400, detail="No valid context found for this document.")
 
-    vault_context = ""
-    lowered_question = payload.question.lower()
-    if any(marker in lowered_question for marker in (
-        "search my notes",
-        "check my obsidian",
-        "what have i written",
-        "do i have anything related",
-    )):
-        vault_result = search_vault(payload.question, limit=5)
-        if vault_result.get("status") == "ok" and vault_result.get("results"):
-            vault_context = "\n\nLocal Obsidian search results:\n" + "\n".join(
-                f"- {item.get('title')} ({item.get('relative_path') or item.get('path')}): {item.get('snippet')}"
-                for item in vault_result.get("results", [])
-            )
-        elif vault_result.get("message"):
-            vault_context = f"\n\nLocal Obsidian search note: {vault_result.get('message')}"
+    personal_context_content, _personal_context_path = personal_context.load_personal_context()
+    context_bundle = build_context_bundle(
+        message=payload.question,
+        document_id=document_id,
+        conversation_id=conversation["id"],
+        active_segment_id=payload.active_segment_id,
+        personal_context=personal_context_content,
+        learning_profile_content=profile_content,
+        document_context=context_text,
+        conversation_summary=conversation.get("summary") or "",
+        recent_messages=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
+    )
 
     mode, system_prompt, user_prompt = build_assistant_prompts(
         mode=mode,
         document_title=document_title,
-        context_text=context_text + vault_context,
+        context_text=context_text,
         question=payload.question,
-        conversation_history=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
-        conversation_summary=conversation.get("summary") or "",
-        weak_points=learning_trace_store.open_weak_points(document_id, limit=8),
-        drill_items=learning_trace_store.queued_drills(document_id, limit=5),
+        conversation_history=context_bundle["recent_messages"],
+        conversation_summary=context_bundle["conversation_summary"],
+        weak_points=context_bundle["weak_points"],
+        drill_items=context_bundle["drill_items"],
         learning_profile_id=profile_id,
-        learning_profile_content=profile_content,
+        learning_profile_content=context_bundle["learning_profile_content"],
+        personal_context_content=context_bundle["personal_context"],
+        tasks=context_bundle["tasks"],
+        obsidian_search_results=context_bundle["obsidian_search_results"],
+        obsidian_search_error=context_bundle["obsidian_search_error"],
+        briefing_context=context_bundle["briefing_context"],
+        route_intents=context_bundle["intents"],
     )
     conversation.setdefault("metadata", {})
     conversation["metadata"]["learning_profile"] = profile_id
@@ -401,12 +416,14 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         logger.exception("Failed to update conversation memory")
     _mirror_if_enabled(entry, conversation)
     proposed_actions = []
-    proposed = _propose_local_action_from_message(
-        text=payload.question,
-        document_id=document_id,
-        conversation_id=conversation["id"],
-        user_message_id=user_message["id"],
-    )
+    proposed = None
+    if context_bundle["proposed_action_types"]:
+        proposed = _propose_local_action_from_message(
+            text=payload.question,
+            document_id=document_id,
+            conversation_id=conversation["id"],
+            user_message_id=user_message["id"],
+        )
     if proposed:
         proposed_actions.append(proposed)
 
@@ -428,6 +445,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "retrieval_used": len(retrieved_ids) > 0,
         "retrieved_segment_ids": retrieved_ids,
         "proposed_actions": proposed_actions,
+        "router_intents": context_bundle["intents"],
         "provider": status["provider"],
         "model": status["model"]
     }

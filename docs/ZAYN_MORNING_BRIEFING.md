@@ -19,6 +19,10 @@ The v1 briefing is deterministic and local-first. It can use:
 Every source is optional. If one store is missing or empty, the briefing still
 renders with a useful fallback.
 
+Assistant Core can include a bounded briefing context when the user asks
+planning questions such as “what should I focus on today?” or “what should I do
+next?” The briefing is not included in every document question.
+
 ## Style
 
 The briefing is intentionally short:

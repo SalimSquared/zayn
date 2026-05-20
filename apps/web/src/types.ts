@@ -317,6 +317,18 @@ export interface LearningProfilesStatusResponse {
   default_profile: LearningProfileId;
 }
 
+export interface PersonalContextStatusResponse {
+  id: "working_with_salim";
+  label: string;
+  enabled: boolean;
+  path: string;
+  exists: boolean;
+  loaded: boolean;
+  char_count: number;
+  last_modified?: number | null;
+  warning?: string;
+}
+
 export interface DocumentLearningProfileResponse {
   document_id: string | null;
   selected_profile: LearningProfileId;
@@ -722,6 +734,10 @@ export interface LocalSettings {
     default_learning_profile: LearningProfileId;
     deep_learning_path: string;
     academic_study_path: string;
+  };
+  personal_context: {
+    enabled: boolean;
+    working_with_salim_path: string;
   };
   tts: {
     provider: "azure_speech" | "chatterbox";

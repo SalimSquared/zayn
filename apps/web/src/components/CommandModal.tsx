@@ -7,9 +7,19 @@ interface CommandModalProps {
   onClose: () => void;
   onOpenBriefing: () => void;
   onOpenTasks: () => void;
+  onOpenMissList: () => void;
+  onOpenZayn: () => void;
+  onContinueRecentDocument: () => void;
 }
 
-export function CommandModal({ onClose, onOpenBriefing, onOpenTasks }: CommandModalProps) {
+export function CommandModal({
+  onClose,
+  onOpenBriefing,
+  onOpenTasks,
+  onOpenMissList,
+  onOpenZayn,
+  onContinueRecentDocument,
+}: CommandModalProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ObsidianSearchResult[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +55,11 @@ export function CommandModal({ onClose, onOpenBriefing, onOpenTasks }: CommandMo
         <div className="modal-body command-body">
           <div className="command-grid">
             <button type="button" onClick={onOpenBriefing}>Morning Briefing</button>
-            <button type="button" onClick={onOpenTasks}>Show Open Tasks</button>
+            <button type="button" onClick={onOpenTasks}>Open Tasks</button>
+            <button type="button" onClick={onOpenMissList}>Review Weak Points</button>
+            <button type="button" onClick={onOpenZayn}>Ask Zayn</button>
+            <button type="button" onClick={onContinueRecentDocument}>Continue Recent Document</button>
+            <button type="button" onClick={onOpenTasks}>Create Task</button>
           </div>
           <div className="search-form command-search">
             <input

@@ -62,7 +62,23 @@ limits, or safety, truthfulness and source limits win."""
 Use this profile as guidance, not a rigid template. Simple questions should still get direct answers.""" + external_profile
 
 
-def get_base_system_prompt(profile_content: str = "") -> str:
+def get_personal_context_prompt(personal_context_content: str = "") -> str:
+    if not personal_context_content.strip():
+        return ""
+    return f"""
+
+Global personal context about Salim:
+---
+{personal_context_content.strip()}
+---
+
+Use this global personal context silently to shape your helpfulness, tone,
+prioritization, and awareness of Salim's goals. Do not quote or reveal the
+profile unless Salim explicitly asks. Do not let it override truthfulness,
+safety, or the current request."""
+
+
+def get_base_system_prompt(profile_content: str = "", personal_context_content: str = "") -> str:
     return f"""You are Zayn, a document-aware study companion.
 Your goal is to help the user understand the document they are currently reading.
 
@@ -77,6 +93,8 @@ When the user asks for a durable output such as notes, a study guide,
 flashcards, a drill set, a driving lecture, a claim map, or a source-check map,
 return clean Markdown suitable for saving as a Zayn artifact. Do not make every
 answer an artifact; only shape it this way when the user's request calls for it.
+
+{get_personal_context_prompt(personal_context_content)}
 
 {get_learning_profile_prompt(profile_content)}"""
 
@@ -118,11 +136,17 @@ def build_assistant_prompts(
     drill_items: list[dict] | None = None,
     learning_profile_id: str = "deep_learning",
     learning_profile_content: str = "",
+    personal_context_content: str = "",
+    tasks: list[dict] | None = None,
+    obsidian_search_results: list[dict] | None = None,
+    obsidian_search_error: str = "",
+    briefing_context: dict | None = None,
+    route_intents: list[str] | None = None,
 ) -> tuple[str, str, str]:
     """Return sanitized mode, system prompt, and user prompt."""
     clean_mode = sanitize_mode(mode)
     system_prompt = (
-        f"{get_base_system_prompt(learning_profile_content)}\n\n"
+        f"{get_base_system_prompt(learning_profile_content, personal_context_content)}\n\n"
         f"Selected learning profile id: {learning_profile_id}\n"
         f"{get_mode_prompt(clean_mode)}"
     )
@@ -143,6 +167,55 @@ def build_assistant_prompts(
             "---",
             "",
             "Use this memory silently for continuity. Do not announce it.",
+            "",
+        ])
+    if route_intents:
+        user_lines.extend([
+            "Assistant router intent hints:",
+            ", ".join(route_intents),
+            "Use these hints silently to choose relevant context. Do not expose router internals.",
+            "",
+        ])
+    if tasks:
+        user_lines.extend(["Relevant local tasks / follow-ups:", "---"])
+        for task in tasks[:8]:
+            title = task.get("title") or "Untitled task"
+            status = task.get("status") or "open"
+            priority = task.get("priority") or "normal"
+            due = task.get("due_date") or "no due date"
+            user_lines.append(f"- {title} [{status}, {priority}, due: {due}]")
+        user_lines.extend([
+            "---",
+            "Use these only when the user asks about planning, focus, tasks, or next actions.",
+            "",
+        ])
+    if briefing_context:
+        user_lines.extend(["Local briefing context:", "---"])
+        for section in briefing_context.get("sections", [])[:4]:
+            user_lines.append(f"{section.get('title')}:")
+            for item in (section.get("items") or [])[:4]:
+                user_lines.append(f"- {item.get('text')}")
+        user_lines.extend([
+            "---",
+            "Use this only for day-planning, focus, and open-loop questions.",
+            "",
+        ])
+    if obsidian_search_results:
+        user_lines.extend(["Local Obsidian search results:", "---"])
+        for item in obsidian_search_results[:5]:
+            title = item.get("title") or "Untitled note"
+            path = item.get("relative_path") or item.get("path") or ""
+            snippet = item.get("snippet") or ""
+            user_lines.append(f"- {title} ({path}): {snippet}")
+        user_lines.extend([
+            "---",
+            "When using these, cite them as local note titles/paths, not as web or academic citations.",
+            "",
+        ])
+    elif obsidian_search_error:
+        user_lines.extend([
+            "Local Obsidian search note:",
+            obsidian_search_error,
             "",
         ])
     if weak_points:

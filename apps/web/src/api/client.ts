@@ -26,6 +26,7 @@ import type {
   DocumentLearningProfileResponse,
   LearningProfileId,
   LearningProfilesStatusResponse,
+  PersonalContextStatusResponse,
   Note,
   Highlight,
   CreateNoteRequest,
@@ -240,6 +241,21 @@ export function getAssistantStatus(): Promise<AssistantStatusResponse> {
 
 export function getLearningProfilesStatus(): Promise<LearningProfilesStatusResponse> {
   return request<LearningProfilesStatusResponse>("/assistant/learning-profiles/status");
+}
+
+export function getPersonalContextStatus(): Promise<PersonalContextStatusResponse> {
+  return request<PersonalContextStatusResponse>("/assistant/personal-context/status");
+}
+
+export function updatePersonalContextSettings(payload: {
+  enabled?: boolean;
+  working_with_salim_path?: string;
+}): Promise<PersonalContextStatusResponse> {
+  return request<PersonalContextStatusResponse>("/assistant/personal-context/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function updateLearningProfilesSettings(payload: {

@@ -38,6 +38,10 @@ DEFAULT_SETTINGS = {
         "deep_learning_path": "",
         "academic_study_path": ""
     },
+    "personal_context": {
+        "enabled": True,
+        "working_with_salim_path": ""
+    },
     "tts": {
         "provider": "azure_speech",
         "azure_speech": {
@@ -80,7 +84,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "learning_profiles", "tts", "exports"]:
+    for section in ["llm", "docling", "learning_profiles", "personal_context", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -107,6 +111,10 @@ def get_settings() -> Dict[str, Any]:
             "deep_learning_path": os.environ.get("ZAYN_DEEP_LEARNING_PROFILE_PATH"),
             "academic_study_path": os.environ.get("ZAYN_ACADEMIC_STUDY_PROFILE_PATH"),
         },
+        "personal_context": {
+            "enabled": os.environ.get("ZAYN_PERSONAL_CONTEXT_ENABLED"),
+            "working_with_salim_path": os.environ.get("ZAYN_WORKING_WITH_SALIM_PATH"),
+        },
         "tts": {
             "provider": os.environ.get("ZAYN_TTS_PROVIDER"),
         },
@@ -126,7 +134,10 @@ def get_settings() -> Dict[str, Any]:
             continue
         for k, v in overrides.items():
             if v is not None:
-                active[section][k] = v
+                if section == "personal_context" and k == "enabled":
+                    active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
+                else:
+                    active[section][k] = v
                 
     return active
 

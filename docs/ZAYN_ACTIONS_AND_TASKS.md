@@ -40,9 +40,9 @@ No Apple Reminders, Calendar, email, or external service is used in this layer.
 
 ## Chat Action Cards
 
-When Zayn notices obvious action language such as “I should…”, “I need to…”, or
-“remind me…”, the backend can return a proposed local action. The UI displays a
-compact card with:
+When the assistant router notices obvious action language such as “I should…”,
+“I need to…”, or “remind me…”, the backend can return a proposed local action.
+The UI displays a compact card with:
 
 - Create
 - Edit
@@ -85,3 +85,10 @@ high-priority, due-today, and overdue tasks alongside recent document work and
 weak points. This keeps Zayn assistant behavior local-first while preserving the
 fields needed for future Apple Reminders, Calendar, and scheduled briefing
 integrations.
+
+## Assistant Router
+
+Action proposals are now routed through Zayn Assistant Core. The router detects
+task/follow-up language, planning language, Obsidian search requests, and study
+drill requests before prompt construction. It proposes local actions without
+executing them.

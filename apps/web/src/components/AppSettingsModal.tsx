@@ -8,6 +8,7 @@ import type {
   LocalSettings,
   LearningProfileId,
   LearningProfilesStatusResponse,
+  PersonalContextStatusResponse,
   TtsDiagnosticEntry,
   TtsStatusResponse,
 } from "../types";
@@ -15,10 +16,12 @@ import {
   ApiError,
   getSettings,
   getLearningProfilesStatus,
+  getPersonalContextStatus,
   getTtsStatus,
   runTtsBenchmark,
   updateSettings,
   updateLearningProfilesSettings,
+  updatePersonalContextSettings,
   testLlmSettings,
   testDoclingSettings,
   testExportPath,
@@ -160,7 +163,11 @@ export function AppSettingsModal({
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
   const [learningProfileStatus, setLearningProfileStatus] =
     useState<LearningProfilesStatusResponse | null>(null);
+  const [personalContextStatus, setPersonalContextStatus] =
+    useState<PersonalContextStatusResponse | null>(null);
   const [learningProfileMessage, setLearningProfileMessage] =
+    useState<string | null>(null);
+  const [personalContextMessage, setPersonalContextMessage] =
     useState<string | null>(null);
   const [ttsStatusMessage, setTtsStatusMessage] = useState<string | null>(null);
   const [isRefreshingTtsStatus, setIsRefreshingTtsStatus] = useState(false);
@@ -173,6 +180,7 @@ export function AppSettingsModal({
     if (isOpen) {
       loadSettings();
       void handleRefreshLearningProfiles();
+      void handleRefreshPersonalContext();
       void handleRefreshTtsStatus();
     } else {
       setTestLlmResult(null);
@@ -182,7 +190,9 @@ export function AppSettingsModal({
       setTestExportResult(null);
       setTtsStatus(null);
       setLearningProfileStatus(null);
+      setPersonalContextStatus(null);
       setLearningProfileMessage(null);
+      setPersonalContextMessage(null);
       setTtsStatusMessage(null);
       setBenchmarkDiagnostic(null);
       setCopyMessage(null);
@@ -331,6 +341,30 @@ export function AppSettingsModal({
       setLearningProfileMessage("Learning profiles saved.");
     } catch (err) {
       setLearningProfileMessage(messageOf(err));
+    }
+  }
+
+  async function handleRefreshPersonalContext() {
+    try {
+      const status = await getPersonalContextStatus();
+      setPersonalContextStatus(status);
+      setPersonalContextMessage(null);
+    } catch (err) {
+      setPersonalContextMessage("Failed to refresh personal context: " + messageOf(err));
+    }
+  }
+
+  async function handleSavePersonalContextSettings() {
+    if (!settings) return;
+    try {
+      const status = await updatePersonalContextSettings({
+        enabled: settings.personal_context.enabled,
+        working_with_salim_path: settings.personal_context.working_with_salim_path,
+      });
+      setPersonalContextStatus(status);
+      setPersonalContextMessage("Personal context saved.");
+    } catch (err) {
+      setPersonalContextMessage("Failed to save personal context: " + messageOf(err));
     }
   }
 
@@ -766,6 +800,89 @@ export function AppSettingsModal({
                 </button>
                 {learningProfileMessage && (
                   <span className="test-result">{learningProfileMessage}</span>
+                )}
+              </div>
+            </section>
+
+            {/* Global personal context */}
+            <section className="settings-section">
+              <h3 className="settings-section-title">
+                Zayn · Personal Context
+              </h3>
+              <p className="settings-help">
+                Zayn can use <code>working_with_salim.md</code> silently as a
+                global guide for how to work with you. The file content is not
+                shown here.
+              </p>
+              <label className="checkbox-line">
+                <input
+                  type="checkbox"
+                  checked={settings.personal_context.enabled}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      personal_context: {
+                        ...settings.personal_context,
+                        enabled: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Use global personal context</span>
+              </label>
+              <label className="settings-field">
+                <span className="field-label">working_with_salim.md path</span>
+                <input
+                  type="text"
+                  className="field"
+                  placeholder="Auto: ~/Zayn Vault/working_with_salim.md"
+                  value={settings.personal_context.working_with_salim_path}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      personal_context: {
+                        ...settings.personal_context,
+                        working_with_salim_path: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+              {personalContextStatus && (
+                <div className="diagnostics-card">
+                  <div className="diagnostics-grid">
+                    <span>{personalContextStatus.label}</span>
+                    <strong>
+                      {!personalContextStatus.enabled
+                        ? "Disabled"
+                        : personalContextStatus.loaded
+                          ? `Found (${personalContextStatus.char_count} chars)`
+                          : "Not found"}
+                      <br />
+                      <span className="diagnostics-path">
+                        {personalContextStatus.path}
+                      </span>
+                    </strong>
+                  </div>
+                </div>
+              )}
+              <div className="test-line">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRefreshPersonalContext}
+                >
+                  Refresh context
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleSavePersonalContextSettings}
+                >
+                  Save personal context
+                </button>
+                {personalContextMessage && (
+                  <span className="test-result">{personalContextMessage}</span>
                 )}
               </div>
             </section>

@@ -442,6 +442,11 @@ export default function App() {
     setOpenDocumentTool("notebook");
   };
 
+  const openMissListNotebook = () => {
+    setNotebookTab("miss_list");
+    setOpenDocumentTool("notebook");
+  };
+
   return (
     <div className="app-shell">
       <Sidebar
@@ -525,6 +530,19 @@ export default function App() {
           onOpenTasks={() => {
             setIsCommandOpen(false);
             openTasksNotebook();
+          }}
+          onOpenMissList={() => {
+            setIsCommandOpen(false);
+            openMissListNotebook();
+          }}
+          onOpenZayn={() => {
+            setIsCommandOpen(false);
+            setIsZaynOpen(true);
+          }}
+          onContinueRecentDocument={() => {
+            setIsCommandOpen(false);
+            const recent = documents[0]?.document_id;
+            if (recent) void openDocument(recent);
           }}
         />
       )}

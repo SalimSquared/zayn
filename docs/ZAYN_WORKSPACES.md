@@ -134,6 +134,18 @@ searches Markdown files under the vault path, skips `.obsidian`, and returns
 titles, snippets, and paths. It does not index the full filesystem or use
 embeddings yet.
 
+## Assistant Core
+
+Zayn can now load a global personal context file, `working_with_salim.md`, from
+the configured vault or App Support. This is separate from document learning
+profiles: it guides how Zayn works with Salim generally, while learning profiles
+guide study style for a document/workspace.
+
+The assistant router decides when to include tasks, briefing context, weak
+points, Obsidian search results, document context, and action proposals. This
+keeps document work focused without turning every prompt into a dump of every
+available store.
+
 ## Why This Matters
 
 Zayn should feel less like one chat box and more like a document-aware study
@@ -153,3 +165,4 @@ workspace:
 - connect notes/highlights/artifacts more tightly to Obsidian links
 - add richer drill sessions and spaced repetition from miss lists
 - improve briefing synthesis and Obsidian search ranking
+- add richer assistant tool routing and personal integrations
