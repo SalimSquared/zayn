@@ -3,8 +3,9 @@ import { SearchPanel } from "./SearchPanel";
 import { StudyArtifactsPanel } from "./StudyArtifactsPanel";
 import { StudyNotesPanel } from "./StudyNotesPanel";
 import { MissListPanel } from "./MissListPanel";
+import { TasksPanel } from "./TasksPanel";
 
-export type NotebookTab = "search" | "notes" | "artifacts" | "miss_list";
+export type NotebookTab = "search" | "notes" | "artifacts" | "miss_list" | "tasks";
 
 interface NotebookPanelProps {
   documentId: string | null;
@@ -21,6 +22,7 @@ const NOTEBOOK_TABS: { id: NotebookTab; label: string }[] = [
   { id: "notes", label: "Notes" },
   { id: "artifacts", label: "Artifacts" },
   { id: "miss_list", label: "Miss List" },
+  { id: "tasks", label: "Tasks" },
 ];
 
 export function NotebookPanel({
@@ -72,6 +74,9 @@ export function NotebookPanel({
         )}
         {activeTab === "miss_list" && (
           <MissListPanel documentId={documentId} />
+        )}
+        {activeTab === "tasks" && (
+          <TasksPanel documentId={documentId} />
         )}
       </div>
     </section>

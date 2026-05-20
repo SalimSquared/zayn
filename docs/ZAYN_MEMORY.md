@@ -52,10 +52,12 @@ It collects a compact view of:
 - important artifacts
 - open weak points
 - drill queue counts
+- open document-linked tasks and follow-ups
 - workspace-level insights
 - next study directions
 
-The first version builds a simple workspace index from conversation summaries and artifacts. It is intentionally conservative.
+The first version builds a simple workspace index from conversation summaries,
+artifacts, miss lists, and task metadata. It is intentionally conservative.
 
 ## Obsidian Mirroring
 

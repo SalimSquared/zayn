@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from engine.storage import document_store
 from engine.db import repository
-from engine.storage import conversation_store, learning_trace_store, obsidian_workspace
+from engine.storage import action_store, conversation_store, learning_trace_store, obsidian_workspace
 from engine.assistant import learning_profiles, memory
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
 from engine.assistant.context_builder import build_context
@@ -104,6 +104,61 @@ def _mirror_if_enabled(document: dict, conversation: dict) -> None:
         obsidian_workspace.mirror_workspace_memory(doc, workspace)
     except Exception:  # noqa: BLE001
         logger.exception("Failed to mirror conversation to Obsidian")
+
+
+def _task_title_from_text(text: str) -> str:
+    cleaned = " ".join(text.replace("\n", " ").split())
+    lowered = cleaned.lower()
+    for prefix in ("i need to ", "i should ", "remind me to ", "make this a task", "save this as something to do"):
+        if lowered.startswith(prefix):
+            cleaned = cleaned[len(prefix):].strip(" .")
+            break
+    return (cleaned[:70].strip() or "Follow up on this")
+
+
+def _propose_local_action_from_message(
+    *,
+    text: str,
+    document_id: str,
+    conversation_id: str,
+    user_message_id: str,
+) -> dict | None:
+    lowered = text.lower()
+    task_markers = (
+        "i need to",
+        "i should",
+        "remind me",
+        "make this a task",
+        "save this as something to do",
+        "turn this into next steps",
+    )
+    follow_up_markers = ("follow up", "follow-up", "check back", "remind me")
+    if not any(marker in lowered for marker in task_markers + follow_up_markers):
+        return None
+
+    action_type = "create_follow_up" if any(marker in lowered for marker in follow_up_markers) else "create_task"
+    title = _task_title_from_text(text)
+    description = f"Created from a Zayn conversation: {text.strip()}"
+    return action_store.create_action(
+        action_type=action_type,
+        title=title,
+        description=description,
+        payload={
+            "title": title,
+            "description": description,
+            "priority": "normal",
+            "document_id": document_id,
+            "conversation_id": conversation_id,
+            "source_message_ids": [user_message_id],
+            "tags": ["from_zayn"],
+        },
+        source={
+            "document_id": document_id,
+            "conversation_id": conversation_id,
+            "source_message_ids": [user_message_id],
+        },
+        requires_confirmation=True,
+    )
 
 @router.get("/documents/{document_id}/conversations")
 def list_document_conversations(document_id: str) -> dict:
@@ -327,6 +382,15 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     except Exception:  # noqa: BLE001
         logger.exception("Failed to update conversation memory")
     _mirror_if_enabled(entry, conversation)
+    proposed_actions = []
+    proposed = _propose_local_action_from_message(
+        text=payload.question,
+        document_id=document_id,
+        conversation_id=conversation["id"],
+        user_message_id=user_message["id"],
+    )
+    if proposed:
+        proposed_actions.append(proposed)
 
     return {
         "status": "ok",
@@ -345,6 +409,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         "context_segment_ids": included_ids,
         "retrieval_used": len(retrieved_ids) > 0,
         "retrieved_segment_ids": retrieved_ids,
+        "proposed_actions": proposed_actions,
         "provider": status["provider"],
         "model": status["model"]
     }

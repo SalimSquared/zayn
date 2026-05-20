@@ -158,6 +158,81 @@ def mirror_learning_trace(document: dict[str, Any], trace: dict[str, Any]) -> st
     return str(out_path)
 
 
+def _task_line(task: dict[str, Any]) -> list[str]:
+    checked = "x" if task.get("status") == "completed" else " "
+    title = task.get("title") or "Untitled task"
+    lines = [
+        f"- [{checked}] {title}",
+        f"  - Priority: {task.get('priority', 'normal')}",
+        f"  - Kind: {task.get('kind', 'task')}",
+        f"  - Status: {task.get('status', 'open')}",
+        f"  - Created: {task.get('created_at', '')}",
+    ]
+    if task.get("due_date"):
+        lines.append(f"  - Due: {task.get('due_date')}")
+    if task.get("reminder_at"):
+        lines.append(f"  - Reminder: {task.get('reminder_at')}")
+    if task.get("document_id"):
+        lines.append(f"  - Document: `{task.get('document_id')}`")
+    if task.get("conversation_id"):
+        lines.append(f"  - Conversation: `{task.get('conversation_id')}`")
+    if task.get("description"):
+        lines.extend(["  - Notes:", f"    {task.get('description')}"])
+    return lines
+
+
+def tasks_markdown(tasks: list[dict[str, Any]], *, title: str = "Zayn Tasks") -> str:
+    open_tasks = [item for item in tasks if item.get("status") in {"open", "in_progress"}]
+    completed = [item for item in tasks if item.get("status") == "completed"]
+    updated_at = tasks[0].get("updated_at") if tasks else ""
+    lines = [
+        "---",
+        "type: zayn-tasks",
+        f"updated_at: {updated_at}",
+        "---",
+        "",
+        f"# {title}",
+        "",
+        "## Open",
+        "",
+    ]
+    if open_tasks:
+        for task in open_tasks:
+            lines.extend(_task_line(task))
+    else:
+        lines.append("No open tasks.")
+    lines.extend(["", "## Completed", ""])
+    if completed:
+        for task in completed:
+            lines.extend(_task_line(task))
+    else:
+        lines.append("No completed tasks.")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def mirror_global_tasks(tasks: list[dict[str, Any]]) -> str | None:
+    exports = get_settings().get("exports", {})
+    vault = exports.get("obsidian_vault_path")
+    if not exports.get("write_to_obsidian") or not vault:
+        return None
+    out_dir = Path(vault).expanduser() / "Zayn System"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "Tasks.md"
+    out_path.write_text(tasks_markdown(tasks, title="Zayn Tasks"), encoding="utf-8")
+    return str(out_path)
+
+
+def mirror_document_tasks(document: dict[str, Any], tasks: list[dict[str, Any]]) -> str | None:
+    base = ensure_document_workspace(document)
+    if base is None:
+        return None
+    document_id = document.get("document_id") or document.get("id")
+    filtered = [task for task in tasks if task.get("document_id") == document_id]
+    out_path = base / "Tasks.md"
+    out_path.write_text(tasks_markdown(filtered, title="Document Tasks"), encoding="utf-8")
+    return str(out_path)
+
+
 def conversation_filename(conversation: dict[str, Any]) -> str:
     title = safe_filename(conversation.get("title") or "New chat", "New chat")
     return f"{conversation['id']} - {title}.md"

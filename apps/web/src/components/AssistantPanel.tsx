@@ -15,15 +15,20 @@ import type {
   DocumentLearningProfileResponse,
   LearningProfileId,
   LearningProfilesStatusResponse,
+  LocalTask,
   StudyArtifact,
   WeakPoint,
+  ZaynAction,
   ZaynConversation,
 } from "../types";
 import {
   ApiError,
+  cancelAction,
+  confirmAction,
   createConversation,
   createArtifactFromConversation,
   createDrillItem,
+  createTask,
   createWeakPoint,
   deleteConversation,
   getConversationMessages,
@@ -33,6 +38,7 @@ import {
   listConversations,
   refreshConversationSummary,
   updateConversation,
+  updateAction,
   updateDocumentLearningProfile,
 } from "../api/client";
 import { messageOf } from "../format";
@@ -164,6 +170,10 @@ export function AssistantPanel({
   const [savedDrillsByMessage, setSavedDrillsByMessage] = useState<
     Record<string, DrillItem>
   >({});
+  const [proposedActions, setProposedActions] = useState<ZaynAction[]>([]);
+  const [createdTasksByMessage, setCreatedTasksByMessage] = useState<
+    Record<string, LocalTask>
+  >({});
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -180,6 +190,8 @@ export function AssistantPanel({
     setSavedArtifactsByMessage({});
     setSavedWeakPointsByMessage({});
     setSavedDrillsByMessage({});
+    setProposedActions([]);
+    setCreatedTasksByMessage({});
     if (documentId) {
       void reloadConversations(documentId);
       void reloadLearningProfiles(documentId);
@@ -321,6 +333,7 @@ export function AssistantPanel({
       const result = await onAsk(m, q, conversationId);
       if (typeof result !== "string") {
         setMessages(result.messages ?? []);
+        setProposedActions(result.proposed_actions ?? []);
         if (result.conversation) {
           setSummary({
             document_id: documentId,
@@ -488,6 +501,90 @@ export function AssistantPanel({
       if (err instanceof ApiError) {
         setErrorDetails(JSON.stringify(err.detail, null, 2));
       }
+    }
+  }
+
+  function titleFromMessage(message: ConversationMessage, fallback: string): string {
+    return artifactTitleFromMessage(message, fallback).replace(/^[-*]\s*/, "");
+  }
+
+  async function createTaskFromMessage(message: ConversationMessage, kind: "task" | "follow_up") {
+    if (!documentId) return;
+    setError(null);
+    try {
+      const title = titleFromMessage(
+        message,
+        kind === "follow_up" ? "Follow up from Zayn" : "Task from Zayn",
+      );
+      const result = await createTask({
+        title,
+        description: message.content.slice(0, 900),
+        kind,
+        priority: "normal",
+        document_id: documentId,
+        conversation_id: activeConversationId,
+        source_message_ids: [message.id],
+        tags: ["from_zayn_message"],
+      });
+      setCreatedTasksByMessage((current) => ({
+        ...current,
+        [message.id]: result.task,
+      }));
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    }
+  }
+
+  async function handleConfirmAction(action: ZaynAction) {
+    setError(null);
+    try {
+      const result = await confirmAction(action.id);
+      setProposedActions((current) =>
+        current.map((item) => item.id === action.id ? result.action : item),
+      );
+    } catch (err) {
+      setError(messageOf(err));
+      if (err instanceof ApiError) {
+        setErrorDetails(JSON.stringify(err.detail, null, 2));
+      }
+    }
+  }
+
+  async function handleCancelAction(action: ZaynAction) {
+    setError(null);
+    try {
+      const result = await cancelAction(action.id);
+      setProposedActions((current) =>
+        current.map((item) => item.id === action.id ? result.action : item),
+      );
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  async function handleEditAction(action: ZaynAction) {
+    const title = window.prompt("Task title", action.title);
+    if (title === null) return;
+    const description = window.prompt("Task notes", action.description) ?? action.description;
+    const nextPayload = {
+      ...action.payload,
+      title,
+      description,
+    };
+    try {
+      const result = await updateAction(action.id, {
+        title,
+        description,
+        payload: nextPayload,
+      });
+      setProposedActions((current) =>
+        current.map((item) => item.id === action.id ? result.action : item),
+      );
+    } catch (err) {
+      setError(messageOf(err));
     }
   }
 
@@ -717,42 +814,71 @@ export function AssistantPanel({
                     {msg.context_segment_ids.length === 1 ? "" : "s"}
                   </div>
                 )}
-              {msg.role === "assistant" && (
-                <details className="message-actions-menu">
-                  <summary aria-label="Message actions">...</summary>
-                  <div className="zayn-menu-popover message-menu-popover">
-                    <button
-                      type="button"
-                      onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
-                    >
-                      Save as Note
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
-                    >
-                      Save as Artifact
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveAssistantMessageAsWeakPoint(msg)}
-                    >
-                      Save as Weak Point
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => makeDrillFromAssistantMessage(msg)}
-                    >
-                      Make Drill
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigator.clipboard.writeText(msg.content)}
-                    >
-                      Copy Markdown
-                    </button>
+              <details className="message-actions-menu">
+                <summary aria-label="Message actions">...</summary>
+                <div className="zayn-menu-popover message-menu-popover">
+                  <button
+                    type="button"
+                    onClick={() => createTaskFromMessage(msg, "task")}
+                  >
+                    Create task
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => createTaskFromMessage(msg, "follow_up")}
+                  >
+                    Create follow-up
+                  </button>
+                  {msg.role === "assistant" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
+                      >
+                        Save as Note
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
+                      >
+                        Save as Artifact
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => saveAssistantMessageAsWeakPoint(msg)}
+                      >
+                        Save as Weak Point
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => makeDrillFromAssistantMessage(msg)}
+                      >
+                        Make Drill
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(msg.content)}
+                  >
+                    Copy
+                  </button>
+                </div>
+              </details>
+              {createdTasksByMessage[msg.id] && (
+                <div className="artifact-chat-card action-result-card">
+                  <div>
+                    <div className="artifact-chat-kicker">
+                      {createdTasksByMessage[msg.id].kind === "follow_up"
+                        ? "Follow-up created"
+                        : "Task created"}
+                    </div>
+                    <div className="artifact-chat-title">
+                      {createdTasksByMessage[msg.id].title}
+                    </div>
                   </div>
-                </details>
+                  <span className="status-pill ok">Tasks</span>
+                </div>
               )}
               {msg.role === "assistant" && savedArtifactsByMessage[msg.id] && (
                 <div className="artifact-chat-card">
@@ -809,6 +935,54 @@ export function AssistantPanel({
           )}
           <div ref={endRef} />
         </div>
+
+        {proposedActions.length > 0 && (
+          <div className="action-card-list">
+            {proposedActions.map((action) => (
+              <article key={action.id} className={`action-card action-${action.status}`}>
+                <div className="action-card-top">
+                  <div>
+                    <div className="action-card-kicker">{action.label}</div>
+                    <div className="action-card-title">{action.title}</div>
+                  </div>
+                  <span className="status-pill">{action.status}</span>
+                </div>
+                {action.description && (
+                  <p className="action-card-description">{action.description}</p>
+                )}
+                {action.status === "proposed" ? (
+                  <div className="action-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-accent"
+                      onClick={() => handleConfirmAction(action)}
+                    >
+                      Create
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => handleEditAction(action)}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      onClick={() => handleCancelAction(action)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : (
+                  <div className="action-card-done">
+                    {action.status === "completed" ? "Task created" : "Action dismissed"}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
 
         {messages.some((msg) => msg.role === "assistant") && !isAsking && (
           <div className="zayn-followups">

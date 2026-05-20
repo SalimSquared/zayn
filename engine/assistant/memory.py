@@ -11,7 +11,7 @@ from engine.assistant.providers import (
     generate_chat_response,
     get_assistant_status,
 )
-from engine.storage import artifact_store, conversation_store, learning_trace_store, workspace_memory
+from engine.storage import artifact_store, conversation_store, learning_trace_store, task_store, workspace_memory
 
 logger = logging.getLogger("zayn.memory")
 
@@ -124,6 +124,7 @@ def build_workspace_memory(document_id: str) -> dict[str, Any]:
         item for item in trace.get("drill_items", [])
         if item.get("status") in {"queued", "missed"}
     ]
+    open_tasks = task_store.list_tasks(document_id=document_id, open_only=True)
 
     lines = [
         "## Document Summary",
@@ -159,6 +160,16 @@ def build_workspace_memory(document_id: str) -> dict[str, Any]:
     lines.extend(["", "## Drill Queue"])
     lines.append(f"- Queued or missed drills: {len(queued_drills)}")
 
+    lines.extend(["", "## Open Tasks And Follow-ups"])
+    if open_tasks:
+        for task in open_tasks[:10]:
+            lines.append(
+                f"- {task.get('title')} ({task.get('kind', 'task')}, "
+                f"{task.get('priority', 'normal')})"
+            )
+    else:
+        lines.append("- No open document-linked tasks.")
+
     items = []
     for conv in conversations[:12]:
         if conv.get("summary"):
@@ -180,6 +191,13 @@ def build_workspace_memory(document_id: str) -> dict[str, Any]:
             text=f"{weak.get('title')}: {weak.get('description', '')[:200]}",
             source_conversation_id=weak.get("source_conversation_id"),
             source_message_ids=weak.get("source_message_ids") or [],
+        ))
+    for task in open_tasks[:10]:
+        items.append(workspace_memory.memory_item(
+            item_type="todo",
+            text=f"{task.get('title')} ({task.get('kind', 'task')})",
+            source_conversation_id=task.get("conversation_id"),
+            source_message_ids=task.get("source_message_ids") or [],
         ))
     return workspace_memory.save_workspace_memory(
         document_id,

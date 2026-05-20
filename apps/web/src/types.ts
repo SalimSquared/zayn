@@ -294,6 +294,7 @@ export interface AskDocumentResponse {
   context_segment_ids: string[];
   retrieval_used: boolean;
   retrieved_segment_ids: string[];
+  proposed_actions?: ZaynAction[];
   provider: string;
   model: string;
 }
@@ -416,6 +417,90 @@ export interface DrillItemResponse {
   status: string;
   drill_item: DrillItem;
   trace: LearningTrace;
+}
+
+export type LocalTaskStatus = "open" | "in_progress" | "completed" | "canceled";
+export type LocalTaskPriority = "low" | "normal" | "high";
+export type LocalTaskKind = "task" | "follow_up";
+
+export interface LocalTask {
+  id: string;
+  title: string;
+  description: string;
+  kind: LocalTaskKind;
+  status: LocalTaskStatus;
+  priority: LocalTaskPriority;
+  due_date: string | null;
+  reminder_at: string | null;
+  document_id: string | null;
+  conversation_id: string | null;
+  source_message_ids: string[];
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+  metadata: Record<string, unknown>;
+}
+
+export type ZaynActionStatus =
+  | "proposed"
+  | "confirmed"
+  | "completed"
+  | "canceled"
+  | "failed";
+
+export type ZaynActionType =
+  | "create_task"
+  | "create_follow_up"
+  | "save_note"
+  | "save_artifact"
+  | "create_weak_point"
+  | "create_drill_item";
+
+export interface ZaynAction {
+  id: string;
+  type: ZaynActionType;
+  label: string;
+  title: string;
+  description: string;
+  payload: Record<string, unknown>;
+  source: {
+    document_id?: string | null;
+    conversation_id?: string | null;
+    source_message_ids?: string[];
+  };
+  status: ZaynActionStatus;
+  requires_confirmation: boolean;
+  created_at: string;
+  updated_at: string;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+}
+
+export interface TasksResponse {
+  status: string;
+  tasks: LocalTask[];
+}
+
+export interface TaskResponse {
+  status: string;
+  task: LocalTask;
+}
+
+export interface ActionsResponse {
+  status: string;
+  actions: ZaynAction[];
+  definitions?: Array<{
+    type: ZaynActionType;
+    label: string;
+    requires_confirmation: boolean;
+  }>;
+}
+
+export interface ActionResponse {
+  status: string;
+  action: ZaynAction;
+  result?: Record<string, unknown> | null;
 }
 
 export interface ConversationMessage {

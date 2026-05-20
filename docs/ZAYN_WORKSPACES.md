@@ -40,6 +40,7 @@ workspaces into the configured vault path:
     Claim Maps/
     Other/
   Miss List.md
+  Tasks.md
 ```
 
 Conversation markdown is readable, not JSON. It uses frontmatter with the
@@ -104,6 +105,19 @@ When Obsidian writing is enabled, Zayn mirrors these traces to:
 The Miss List stores titles, descriptions, mastery/status, source IDs, and
 queued drills. It does not copy private learning-profile Markdown or full
 conversation transcripts.
+
+## Tasks And Follow-ups
+
+Zayn can now turn conversation into local tasks and follow-ups after user
+confirmation. Local tasks live under:
+
+```text
+~/Library/Application Support/com.zayn/data/tasks/tasks.json
+```
+
+When Obsidian writing is enabled, Zayn mirrors global tasks to
+`{Obsidian Vault}/Zayn System/Tasks.md` and document-linked tasks to the
+document workspace `Tasks.md`.
 
 ## Why This Matters
 

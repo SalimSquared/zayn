@@ -49,6 +49,14 @@ import type {
   MasteryLevel,
   WeakPointResponse,
   WeakPointStatus,
+  ActionResponse,
+  ActionsResponse,
+  LocalTaskKind,
+  LocalTaskPriority,
+  LocalTaskStatus,
+  TaskResponse,
+  TasksResponse,
+  ZaynActionType,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -459,6 +467,116 @@ export function generateDrillFromWeakPoint(documentId: string, weakPointId: stri
     `/documents/${encodeURIComponent(documentId)}/weak-points/${encodeURIComponent(weakPointId)}/generate-drill`,
     { method: "POST" },
   );
+}
+
+export function listTasks(params: {
+  status?: LocalTaskStatus;
+  document_id?: string;
+  open_only?: boolean;
+  kind?: LocalTaskKind;
+} = {}): Promise<TasksResponse> {
+  const url = new URL(`${API_BASE}/tasks`);
+  if (params.status) url.searchParams.append("status", params.status);
+  if (params.document_id) url.searchParams.append("document_id", params.document_id);
+  if (params.open_only !== undefined) url.searchParams.append("open_only", String(params.open_only));
+  if (params.kind) url.searchParams.append("kind", params.kind);
+  return request<TasksResponse>(`${url.pathname}${url.search}`);
+}
+
+export function createTask(payload: {
+  title: string;
+  description?: string;
+  kind?: LocalTaskKind;
+  status?: LocalTaskStatus;
+  priority?: LocalTaskPriority;
+  due_date?: string | null;
+  reminder_at?: string | null;
+  document_id?: string | null;
+  conversation_id?: string | null;
+  source_message_ids?: string[];
+  tags?: string[];
+  metadata?: Record<string, unknown>;
+}): Promise<TaskResponse> {
+  return request<TaskResponse>("/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTask(taskId: string, payload: Partial<{
+  title: string;
+  description: string;
+  kind: LocalTaskKind;
+  status: LocalTaskStatus;
+  priority: LocalTaskPriority;
+  due_date: string | null;
+  reminder_at: string | null;
+  document_id: string | null;
+  conversation_id: string | null;
+  source_message_ids: string[];
+  tags: string[];
+  metadata: Record<string, unknown>;
+}>): Promise<TaskResponse> {
+  return request<TaskResponse>(`/tasks/${encodeURIComponent(taskId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteTask(taskId: string): Promise<{ status: string; deleted: string }> {
+  return request<{ status: string; deleted: string }>(
+    `/tasks/${encodeURIComponent(taskId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function proposeAction(payload: {
+  type: ZaynActionType;
+  title: string;
+  description?: string;
+  payload?: Record<string, unknown>;
+  source?: Record<string, unknown>;
+  requires_confirmation?: boolean;
+}): Promise<ActionResponse> {
+  return request<ActionResponse>("/actions/propose", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listActions(params: { status?: string; document_id?: string } = {}): Promise<ActionsResponse> {
+  const url = new URL(`${API_BASE}/actions`);
+  if (params.status) url.searchParams.append("status", params.status);
+  if (params.document_id) url.searchParams.append("document_id", params.document_id);
+  return request<ActionsResponse>(`${url.pathname}${url.search}`);
+}
+
+export function confirmAction(actionId: string): Promise<ActionResponse> {
+  return request<ActionResponse>(`/actions/${encodeURIComponent(actionId)}/confirm`, {
+    method: "POST",
+  });
+}
+
+export function updateAction(actionId: string, payload: Partial<{
+  title: string;
+  description: string;
+  payload: Record<string, unknown>;
+  source: Record<string, unknown>;
+}>): Promise<ActionResponse> {
+  return request<ActionResponse>(`/actions/${encodeURIComponent(actionId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelAction(actionId: string): Promise<ActionResponse> {
+  return request<ActionResponse>(`/actions/${encodeURIComponent(actionId)}/cancel`, {
+    method: "POST",
+  });
 }
 
 export function sendConversationMessage(

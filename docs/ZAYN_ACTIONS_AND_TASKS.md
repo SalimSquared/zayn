@@ -1,0 +1,79 @@
+# Zayn Actions And Tasks
+
+Zayn actions are the foundation for turning conversation into local next steps.
+
+An action is a proposed operation with a stable id, type, title, payload, source
+document/conversation/message ids, status, and result. Zayn may propose an
+action, but it does not execute local tasks until the user confirms.
+
+## Initial Action Types
+
+- `create_task`
+- `create_follow_up`
+- `save_note`
+- `save_artifact`
+- `create_weak_point`
+- `create_drill_item`
+
+This mission prioritizes local tasks and follow-ups. Note/artifact/weak-point
+and drill actions wrap existing Zayn storage paths where useful.
+
+## Local Task Storage
+
+Tasks live under the canonical app data directory:
+
+```text
+~/Library/Application Support/com.zayn/data/tasks/tasks.json
+```
+
+Each task stores:
+
+- title and description
+- kind: `task` or `follow_up`
+- status: `open`, `in_progress`, `completed`, or `canceled`
+- priority
+- optional due/reminder fields
+- optional document/conversation/source message ids
+- tags and metadata
+
+No Apple Reminders, Calendar, email, or external service is used in this layer.
+
+## Chat Action Cards
+
+When Zayn notices obvious action language such as “I should…”, “I need to…”, or
+“remind me…”, the backend can return a proposed local action. The UI displays a
+compact card with:
+
+- Create
+- Edit
+- Dismiss
+
+Confirming creates a local task and marks the action completed. Dismissing marks
+the action canceled.
+
+## Manual Message Actions
+
+Message menus can create a task or follow-up from either a user or assistant
+message. Assistant messages also keep existing note, artifact, weak point, drill,
+and copy actions.
+
+## Obsidian Mirroring
+
+If Obsidian writing is enabled, Zayn mirrors tasks to:
+
+```text
+{Obsidian Vault}/Zayn System/Tasks.md
+{Obsidian Vault}/Documents/{Document}/Tasks.md
+```
+
+Task files are readable Markdown checklists with priority, kind, status, source,
+and description metadata. Zayn does not write private learning profile content
+into task files.
+
+## Future Work
+
+- Morning briefing from open tasks, reminders, weak points, and recent document work
+- Editable task details in a richer UI
+- Better extraction from conversations
+- Apple Reminders/Calendar integration with explicit confirmation
+- Email/action integrations with stricter safety gates
