@@ -55,6 +55,7 @@ export function Sidebar({
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parser, setParser] = useState<ParserChoice>("auto");
+  const [pendingDeleteDocumentId, setPendingDeleteDocumentId] = useState<string | null>(null);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -166,15 +167,19 @@ export function Sidebar({
           <div className="library-scroll">
             {documents.map((doc) => {
               const isActive = doc.document_id === selectedDocumentId;
+              const isConfirmingDelete = pendingDeleteDocumentId === doc.document_id;
               return (
                 <div
                   key={doc.document_id}
-                  className={`doc-item${isActive ? " active" : ""}`}
+                  className={`doc-item${isActive ? " active" : ""}${isConfirmingDelete ? " confirming-delete" : ""}`}
                 >
                   <button
                     type="button"
                     className="doc-open"
-                    onClick={() => onSelectDocument(doc.document_id)}
+                    onClick={() => {
+                      setPendingDeleteDocumentId(null);
+                      onSelectDocument(doc.document_id);
+                    }}
                     aria-current={isActive ? "true" : undefined}
                   >
                     <span className="doc-title">
@@ -188,18 +193,44 @@ export function Sidebar({
                       {doc.parser ? ` · ${doc.parser}` : ""}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="doc-remove"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onDeleteDocument(doc.document_id);
-                    }}
-                    aria-label={`Remove ${prettyTitle(doc.original_filename)}`}
-                    title="Remove from Zayn"
-                  >
-                    ×
-                  </button>
+                  {isConfirmingDelete ? (
+                    <div className="doc-delete-confirm" aria-label={`Confirm removing ${prettyTitle(doc.original_filename)}`}>
+                      <button
+                        type="button"
+                        className="doc-delete-confirm-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPendingDeleteDocumentId(null);
+                          onDeleteDocument(doc.document_id);
+                        }}
+                      >
+                        Remove
+                      </button>
+                      <button
+                        type="button"
+                        className="doc-delete-cancel-btn"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setPendingDeleteDocumentId(null);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="doc-remove"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setPendingDeleteDocumentId(doc.document_id);
+                      }}
+                      aria-label={`Remove ${prettyTitle(doc.original_filename)}`}
+                      title="Remove from Zayn"
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               );
             })}

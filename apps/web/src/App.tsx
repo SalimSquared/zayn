@@ -315,10 +315,6 @@ export default function App() {
   const handleDeleteDocument = useCallback(async (documentId: string) => {
     const doc = documents.find((item) => item.document_id === documentId);
     const title = doc?.original_filename ?? "this document";
-    const shouldRemove = window.confirm(
-      `Remove "${title}" from Zayn?\n\nThis deletes the local imported copy and extracted reading data. Your original source file outside Zayn is not touched.`,
-    );
-    if (!shouldRemove) return;
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
