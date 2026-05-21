@@ -39,6 +39,8 @@ export interface DocumentSummary {
 /** POST /documents/import response: a DocumentSummary plus a status field. */
 export interface ImportDocumentResponse extends DocumentSummary {
   status: string;
+  first_section_status?: DocumentSectionStatus;
+  message?: string;
 }
 
 /** A sentence-like reading unit from GET /documents/{id}/segments. */

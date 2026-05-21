@@ -80,6 +80,26 @@ def upsert_document(doc: Dict[str, Any]) -> None:
                 ON CONFLICT(document_id) DO UPDATE SET filter_settings_json=excluded.filter_settings_json
             """, (doc_id, json.dumps(doc["filter_settings"])))
 
+
+def delete_document(document_id: str) -> bool:
+    """Delete a document and database-owned rows linked to it."""
+    with get_connection() as conn:
+        existing = conn.execute("SELECT id FROM documents WHERE id = ?", (document_id,)).fetchone()
+        if not existing:
+            return False
+        for table in (
+            "document_settings",
+            "reading_progress",
+            "assistant_messages",
+            "notes",
+            "highlights",
+            "study_artifacts",
+            "segments_fts",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE document_id = ?", (document_id,))
+        conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+        return True
+
 # --- Reading Progress ---
 
 def get_reading_progress(document_id: str) -> Optional[Dict[str, Any]]:

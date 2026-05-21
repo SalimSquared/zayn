@@ -11,6 +11,7 @@ swap easy. Local filesystem only — nothing leaves the machine.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -171,6 +172,48 @@ def save_section_json(document_id: str, section: dict[str, Any], parsed: dict) -
     path = section_json_path(document_id, section)
     path.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
+
+
+def delete_document_storage(entry: dict[str, Any]) -> None:
+    """Best-effort removal of the imported PDF and extracted parser output."""
+    document_id = entry.get("document_id", "")
+    paths: list[Path] = []
+    stored_pdf_path = entry.get("stored_pdf_path")
+    extracted_json_path = entry.get("extracted_json_path")
+    if stored_pdf_path:
+        paths.append(resolve_repo_path(stored_pdf_path))
+    if extracted_json_path:
+        paths.append(resolve_repo_path(extracted_json_path))
+    paths.extend([
+        sectioned_root(document_id),
+        DATA_DIR / "conversations" / document_id,
+        DATA_DIR / "artifacts" / document_id,
+        DATA_DIR / "learning_traces" / f"{document_id}.json",
+        DATA_DIR / "workspace_memory" / f"{document_id}.json",
+    ])
+
+    for path in paths:
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        try:
+            if resolved.is_dir():
+                shutil.rmtree(resolved)
+            elif resolved.exists():
+                resolved.unlink()
+        except OSError:
+            # Deleting the library record should not be blocked by a stale file
+            # handle. The next list pass filters missing records/paths anyway.
+            pass
+
+    audio_dir = DATA_DIR / "audio_cache" / "segments"
+    if audio_dir.exists() and document_id:
+        for audio_path in audio_dir.glob(f"{document_id}__*"):
+            try:
+                audio_path.unlink()
+            except OSError:
+                pass
 
 
 def get_section(document_id: str, section_id: str) -> dict[str, Any] | None:

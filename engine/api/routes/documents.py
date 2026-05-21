@@ -95,29 +95,22 @@ def _parse_section(document_id: str, section_id: str, parser: str | None = None)
             page_end=section["page_end"],
         )
     except Exception as exc:
-        if selected_parser != "pymupdf":
-            logger.warning("Section parse failed with %s; falling back to PyMuPDF: %s", selected_parser, exc)
-            try:
-                parsed = parse_pdf(
-                    stored_pdf_path,
-                    parser="pymupdf",
-                    page_start=section["page_start"],
-                    page_end=section["page_end"],
-                )
-                section["error_message"] = f"{selected_parser} failed; used Fast parser fallback."
-                selected_parser = "pymupdf"
-            except Exception as fallback_exc:  # noqa: BLE001
-                section["status"] = "failed"
-                section["error_message"] = f"Failed to parse section ({type(fallback_exc).__name__})."
-                section["updated_at"] = document_store.utc_now_iso()
-                document_store.save_section_manifest(document_id, manifest)
-                raise HTTPException(status_code=500, detail=section["error_message"]) from fallback_exc
-        else:
-            section["status"] = "failed"
-            section["error_message"] = f"Failed to parse section ({type(exc).__name__})."
-            section["updated_at"] = document_store.utc_now_iso()
-            document_store.save_section_manifest(document_id, manifest)
-            raise HTTPException(status_code=500, detail=section["error_message"]) from exc
+        logger.exception(
+            "Section parse failed for %s/%s with parser=%s",
+            document_id,
+            section_id,
+            selected_parser,
+        )
+        section["status"] = "failed"
+        section["error_message"] = (
+            f"{selected_parser} failed for pages "
+            f"{section['page_start']}-{section['page_end']} "
+            f"({type(exc).__name__})."
+        )
+        section["updated_at"] = document_store.utc_now_iso()
+        manifest["parser_status"] = "failed"
+        document_store.save_section_manifest(document_id, manifest)
+        raise HTTPException(status_code=500, detail=section["error_message"]) from exc
 
     saved_settings = (entry or {}).get("filter_settings")
     if saved_settings:
@@ -148,12 +141,13 @@ def _parse_section(document_id: str, section_id: str, parser: str | None = None)
 @router.post("/import")
 async def import_document(
     file: UploadFile | None = File(default=None),
-    parser: str = Form(default="pymupdf"),
+    parser: str = Form(default="auto"),
 ) -> dict:
     """Import a PDF: store the original, parse it, save extracted JSON.
 
-    The ``parser`` form field selects the backend: ``pymupdf`` (default),
-    ``docling``, or ``auto``.
+    The ``parser`` form field selects the backend: ``auto`` (default),
+    ``pymupdf``, or ``docling``. For large documents, ``auto`` means
+    section-by-section Docling so books default to the higher-quality parser.
     """
     if file is None or not file.filename:
         raise HTTPException(status_code=400, detail="No file was uploaded.")
@@ -183,22 +177,24 @@ async def import_document(
         raise HTTPException(status_code=500, detail=f"Could not read PDF metadata ({type(exc).__name__}).") from exc
 
     if page_count > document_store.LARGE_DOCUMENT_THRESHOLD_PAGES:
+        large_parser = "docling" if parser == "auto" else parser
         manifest = document_store.create_section_manifest(
             document_id=document_id,
             original_filename=original_filename,
             stored_pdf_path=document_store.repo_relative(stored_pdf_path),
             page_count=page_count,
-            parser=parser,
+            parser=large_parser,
             section_size_pages=document_store.DEFAULT_SECTION_SIZE_PAGES,
         )
         first = manifest["sections"][0]
         try:
-            first = _parse_section(document_id, first["section_id"], parser=parser)
+            first = _parse_section(document_id, first["section_id"], parser=large_parser)
         except HTTPException:
             # Keep the document registered even if section 1 fails; user can retry
-            # or choose Fast parsing section-by-section.
+            # or adjust the parser section-by-section without losing the import.
             pass
         manifest = document_store.load_section_manifest(document_id) or manifest
+        first = manifest["sections"][0]
         entry = {
             "document_id": document_id,
             "original_filename": original_filename,
@@ -207,7 +203,7 @@ async def import_document(
             "page_count": page_count,
             "block_count": sum(s.get("block_count", 0) for s in manifest.get("sections", [])),
             "segment_count": sum(s.get("segment_count", 0) for s in manifest.get("sections", [])),
-            "parser": first.get("parser") or parser,
+            "parser": first.get("parser") or large_parser,
             "created_at": document_store.utc_now_iso(),
         }
         document_store.add_manifest_entry(document_id, entry)
@@ -222,7 +218,7 @@ async def import_document(
             "parser_status": manifest["parser_status"],
             "sections": manifest["sections"],
             "first_section_status": first.get("status"),
-            "message": "Large document detected. Zayn prepared the first section so you can start reading.",
+            "message": "Large document detected. Zayn uses Advanced parsing section-by-section by default.",
         }
 
     try:
@@ -255,6 +251,19 @@ async def import_document(
 def list_documents() -> list[dict]:
     """List imported documents (manifest entries, newest first)."""
     return document_store.list_manifest_entries()
+
+
+@router.delete("/{document_id}")
+def delete_document(document_id: str) -> dict:
+    """Remove an imported document from Zayn's local library."""
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    document_store.delete_document_storage(entry)
+    deleted = repository.delete_document(document_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    return {"status": "ok", "document_id": document_id, "deleted": True}
 
 
 @router.get("/{document_id}/segments")

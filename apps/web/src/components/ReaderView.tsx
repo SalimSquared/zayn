@@ -310,8 +310,16 @@ export function ReaderView({
           <div className="reader-byline">
             <div className="meta-chips">
               <span className="chip">{document.page_count} pages</span>
-              <span className="chip">{document.block_count} blocks</span>
-              <span className="chip">{document.segment_count} segments</span>
+              {isLargeDocument ? (
+                <span className="chip">
+                  {document.parsed_sections_count ?? 0}/{document.total_sections ?? sections.length} sections ready
+                </span>
+              ) : (
+                <>
+                  <span className="chip">{document.block_count} blocks</span>
+                  <span className="chip">{document.segment_count} segments</span>
+                </>
+              )}
               <span className="chip chip-soft">{document.parser}</span>
             </div>
             {formatDate(document.created_at) && (
@@ -328,6 +336,22 @@ export function ReaderView({
         <div className="reader-inner">
           {isLoadingSegments ? (
             <p className="reader-loading">Loading the reading stream…</p>
+          ) : isLargeDocument && activeSection?.status === "failed" ? (
+            <div className="reader-empty inline">
+              <h2 className="reader-empty-title">Advanced parsing needs attention</h2>
+              <p className="reader-empty-text">
+                Section {activeSection.index + 1} failed for pages{" "}
+                {activeSection.page_start}-{activeSection.page_end}.{" "}
+                {activeSection.error_message ?? "Retry Advanced parsing for this section."}
+              </p>
+              <button
+                type="button"
+                className="reader-tool-btn primary"
+                onClick={() => onPrepareSection?.(activeSection)}
+              >
+                Retry section
+              </button>
+            </div>
           ) : segments.length === 0 ? (
             <div className="reader-empty inline">
               <h2 className="reader-empty-title">No readable text</h2>

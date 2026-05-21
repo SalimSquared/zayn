@@ -361,15 +361,14 @@ p {
 .doc-item {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 9px 11px;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
   text-align: left;
   background: transparent;
   color: inherit;
   border: none;
   border-radius: var(--r-sm);
-  cursor: pointer;
   transition: background 0.13s ease;
 }
 .doc-item:hover {
@@ -378,6 +377,43 @@ p {
 .doc-item.active {
   background: var(--rail-raised);
   box-shadow: inset 3px 0 0 var(--gold);
+}
+.doc-open {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 0 9px 11px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.doc-remove {
+  width: 24px;
+  height: 24px;
+  margin-right: 7px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(205, 197, 181, 0.42);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.13s ease, color 0.13s ease, border-color 0.13s ease, background 0.13s ease;
+}
+.doc-item:hover .doc-remove,
+.doc-remove:focus-visible {
+  opacity: 1;
+}
+.doc-remove:hover {
+  color: #e8b1a4;
+  border-color: rgba(200, 113, 98, 0.35);
+  background: rgba(200, 113, 98, 0.08);
 }
 .doc-title {
   font-size: 13px;

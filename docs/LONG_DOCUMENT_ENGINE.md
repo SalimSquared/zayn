@@ -9,6 +9,8 @@ Zayn supports large PDFs by sectioning them instead of forcing a whole textbook 
 
 Default section size is 25 pages.
 
+Large documents default to Advanced/Docling when import uses the default `auto` parser. This is intentional: longer books usually benefit more from layout-aware parsing, even when it takes longer.
+
 ## Storage Layout
 
 Large documents use:
@@ -31,9 +33,9 @@ PyMuPDF supports 1-based `page_start` / `page_end` extraction. Docling runs sect
 
 For large documents, the reader loads the active section only. The header shows the current page range and provides Previous / Next / Prepare next controls. Pending sections are parsed on demand.
 
-## Fallback Rules
+## Failure Rules
 
-If Advanced/Docling fails for a section, Zayn falls back to Fast/PyMuPDF for that section and records the error on the section. One failed section should not destroy the whole document.
+If Advanced/Docling fails for a section, Zayn records that section as `failed` with a clear error message. Zayn does not silently fall back to Fast/PyMuPDF for large-document defaults, because parser failures need to be visible and fixable. The user can still explicitly choose Fast for a section if they want the escape hatch.
 
 ## Filters and TTS
 

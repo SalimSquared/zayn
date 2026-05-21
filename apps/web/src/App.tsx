@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   applyDocumentFilters,
   askDocument,
+  deleteDocument,
   getDocumentAudit,
   getDocumentFilters,
   getDocumentSegments,
@@ -295,7 +296,9 @@ export default function App() {
         setDocuments(docs);
         setSuccessMessage(
           imported.import_mode === "large_document"
-            ? `Large document detected — first section prepared (${imported.page_count} pages, ${imported.total_sections} sections).`
+            ? imported.first_section_status === "ready"
+              ? `Large document detected — Advanced prepared section 1 (${imported.page_count} pages, ${imported.total_sections} sections).`
+              : `Large document detected — Advanced parsing needs attention for section 1 (${imported.page_count} pages, ${imported.total_sections} sections).`
             : `Imported "${file.name}" with ${imported.parser} — ` +
               `${imported.page_count} pages, ${imported.segment_count} segments.`,
         );
@@ -308,6 +311,34 @@ export default function App() {
     },
     [openDocument],
   );
+
+  const handleDeleteDocument = useCallback(async (documentId: string) => {
+    const doc = documents.find((item) => item.document_id === documentId);
+    const title = doc?.original_filename ?? "this document";
+    const shouldRemove = window.confirm(
+      `Remove "${title}" from Zayn?\n\nThis deletes the local imported copy and extracted reading data. Your original source file outside Zayn is not touched.`,
+    );
+    if (!shouldRemove) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await deleteDocument(documentId);
+      setDocuments((current) => current.filter((item) => item.document_id !== documentId));
+      if (selectedDocumentId === documentId) {
+        setSelectedDocumentId(null);
+        setSegments([]);
+        setSections([]);
+        setActiveSection(null);
+        setDocumentAudit(null);
+        setHighlights([]);
+        setOpenDocumentTool(null);
+        setIsZaynOpen(false);
+      }
+      setSuccessMessage(`Removed "${title}" from Zayn.`);
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    }
+  }, [documents, selectedDocumentId]);
 
   const handleReprocess = useCallback(
     async (parser: ParserChoice) => {
@@ -521,6 +552,7 @@ export default function App() {
         parserStatus={parserStatus}
         onSelectDocument={openDocument}
         onUpload={handleUpload}
+        onDeleteDocument={handleDeleteDocument}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenBriefing={() => setIsBriefingOpen(true)}
         onOpenCommand={() => setIsCommandOpen(true)}

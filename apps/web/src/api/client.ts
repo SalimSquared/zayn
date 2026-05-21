@@ -137,7 +137,7 @@ export function listDocuments(): Promise<DocumentSummary[]> {
 
 export function importDocument(
   file: File,
-  parser: ParserChoice = "pymupdf",
+  parser: ParserChoice = "auto",
 ): Promise<ImportDocumentResponse> {
   const form = new FormData();
   form.append("file", file);
@@ -146,6 +146,13 @@ export function importDocument(
     method: "POST",
     body: form,
   });
+}
+
+export function deleteDocument(documentId: string): Promise<{ status: string; document_id: string; deleted: boolean }> {
+  return request<{ status: string; document_id: string; deleted: boolean }>(
+    `/documents/${encodeURIComponent(documentId)}`,
+    { method: "DELETE" },
+  );
 }
 
 export function getDocumentSegments(

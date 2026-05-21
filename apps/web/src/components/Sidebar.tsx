@@ -21,9 +21,9 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
 };
 
 const PARSER_OPTIONS: { value: ParserChoice; label: string }[] = [
+  { value: "auto", label: "Auto · Advanced for large PDFs" },
   { value: "pymupdf", label: "Fast · PyMuPDF" },
   { value: "docling", label: "Advanced · Docling" },
-  { value: "auto", label: "Auto" },
 ];
 
 interface SidebarProps {
@@ -34,6 +34,7 @@ interface SidebarProps {
   parserStatus: ParserStatusResponse | null;
   onSelectDocument: (documentId: string) => void;
   onUpload: (file: File, parser: ParserChoice) => void;
+  onDeleteDocument: (documentId: string) => void;
   onOpenSettings: () => void;
   onOpenBriefing: () => void;
   onOpenCommand: () => void;
@@ -47,12 +48,13 @@ export function Sidebar({
   parserStatus,
   onSelectDocument,
   onUpload,
+  onDeleteDocument,
   onOpenSettings,
   onOpenBriefing,
   onOpenCommand,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [parser, setParser] = useState<ParserChoice>("pymupdf");
+  const [parser, setParser] = useState<ParserChoice>("auto");
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -165,21 +167,40 @@ export function Sidebar({
             {documents.map((doc) => {
               const isActive = doc.document_id === selectedDocumentId;
               return (
-                <button
+                <div
                   key={doc.document_id}
-                  type="button"
                   className={`doc-item${isActive ? " active" : ""}`}
-                  onClick={() => onSelectDocument(doc.document_id)}
-                  aria-current={isActive ? "true" : undefined}
                 >
-                  <span className="doc-title">
-                    {prettyTitle(doc.original_filename)}
-                  </span>
-                  <span className="doc-meta">
-                    {doc.page_count} pages · {doc.segment_count} segments
-                    {doc.parser ? ` · ${doc.parser}` : ""}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    className="doc-open"
+                    onClick={() => onSelectDocument(doc.document_id)}
+                    aria-current={isActive ? "true" : undefined}
+                  >
+                    <span className="doc-title">
+                      {prettyTitle(doc.original_filename)}
+                    </span>
+                    <span className="doc-meta">
+                      {doc.page_count} pages ·{" "}
+                      {doc.import_mode === "large_document"
+                        ? `${doc.parsed_sections_count ?? 0}/${doc.total_sections ?? 0} sections`
+                        : `${doc.segment_count} segments`}
+                      {doc.parser ? ` · ${doc.parser}` : ""}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="doc-remove"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDeleteDocument(doc.document_id);
+                    }}
+                    aria-label={`Remove ${prettyTitle(doc.original_filename)}`}
+                    title="Remove from Zayn"
+                  >
+                    ×
+                  </button>
+                </div>
               );
             })}
           </div>

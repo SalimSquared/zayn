@@ -33,6 +33,7 @@ def main() -> int:
     from fastapi.testclient import TestClient
 
     from engine.api.main import app
+    from engine.api.routes import documents as document_routes
     from engine.document_parser.pymupdf_parser import parse_pdf_to_document_json
 
     checks: list[tuple[str, bool]] = []
@@ -80,6 +81,49 @@ def main() -> int:
         resp = client.post(f"/tts/segments/{document_id}/{segment_id}")
         check("tts lookup reaches sectioned segment", resp.status_code in {200, 400})
         check("tts lookup no longer says segment missing", "Segment not found" not in resp.text)
+
+        original_parse_pdf = document_routes.parse_pdf
+
+        def fake_parse_pdf(pdf_path: Path, parser: str = "pymupdf", page_start: int | None = None, page_end: int | None = None) -> dict:
+            page_start = page_start or 1
+            page_end = page_end or page_start
+            return {
+                "document": {"page_count": page_end - page_start + 1, "parser": parser},
+                "pages": [
+                    {
+                        "page_number": page_start,
+                        "blocks": [{"id": "b1", "text": "Advanced default text", "bbox": [0, 0, 100, 20]}],
+                    }
+                ],
+                "segments": [
+                    {
+                        "id": f"seg_{parser}_{page_start}",
+                        "page_number": page_start,
+                        "block_id": "b1",
+                        "segment_index": 0,
+                        "original_text": "Advanced default text",
+                        "display_text": "Advanced default text",
+                        "clean_tts_text": "Advanced default text",
+                        "language": "en",
+                        "is_skipped": False,
+                        "skip_reason": None,
+                    }
+                ],
+            }
+
+        try:
+            document_routes.parse_pdf = fake_parse_pdf
+            with pdf.open("rb") as handle:
+                resp = client.post(
+                    "/documents/import",
+                    files={"file": ("large-default.pdf", handle, "application/pdf")},
+                )
+            check("default large import returns 200", resp.status_code == 200)
+            body = resp.json()
+            check("default large parser is advanced", body.get("parser") == "docling")
+            check("default large first section uses advanced", body["sections"][0]["parser"] == "docling")
+        finally:
+            document_routes.parse_pdf = original_parse_pdf
 
     failed = [name for name, ok in checks if not ok]
     if failed:
