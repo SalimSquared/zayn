@@ -47,23 +47,13 @@ def _find_segment(document_id: str, segment_id: str) -> dict:
         raise HTTPException(
             status_code=404, detail=f"Document not found: {document_id}")
 
-    json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
-    if not json_path.exists():
-        raise HTTPException(
-            status_code=404,
-            detail=f"Extracted JSON missing for document: {document_id}")
-
     try:
-        parsed = document_store.load_extracted_json(json_path)
-    except Exception as exc:  # noqa: BLE001 - report cleanly, log the detail
-        logger.exception("Failed to read extracted JSON for %s", document_id)
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to read the extracted document JSON.") from exc
-
-    for segment in parsed.get("segments", []):
-        if segment.get("id") == segment_id:
-            return segment
+        segment = document_store.find_segment(document_id, segment_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Failed to look up segment for %s", document_id)
+        raise HTTPException(status_code=500, detail="Failed to read the extracted document JSON.") from exc
+    if segment:
+        return segment
     raise HTTPException(
         status_code=404,
         detail=f"Segment not found in {document_id}: {segment_id}")

@@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 
 from engine.document_parser.base import VALID_PARSERS, ParserUnavailableError
 from engine.document_parser.parser_registry import parse_pdf
+from engine.document_parser.pymupdf_parser import pdf_page_count
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
 from engine.db import repository
@@ -58,6 +59,92 @@ def _load_document(document_id: str) -> tuple[dict, dict]:
     return entry, parsed
 
 
+def _section_visible_segments(parsed: dict, include_skipped: bool = False) -> list[dict]:
+    segments = parsed.get("segments", [])
+    return segments if include_skipped else [s for s in segments if not s.get("is_skipped")]
+
+
+def _rebuild_ready_section_index(document_id: str) -> None:
+    repository.rebuild_segment_index(
+        document_id,
+        document_store.ready_section_segments(document_id, include_skipped=True),
+    )
+
+
+def _parse_section(document_id: str, section_id: str, parser: str | None = None) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    manifest = document_store.load_section_manifest(document_id)
+    if not manifest:
+        raise HTTPException(status_code=404, detail="Sectioned document not found.")
+    section = next((s for s in manifest["sections"] if s["section_id"] == section_id), None)
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    selected_parser = parser or manifest.get("parser") or (entry or {}).get("parser", "pymupdf")
+    if selected_parser not in VALID_PARSERS:
+        raise HTTPException(status_code=400, detail=f"Unknown parser '{selected_parser}'.")
+
+    section["status"] = "parsing"
+    section["updated_at"] = document_store.utc_now_iso()
+    document_store.save_section_manifest(document_id, manifest)
+    stored_pdf_path = document_store.resolve_repo_path((entry or manifest)["stored_pdf_path"])
+    try:
+        parsed = parse_pdf(
+            stored_pdf_path,
+            parser=selected_parser,
+            page_start=section["page_start"],
+            page_end=section["page_end"],
+        )
+    except Exception as exc:
+        if selected_parser != "pymupdf":
+            logger.warning("Section parse failed with %s; falling back to PyMuPDF: %s", selected_parser, exc)
+            try:
+                parsed = parse_pdf(
+                    stored_pdf_path,
+                    parser="pymupdf",
+                    page_start=section["page_start"],
+                    page_end=section["page_end"],
+                )
+                section["error_message"] = f"{selected_parser} failed; used Fast parser fallback."
+                selected_parser = "pymupdf"
+            except Exception as fallback_exc:  # noqa: BLE001
+                section["status"] = "failed"
+                section["error_message"] = f"Failed to parse section ({type(fallback_exc).__name__})."
+                section["updated_at"] = document_store.utc_now_iso()
+                document_store.save_section_manifest(document_id, manifest)
+                raise HTTPException(status_code=500, detail=section["error_message"]) from fallback_exc
+        else:
+            section["status"] = "failed"
+            section["error_message"] = f"Failed to parse section ({type(exc).__name__})."
+            section["updated_at"] = document_store.utc_now_iso()
+            document_store.save_section_manifest(document_id, manifest)
+            raise HTTPException(status_code=500, detail=section["error_message"]) from exc
+
+    saved_settings = (entry or {}).get("filter_settings")
+    if saved_settings:
+        result = apply_filters(parsed, saved_settings)
+        parsed["segments"] = result["all_segments"]
+
+    path = document_store.save_section_json(document_id, section, parsed)
+    section["parser"] = parsed.get("document", {}).get("parser", selected_parser)
+    section["status"] = "ready"
+    section["segment_count"] = len(parsed.get("segments", []))
+    section["block_count"] = sum(len(page.get("blocks", [])) for page in parsed.get("pages", []))
+    section["extracted_json_path"] = document_store.repo_relative(path)
+    section["updated_at"] = document_store.utc_now_iso()
+    manifest["parser_status"] = "ready"
+    document_store.save_section_manifest(document_id, manifest)
+    document_store.set_active_section(document_id, section_id)
+    _rebuild_ready_section_index(document_id)
+
+    if entry:
+        entry["extracted_json_path"] = document_store.repo_relative(path)
+        entry["block_count"] = sum(s.get("block_count", 0) for s in manifest.get("sections", []))
+        entry["segment_count"] = sum(s.get("segment_count", 0) for s in manifest.get("sections", []))
+        entry["parser"] = section["parser"]
+        document_store.add_manifest_entry(document_id, entry)
+    return section
+
+
 @router.post("/import")
 async def import_document(
     file: UploadFile | None = File(default=None),
@@ -91,16 +178,60 @@ async def import_document(
     stored_pdf_path = document_store.save_original_pdf(document_id, contents)
 
     try:
+        page_count = pdf_page_count(stored_pdf_path)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Could not read PDF metadata ({type(exc).__name__}).") from exc
+
+    if page_count > document_store.LARGE_DOCUMENT_THRESHOLD_PAGES:
+        manifest = document_store.create_section_manifest(
+            document_id=document_id,
+            original_filename=original_filename,
+            stored_pdf_path=document_store.repo_relative(stored_pdf_path),
+            page_count=page_count,
+            parser=parser,
+            section_size_pages=document_store.DEFAULT_SECTION_SIZE_PAGES,
+        )
+        first = manifest["sections"][0]
+        try:
+            first = _parse_section(document_id, first["section_id"], parser=parser)
+        except HTTPException:
+            # Keep the document registered even if section 1 fails; user can retry
+            # or choose Fast parsing section-by-section.
+            pass
+        manifest = document_store.load_section_manifest(document_id) or manifest
+        entry = {
+            "document_id": document_id,
+            "original_filename": original_filename,
+            "stored_pdf_path": document_store.repo_relative(stored_pdf_path),
+            "extracted_json_path": first.get("extracted_json_path") or document_store.repo_relative(document_store.sectioned_manifest_path(document_id)),
+            "page_count": page_count,
+            "block_count": sum(s.get("block_count", 0) for s in manifest.get("sections", [])),
+            "segment_count": sum(s.get("segment_count", 0) for s in manifest.get("sections", [])),
+            "parser": first.get("parser") or parser,
+            "created_at": document_store.utc_now_iso(),
+        }
+        document_store.add_manifest_entry(document_id, entry)
+        return {
+            "status": "ok",
+            **entry,
+            "import_mode": "large_document",
+            "section_size_pages": manifest["section_size_pages"],
+            "total_sections": manifest["total_sections"],
+            "parsed_sections_count": manifest["parsed_sections_count"],
+            "active_section_index": manifest["active_section_index"],
+            "parser_status": manifest["parser_status"],
+            "sections": manifest["sections"],
+            "first_section_status": first.get("status"),
+            "message": "Large document detected. Zayn prepared the first section so you can start reading.",
+        }
+
+    try:
         parsed = parse_pdf(stored_pdf_path, parser=parser)
     except ParserUnavailableError as exc:
-        # e.g. parser=docling requested but Docling is not usable here.
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - report cleanly, log the detail
-        logger.exception(
-            "PDF parsing failed for %s (parser=%s)", original_filename, parser)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to parse PDF ({type(exc).__name__}).") from exc
+        logger.exception("PDF parsing failed for %s (parser=%s)", original_filename, parser)
+        raise HTTPException(status_code=500, detail=f"Failed to parse PDF ({type(exc).__name__}).") from exc
 
     extracted_json_path = document_store.save_extracted_json(document_id, parsed)
     entry = {
@@ -135,6 +266,15 @@ def get_document_segments(
     By default only the non-skipped reading stream is returned; pass
     ``?include_skipped=true`` to also get filtered-out segments (for debugging).
     """
+    manifest = document_store.load_section_manifest(document_id)
+    if manifest:
+        section = document_store.active_section(document_id)
+        if not section:
+            return {"document_id": document_id, "segments": [], "section": None, "sections": manifest.get("sections", [])}
+        parsed = document_store.load_section_json(document_id, section["section_id"])
+        segments = _section_visible_segments(parsed or {}, include_skipped=include_skipped)
+        return {"document_id": document_id, "segments": segments, "section": section, "sections": manifest.get("sections", [])}
+
     _entry, parsed = _load_document(document_id)
     segments = parsed.get("segments", [])
     if not include_skipped:
@@ -142,10 +282,71 @@ def get_document_segments(
     return {"document_id": document_id, "segments": segments}
 
 
+@router.get("/{document_id}/sections")
+def list_document_sections(document_id: str) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    manifest = document_store.load_section_manifest(document_id)
+    if not manifest:
+        return {"document_id": document_id, "import_mode": "normal", "sections": []}
+    return {"document_id": document_id, **manifest}
+
+
+@router.get("/{document_id}/sections/{section_id}")
+def get_document_section(document_id: str, section_id: str) -> dict:
+    section = document_store.get_section(document_id, section_id)
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    return {"document_id": document_id, "section": section}
+
+
+@router.post("/{document_id}/sections/{section_id}/parse")
+def parse_document_section(
+    document_id: str,
+    section_id: str,
+    parser: str = Body(default=None, embed=True),
+) -> dict:
+    section = _parse_section(document_id, section_id, parser=parser)
+    parsed = document_store.load_section_json(document_id, section_id) or {}
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        "section": section,
+        "segments": _section_visible_segments(parsed),
+    }
+
+
+@router.get("/{document_id}/sections/{section_id}/segments")
+def get_document_section_segments(document_id: str, section_id: str, include_skipped: bool = False) -> dict:
+    section = document_store.get_section(document_id, section_id)
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found.")
+    document_store.set_active_section(document_id, section_id)
+    if section.get("status") != "ready":
+        return {"document_id": document_id, "section": section, "segments": []}
+    parsed = document_store.load_section_json(document_id, section_id) or {}
+    return {"document_id": document_id, "section": section, "segments": _section_visible_segments(parsed, include_skipped=include_skipped)}
+
+
+@router.post("/{document_id}/sections/parse-next")
+def parse_next_document_section(document_id: str, parser: str = Body(default=None, embed=True)) -> dict:
+    manifest = document_store.load_section_manifest(document_id)
+    if not manifest:
+        raise HTTPException(status_code=400, detail="Document is not sectioned.")
+    current = int(manifest.get("active_section_index") or 0)
+    for section in manifest.get("sections", [])[current + 1:]:
+        if section.get("status") != "ready":
+            return parse_document_section(document_id, section["section_id"], parser=parser)
+    raise HTTPException(status_code=400, detail="No pending next section.")
+
+
 @router.get("/{document_id}/filters")
 def get_document_filters(document_id: str) -> dict:
     """Return the document's saved filter settings, or the defaults."""
-    entry, _parsed = _load_document(document_id)
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
     saved = entry.get("filter_settings")
     settings = normalize_settings(saved) if saved else dict(
         normalize_settings(DEFAULT_FILTER_SETTINGS))
@@ -162,6 +363,41 @@ def apply_document_filters(
     untouched ``original_text`` + page geometry, rewrites the extracted JSON,
     and saves the settings on the manifest entry.
     """
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    manifest = document_store.load_section_manifest(document_id)
+    if manifest:
+        raw_settings = payload.get("settings", payload)
+        visible_segments: list[dict] = []
+        stats = None
+        for section in manifest.get("sections", []):
+            if section.get("status") != "ready":
+                continue
+            parsed = document_store.load_section_json(document_id, section["section_id"])
+            if not parsed:
+                continue
+            result = apply_filters(parsed, raw_settings)
+            parsed["segments"] = result["all_segments"]
+            document_store.save_section_json(document_id, section, parsed)
+            if section.get("index") == manifest.get("active_section_index", 0):
+                visible_segments = result["visible_segments"]
+                stats = result["stats"]
+        entry["filter_settings"] = normalize_settings(raw_settings)
+        document_store.add_manifest_entry(document_id, entry)
+        _rebuild_ready_section_index(document_id)
+        stats = stats or {"segment_count_before": 0, "segment_count_after": 0, "skipped_segment_count": 0, "skip_reasons": {}}
+        return {
+            "status": "ok",
+            "document_id": document_id,
+            "settings": entry["filter_settings"],
+            "segment_count_before": stats["segment_count_before"],
+            "segment_count_after": stats["segment_count_after"],
+            "skipped_segment_count": stats["skipped_segment_count"],
+            "skip_reasons": stats["skip_reasons"],
+            "segments": visible_segments,
+        }
+
     entry, parsed = _load_document(document_id)
 
     raw_settings = payload.get("settings", payload)
@@ -198,7 +434,17 @@ def get_document_audit(document_id: str) -> dict:
     """Return an extraction-quality audit for the document."""
     from engine.document_parser.audit import analyze_document, recommend_from_analysis
     
-    entry, parsed = _load_document(document_id)
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    manifest = document_store.load_section_manifest(document_id)
+    if manifest:
+        section = document_store.active_section(document_id)
+        if not section or section.get("status") != "ready":
+            raise HTTPException(status_code=400, detail="Current section is not parsed yet.")
+        parsed = document_store.load_section_json(document_id, section["section_id"]) or {}
+    else:
+        entry, parsed = _load_document(document_id)
     analysis = analyze_document(parsed)
     recommendation = recommend_from_analysis(analysis)
     
@@ -241,6 +487,23 @@ def reprocess_document(
     stored_pdf_path = document_store.resolve_repo_path(entry["stored_pdf_path"])
     if not stored_pdf_path.exists():
         raise HTTPException(status_code=404, detail="Original PDF file is missing.")
+
+    manifest = document_store.load_section_manifest(document_id)
+    if manifest:
+        section = document_store.active_section(document_id)
+        if not section:
+            raise HTTPException(status_code=400, detail="No active section for this large document.")
+        parsed_section = _parse_section(document_id, section["section_id"], parser=parser)
+        parsed = document_store.load_section_json(document_id, parsed_section["section_id"]) or {}
+        manifest = document_store.load_section_manifest(document_id) or manifest
+        entry = document_store.get_manifest_entry(document_id) or entry
+        return {
+            "status": "ok",
+            "document_id": document_id,
+            "parser": parsed_section.get("parser", parser),
+            "page_count": entry.get("page_count", 0),
+            "segment_count": parsed_section.get("segment_count", len(parsed.get("segments", []))),
+        }
 
     try:
         parsed = parse_pdf(stored_pdf_path, parser=parser)

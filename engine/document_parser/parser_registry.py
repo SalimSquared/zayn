@@ -41,7 +41,12 @@ def _looks_sparse(parsed: dict) -> bool:
     return (total_chars / len(pages)) < _AUTO_SPARSE_CHARS_PER_PAGE
 
 
-def parse_pdf(pdf_path: str | Path, parser: str = PARSER_PYMUPDF) -> dict:
+def parse_pdf(
+    pdf_path: str | Path,
+    parser: str = PARSER_PYMUPDF,
+    page_start: int | None = None,
+    page_end: int | None = None,
+) -> dict:
     """Parse a PDF with the chosen backend.
 
     ``parser`` is one of ``pymupdf`` (default), ``docling``, or ``auto``.
@@ -55,21 +60,29 @@ def parse_pdf(pdf_path: str | Path, parser: str = PARSER_PYMUPDF) -> dict:
     pdf_path = Path(pdf_path)
 
     if parser == PARSER_PYMUPDF:
-        return parse_pdf_to_document_json(pdf_path)
+        return parse_pdf_to_document_json(pdf_path, page_start=page_start, page_end=page_end)
 
     if parser == PARSER_DOCLING:
         if not docling_parser.is_docling_available():
             raise ParserUnavailableError(docling_parser.unavailable_reason())
-        return docling_parser.parse_pdf_to_document_json_docling(pdf_path)
+        return docling_parser.parse_pdf_to_document_json_docling(
+            pdf_path,
+            page_start=page_start,
+            page_end=page_end,
+        )
 
     # auto: fast PyMuPDF first; escalate to Docling only if the result looks
     # sparse (likely scanned / complex layout) AND Docling is available.
-    result = parse_pdf_to_document_json(pdf_path)
+    result = parse_pdf_to_document_json(pdf_path, page_start=page_start, page_end=page_end)
     if _looks_sparse(result) and docling_parser.is_docling_available():
         logger.info(
             "auto parser: PyMuPDF result looks sparse — retrying with Docling")
         try:
-            return docling_parser.parse_pdf_to_document_json_docling(pdf_path)
+            return docling_parser.parse_pdf_to_document_json_docling(
+                pdf_path,
+                page_start=page_start,
+                page_end=page_end,
+            )
         except ParserError as exc:
             logger.warning(
                 "auto parser: Docling failed (%s) — keeping PyMuPDF result",

@@ -27,6 +27,13 @@ export interface DocumentSummary {
   segment_count: number;
   parser: string;
   created_at: string;
+  import_mode?: "normal" | "large_document";
+  section_size_pages?: number;
+  total_sections?: number;
+  parsed_sections_count?: number;
+  active_section_index?: number;
+  parser_status?: string;
+  sections?: DocumentSection[];
 }
 
 /** POST /documents/import response: a DocumentSummary plus a status field. */
@@ -50,6 +57,45 @@ export interface Segment {
 
 export interface SegmentsResponse {
   document_id: string;
+  segments: Segment[];
+  section?: DocumentSection | null;
+  sections?: DocumentSection[];
+}
+
+export type DocumentSectionStatus = "pending" | "parsing" | "ready" | "failed";
+
+export interface DocumentSection {
+  section_id: string;
+  document_id: string;
+  index: number;
+  page_start: number;
+  page_end: number;
+  parser: string;
+  status: DocumentSectionStatus;
+  segment_count: number;
+  block_count: number;
+  error_message?: string | null;
+  extracted_json_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentSectionsResponse {
+  document_id: string;
+  import_mode: "normal" | "large_document";
+  page_count?: number;
+  section_size_pages?: number;
+  total_sections?: number;
+  parsed_sections_count?: number;
+  active_section_index?: number;
+  parser_status?: string;
+  sections: DocumentSection[];
+}
+
+export interface SectionParseResponse {
+  status: string;
+  document_id: string;
+  section: DocumentSection;
   segments: Segment[];
 }
 

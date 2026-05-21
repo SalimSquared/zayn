@@ -86,7 +86,23 @@ def detect_language(text: str) -> str:
     return "arabic" if _ARABIC_RE.search(text) else "unknown"
 
 
-def parse_pdf_to_document_json(pdf_path: str | Path) -> dict:
+def pdf_page_count(pdf_path: str | Path) -> int:
+    """Return page count quickly without extracting document text."""
+    pdf_path = Path(pdf_path)
+    if not pdf_path.exists():
+        raise FileNotFoundError(f"PDF not found: {pdf_path}")
+    doc = pymupdf.open(pdf_path)
+    try:
+        return int(doc.page_count)
+    finally:
+        doc.close()
+
+
+def parse_pdf_to_document_json(
+    pdf_path: str | Path,
+    page_start: int | None = None,
+    page_end: int | None = None,
+) -> dict:
     """Parse a PDF into the canonical document/pages/blocks/segments dict."""
     pdf_path = Path(pdf_path)
     if not pdf_path.exists():
@@ -94,10 +110,14 @@ def parse_pdf_to_document_json(pdf_path: str | Path) -> dict:
 
     doc = pymupdf.open(pdf_path)
     try:
+        start = max(1, int(page_start or 1))
+        end = min(doc.page_count, int(page_end or doc.page_count))
+        if start > end:
+            raise ValueError(f"Invalid page range: {start}-{end}")
         pages: list[Page] = []
         segments: list[Segment] = []
 
-        for page_index in range(doc.page_count):
+        for page_index in range(start - 1, end):
             page = doc[page_index]
             page_number = page_index + 1
             rect = page.rect

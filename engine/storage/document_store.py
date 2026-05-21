@@ -13,12 +13,16 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from engine.paths import REPO_ROOT, DATA_DIR
 
 DOCUMENTS_DIR = DATA_DIR / "documents"
 ORIGINAL_DIR = DOCUMENTS_DIR / "original"
 EXTRACTED_JSON_DIR = DOCUMENTS_DIR / "extracted_json"
 MANIFEST_PATH = DOCUMENTS_DIR / "document_manifest.json"
+
+LARGE_DOCUMENT_THRESHOLD_PAGES = 75
+DEFAULT_SECTION_SIZE_PAGES = 25
 
 
 def ensure_dirs() -> None:
@@ -69,6 +73,183 @@ def save_extracted_json(document_id: str, parsed: dict) -> Path:
     return path
 
 
+def sectioned_root(document_id: str) -> Path:
+    return EXTRACTED_JSON_DIR / document_id
+
+
+def sectioned_manifest_path(document_id: str) -> Path:
+    return sectioned_root(document_id) / "manifest.json"
+
+
+def sectioned_sections_dir(document_id: str) -> Path:
+    return sectioned_root(document_id) / "sections"
+
+
+def section_json_path(document_id: str, section: dict[str, Any]) -> Path:
+    sectioned_sections_dir(document_id).mkdir(parents=True, exist_ok=True)
+    return sectioned_sections_dir(document_id) / (
+        f"{section['section_id']}__pages_{section['page_start']}_{section['page_end']}.json"
+    )
+
+
+def build_sections(document_id: str, page_count: int, section_size_pages: int = DEFAULT_SECTION_SIZE_PAGES) -> list[dict[str, Any]]:
+    sections: list[dict[str, Any]] = []
+    now = utc_now_iso()
+    for index, page_start in enumerate(range(1, page_count + 1, section_size_pages)):
+        page_end = min(page_count, page_start + section_size_pages - 1)
+        section_id = f"section_{index + 1:04d}"
+        sections.append({
+            "section_id": section_id,
+            "document_id": document_id,
+            "index": index,
+            "page_start": page_start,
+            "page_end": page_end,
+            "parser": "",
+            "status": "pending",
+            "segment_count": 0,
+            "block_count": 0,
+            "error_message": None,
+            "extracted_json_path": "",
+            "created_at": now,
+            "updated_at": now,
+        })
+    return sections
+
+
+def create_section_manifest(
+    *,
+    document_id: str,
+    original_filename: str,
+    stored_pdf_path: str,
+    page_count: int,
+    parser: str,
+    section_size_pages: int = DEFAULT_SECTION_SIZE_PAGES,
+) -> dict[str, Any]:
+    manifest = {
+        "document_id": document_id,
+        "original_filename": original_filename,
+        "stored_pdf_path": stored_pdf_path,
+        "page_count": page_count,
+        "import_mode": "large_document",
+        "section_size_pages": section_size_pages,
+        "total_sections": 0,
+        "parsed_sections_count": 0,
+        "active_section_index": 0,
+        "parser_status": "pending",
+        "parser": parser,
+        "sections": build_sections(document_id, page_count, section_size_pages),
+        "created_at": utc_now_iso(),
+        "updated_at": utc_now_iso(),
+    }
+    manifest["total_sections"] = len(manifest["sections"])
+    save_section_manifest(document_id, manifest)
+    return manifest
+
+
+def load_section_manifest(document_id: str) -> dict[str, Any] | None:
+    path = sectioned_manifest_path(document_id)
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def save_section_manifest(document_id: str, manifest: dict[str, Any]) -> Path:
+    root = sectioned_root(document_id)
+    (root / "sections").mkdir(parents=True, exist_ok=True)
+    manifest["parsed_sections_count"] = len([s for s in manifest.get("sections", []) if s.get("status") == "ready"])
+    manifest["updated_at"] = utc_now_iso()
+    path = sectioned_manifest_path(document_id)
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def save_section_json(document_id: str, section: dict[str, Any], parsed: dict) -> Path:
+    path = section_json_path(document_id, section)
+    path.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def get_section(document_id: str, section_id: str) -> dict[str, Any] | None:
+    manifest = load_section_manifest(document_id)
+    if not manifest:
+        return None
+    return next((s for s in manifest.get("sections", []) if s.get("section_id") == section_id), None)
+
+
+def active_section(document_id: str) -> dict[str, Any] | None:
+    manifest = load_section_manifest(document_id)
+    if not manifest:
+        return None
+    sections = manifest.get("sections") or []
+    idx = int(manifest.get("active_section_index") or 0)
+    if not sections:
+        return None
+    return sections[min(max(idx, 0), len(sections) - 1)]
+
+
+def set_active_section(document_id: str, section_id: str) -> dict[str, Any] | None:
+    manifest = load_section_manifest(document_id)
+    if not manifest:
+        return None
+    for section in manifest.get("sections", []):
+        if section.get("section_id") == section_id:
+            manifest["active_section_index"] = section.get("index", 0)
+            save_section_manifest(document_id, manifest)
+            return section
+    return None
+
+
+def load_section_json(document_id: str, section_id: str) -> dict[str, Any] | None:
+    section = get_section(document_id, section_id)
+    if not section or not section.get("extracted_json_path"):
+        return None
+    path = resolve_repo_path(section["extracted_json_path"])
+    if not path.exists():
+        return None
+    return load_extracted_json(path)
+
+
+def ready_section_segments(document_id: str, *, include_skipped: bool = True) -> list[dict[str, Any]]:
+    manifest = load_section_manifest(document_id)
+    if not manifest:
+        return []
+    segments: list[dict[str, Any]] = []
+    for section in manifest.get("sections", []):
+        if section.get("status") != "ready":
+            continue
+        parsed = load_section_json(document_id, section["section_id"])
+        if not parsed:
+            continue
+        for segment in parsed.get("segments", []):
+            if include_skipped or not segment.get("is_skipped"):
+                segments.append(segment)
+    return segments
+
+
+def find_segment(document_id: str, segment_id: str) -> dict[str, Any] | None:
+    manifest = load_section_manifest(document_id)
+    if manifest:
+        for section in manifest.get("sections", []):
+            if section.get("status") != "ready":
+                continue
+            parsed = load_section_json(document_id, section["section_id"])
+            if not parsed:
+                continue
+            for segment in parsed.get("segments", []):
+                if segment.get("id") == segment_id:
+                    return segment
+        return None
+    entry = get_manifest_entry(document_id)
+    if not entry:
+        return None
+    parsed = load_extracted_json(entry["extracted_json_path"])
+    return next((s for s in parsed.get("segments", []) if s.get("id") == segment_id), None)
+
+
 def load_extracted_json(path: str | Path) -> dict:
     """Load a previously saved extracted-JSON file."""
     return json.loads(resolve_repo_path(path).read_text(encoding="utf-8"))
@@ -111,11 +292,45 @@ def get_manifest_entry(document_id: str) -> dict | None:
     """Return the manifest entry for ``document_id`` from SQLite, or None if absent."""
     from engine.db.repository import get_document
     _migrate_manifest_if_needed()
-    return get_document(document_id)
+    entry = get_document(document_id)
+    if entry:
+        manifest = load_section_manifest(document_id)
+        if manifest:
+            entry.update({
+                "import_mode": manifest.get("import_mode"),
+                "section_size_pages": manifest.get("section_size_pages"),
+                "total_sections": manifest.get("total_sections"),
+                "parsed_sections_count": manifest.get("parsed_sections_count"),
+                "active_section_index": manifest.get("active_section_index"),
+                "parser_status": manifest.get("parser_status"),
+                "sections": manifest.get("sections", []),
+            })
+    return entry
 
 
 def list_manifest_entries() -> list[dict]:
     """Return all manifest entries from SQLite, newest first."""
     from engine.db.repository import list_documents
     _migrate_manifest_if_needed()
-    return list_documents()
+    docs = []
+    for doc in list_documents():
+        # Hide internal fixture/test records that can be created by validation
+        # scripts but were never uploaded through the app library.
+        stored = doc.get("stored_pdf_path") or ""
+        if not stored or not str(stored).lower().endswith(".pdf"):
+            continue
+        if not resolve_repo_path(stored).exists():
+            continue
+        manifest = load_section_manifest(doc.get("document_id", ""))
+        if manifest:
+            doc.update({
+                "import_mode": manifest.get("import_mode"),
+                "section_size_pages": manifest.get("section_size_pages"),
+                "total_sections": manifest.get("total_sections"),
+                "parsed_sections_count": manifest.get("parsed_sections_count"),
+                "active_section_index": manifest.get("active_section_index"),
+                "parser_status": manifest.get("parser_status"),
+                "sections": manifest.get("sections", []),
+            })
+        docs.append(doc)
+    return docs

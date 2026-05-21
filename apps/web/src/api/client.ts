@@ -5,6 +5,7 @@ import type {
   ApplyFiltersResponse,
   DocumentFiltersResponse,
   DocumentSummary,
+  DocumentSectionsResponse,
   FilterSettings,
   HealthResponse,
   ImportDocumentResponse,
@@ -13,6 +14,7 @@ import type {
   DocumentAuditResponse,
   ReprocessDocumentResponse,
   SegmentsResponse,
+  SectionParseResponse,
   SegmentTtsResponse,
   AssistantStatusResponse,
   AskDocumentRequest,
@@ -151,6 +153,36 @@ export function getDocumentSegments(
 ): Promise<SegmentsResponse> {
   return request<SegmentsResponse>(
     `/documents/${encodeURIComponent(documentId)}/segments`,
+  );
+}
+
+export function listDocumentSections(documentId: string): Promise<DocumentSectionsResponse> {
+  return request<DocumentSectionsResponse>(
+    `/documents/${encodeURIComponent(documentId)}/sections`,
+  );
+}
+
+export function getSectionSegments(
+  documentId: string,
+  sectionId: string,
+): Promise<SegmentsResponse> {
+  return request<SegmentsResponse>(
+    `/documents/${encodeURIComponent(documentId)}/sections/${encodeURIComponent(sectionId)}/segments`,
+  );
+}
+
+export function parseDocumentSection(
+  documentId: string,
+  sectionId: string,
+  parser?: ParserChoice,
+): Promise<SectionParseResponse> {
+  return request<SectionParseResponse>(
+    `/documents/${encodeURIComponent(documentId)}/sections/${encodeURIComponent(sectionId)}/parse`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parser ? { parser } : {}),
+    },
   );
 }
 

@@ -387,15 +387,24 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         payload.conversation_id,
     )
 
-    json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
-    if not json_path.exists():
-        raise HTTPException(status_code=404, detail=f"Extracted JSON missing for document: {document_id}")
+    manifest = document_store.load_section_manifest(document_id)
+    if manifest:
+        section = document_store.active_section(document_id)
+        if not section or section.get("status") != "ready":
+            raise HTTPException(status_code=400, detail="Current section is not parsed yet.")
+        parsed = document_store.load_section_json(document_id, section["section_id"])
+        if not parsed:
+            raise HTTPException(status_code=404, detail="Current section JSON is missing.")
+    else:
+        json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
+        if not json_path.exists():
+            raise HTTPException(status_code=404, detail=f"Extracted JSON missing for document: {document_id}")
 
-    try:
-        parsed = document_store.load_extracted_json(json_path)
-    except Exception as exc:
-        logger.exception("Failed to read extracted JSON for %s", document_id)
-        raise HTTPException(status_code=500, detail="Failed to read the extracted document JSON.") from exc
+        try:
+            parsed = document_store.load_extracted_json(json_path)
+        except Exception as exc:
+            logger.exception("Failed to read extracted JSON for %s", document_id)
+            raise HTTPException(status_code=500, detail="Failed to read the extracted document JSON.") from exc
 
     # Filter out skipped segments
     segments = [s for s in parsed.get("segments", []) if not s.get("is_skipped")]

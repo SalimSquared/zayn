@@ -506,6 +506,35 @@ p {
   background: #c39d61;
   color: #19130a;
 }
+.reader-tool-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.section-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.section-nav-label {
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+.status-pill.section-ready {
+  border-color: rgba(127, 160, 109, 0.34);
+  color: #a7c493;
+}
+.status-pill.section-pending,
+.status-pill.section-parsing {
+  border-color: rgba(184, 145, 85, 0.34);
+  color: var(--gold);
+}
+.status-pill.section-failed {
+  border-color: rgba(200, 113, 98, 0.34);
+  color: var(--danger);
+}
 .reader-byline {
   display: flex;
   align-items: center;

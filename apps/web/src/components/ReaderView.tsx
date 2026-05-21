@@ -6,6 +6,7 @@ import type { KeyboardEvent } from "react";
 import type {
   BackendStatus,
   DocumentSummary,
+  DocumentSection,
   Highlight,
   Segment,
 } from "../types";
@@ -15,6 +16,8 @@ import zaynLogo from "../assets/zayn-logo.png";
 interface ReaderViewProps {
   document: DocumentSummary | null;
   segments: Segment[];
+  sections?: DocumentSection[];
+  activeSection?: DocumentSection | null;
   activeSegmentId: string | null;
   isPlaying: boolean;
   isLoadingSegments: boolean;
@@ -24,6 +27,8 @@ interface ReaderViewProps {
   onOpenReadingSetup?: () => void;
   onOpenNotebook?: () => void;
   onOpenZayn?: () => void;
+  onLoadSection?: (section: DocumentSection) => void;
+  onPrepareSection?: (section: DocumentSection) => void;
 }
 
 interface BlockGroup {
@@ -77,6 +82,8 @@ function renderMixedScript(text: string) {
 export function ReaderView({
   document,
   segments,
+  sections = [],
+  activeSection = null,
   activeSegmentId,
   isPlaying,
   isLoadingSegments,
@@ -86,6 +93,8 @@ export function ReaderView({
   onOpenReadingSetup,
   onOpenNotebook,
   onOpenZayn,
+  onLoadSection,
+  onPrepareSection,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef(0);
@@ -167,6 +176,10 @@ export function ReaderView({
 
   const highlightedIds = new Set(highlights.map((h) => h.segment_id));
   const pages = groupByPageAndBlock(segments);
+  const isLargeDocument = document.import_mode === "large_document";
+  const activeIndex = activeSection?.index ?? document.active_section_index ?? 0;
+  const previousSection = sections.find((section) => section.index === activeIndex - 1);
+  const nextSection = sections.find((section) => section.index === activeIndex + 1);
 
   function handleReaderScroll() {
     const container = scrollRef.current;
@@ -257,6 +270,43 @@ export function ReaderView({
               </button>
             </div>
           </div>
+          {isLargeDocument && activeSection && (
+            <div className="section-nav">
+              <span className="section-nav-label">
+                Pages {activeSection.page_start}-{activeSection.page_end} of {document.page_count}
+              </span>
+              <span className={`status-pill section-${activeSection.status}`}>
+                {activeSection.status}
+              </span>
+              <button
+                type="button"
+                className="reader-tool-btn"
+                disabled={!previousSection}
+                onClick={() => previousSection && onLoadSection?.(previousSection)}
+              >
+                Previous
+              </button>
+              {nextSection && nextSection.status === "ready" ? (
+                <button
+                  type="button"
+                  className="reader-tool-btn"
+                  onClick={() => onLoadSection?.(nextSection)}
+                >
+                  Next
+                </button>
+              ) : nextSection ? (
+                <button
+                  type="button"
+                  className="reader-tool-btn primary"
+                  onClick={() => onPrepareSection?.(nextSection)}
+                >
+                  Prepare next
+                </button>
+              ) : (
+                <span className="chip chip-soft">End of document</span>
+              )}
+            </div>
+          )}
           <div className="reader-byline">
             <div className="meta-chips">
               <span className="chip">{document.page_count} pages</span>

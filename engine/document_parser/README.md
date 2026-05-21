@@ -192,3 +192,7 @@ python3.11 tests/test_pymupdf_parser.py
   abbreviation handling and no segment-length capping yet.
 - Arabic is tagged with a minimal heuristic only; there is no real language
   detection and no Arabic shaping/bidi handling.
+
+## Long Documents
+
+Large PDFs are parsed section-by-section. PyMuPDF accepts 1-based page ranges, while Docling can run against a temporary page-range PDF so textbooks do not require one huge Advanced parse. See `docs/LONG_DOCUMENT_ENGINE.md`.

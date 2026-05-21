@@ -5,11 +5,13 @@ import {
   getDocumentAudit,
   getDocumentFilters,
   getDocumentSegments,
+  getSectionSegments,
   getHealth,
   getParserStatus,
   getAssistantStatus,
   importDocument,
   listDocuments,
+  parseDocumentSection,
   reprocessDocument,
   setupDoclingWorker,
 } from "./api/client";
@@ -24,6 +26,7 @@ import {
   type BackendStatus,
   type DocumentAuditResponse,
   type DocumentSummary,
+  type DocumentSection,
   type FilterSettings,
   type Highlight,
   type ParserChoice,
@@ -101,6 +104,8 @@ export default function App() {
     null,
   );
   const [segments, setSegments] = useState<Segment[]>([]);
+  const [sections, setSections] = useState<DocumentSection[]>([]);
+  const [activeSection, setActiveSection] = useState<DocumentSection | null>(null);
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     DEFAULT_FILTER_SETTINGS,
   );
@@ -230,6 +235,8 @@ export default function App() {
   const openDocument = useCallback(async (documentId: string) => {
     setSelectedDocumentId(documentId);
     setSegments([]);
+    setSections([]);
+    setActiveSection(null);
     setFilterSettings(DEFAULT_FILTER_SETTINGS);
     setDocumentAudit(null);
     setRecommendedCleanupAppliedByDoc((current) => ({
@@ -248,6 +255,8 @@ export default function App() {
     try {
       const result = await getDocumentSegments(documentId);
       setSegments(result.segments);
+      setSections(result.sections ?? []);
+      setActiveSection(result.section ?? null);
     } catch (error) {
       setErrorMessage(messageOf(error));
     } finally {
@@ -285,8 +294,10 @@ export default function App() {
         const docs = await listDocuments();
         setDocuments(docs);
         setSuccessMessage(
-          `Imported "${file.name}" with ${imported.parser} — ` +
-            `${imported.page_count} pages, ${imported.segment_count} segments.`,
+          imported.import_mode === "large_document"
+            ? `Large document detected — first section prepared (${imported.page_count} pages, ${imported.total_sections} sections).`
+            : `Imported "${file.name}" with ${imported.parser} — ` +
+              `${imported.page_count} pages, ${imported.segment_count} segments.`,
         );
         await openDocument(imported.document_id);
       } catch (error) {
@@ -401,6 +412,48 @@ export default function App() {
     }
   }, [selectedDocumentId, filterSettings]);
 
+  const loadSection = useCallback(async (section: DocumentSection) => {
+    if (!selectedDocumentId) return;
+    setIsLoadingSegments(true);
+    setErrorMessage(null);
+    try {
+      let result = await getSectionSegments(selectedDocumentId, section.section_id);
+      if (section.status !== "ready") {
+        const parsed = await parseDocumentSection(selectedDocumentId, section.section_id);
+        result = { document_id: selectedDocumentId, segments: parsed.segments, section: parsed.section };
+      }
+      setSegments(result.segments);
+      setActiveSection(result.section ?? section);
+      const docs = await listDocuments();
+      setDocuments(docs);
+      const updated = docs.find((doc) => doc.document_id === selectedDocumentId);
+      setSections(updated?.sections ?? result.sections ?? sections);
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsLoadingSegments(false);
+    }
+  }, [selectedDocumentId, sections]);
+
+  const prepareSection = useCallback(async (section: DocumentSection) => {
+    if (!selectedDocumentId) return;
+    setIsLoadingSegments(true);
+    setErrorMessage(null);
+    try {
+      const parsed = await parseDocumentSection(selectedDocumentId, section.section_id);
+      setSegments(parsed.segments);
+      setActiveSection(parsed.section);
+      const docs = await listDocuments();
+      setDocuments(docs);
+      const updated = docs.find((doc) => doc.document_id === selectedDocumentId);
+      setSections(updated?.sections ?? sections.map((item) => item.section_id === parsed.section.section_id ? parsed.section : item));
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsLoadingSegments(false);
+    }
+  }, [selectedDocumentId, sections]);
+
   const applyRecommendedCleanup = useCallback(async () => {
     if (!selectedDocumentId) return;
     const recommended = recommendedCleanupSettings(filterSettings);
@@ -475,6 +528,8 @@ export default function App() {
       <ReaderView
         document={selectedDocument}
         segments={segments}
+        sections={sections}
+        activeSection={activeSection}
         activeSegmentId={playback.activeSegmentId}
         isPlaying={playback.isPlaying}
         isLoadingSegments={isLoadingSegments}
@@ -487,6 +542,8 @@ export default function App() {
           setOpenDocumentTool("notebook");
         }}
         onOpenZayn={() => setIsZaynOpen(true)}
+        onLoadSection={loadSection}
+        onPrepareSection={prepareSection}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
