@@ -20,10 +20,10 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
   error: "Backend failed to start",
 };
 
-const PARSER_OPTIONS: { value: ParserChoice; label: string }[] = [
-  { value: "auto", label: "Auto · Advanced for large PDFs" },
-  { value: "pymupdf", label: "Fast · PyMuPDF" },
-  { value: "docling", label: "Advanced · Docling" },
+const OCR_OPTIONS: { value: ParserChoice; label: string }[] = [
+  { value: "pymupdf", label: "Fast Local · PyMuPDF" },
+  { value: "auto", label: "Advanced · Auto" },
+  { value: "mistral_ocr", label: "Cloud Advanced · Mistral OCR" },
 ];
 
 interface SidebarProps {
@@ -54,17 +54,17 @@ export function Sidebar({
   onOpenCommand,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [parser, setParser] = useState<ParserChoice>("auto");
+  const [ocrMode, setOcrMode] = useState<ParserChoice>("auto");
   const [pendingDeleteDocumentId, setPendingDeleteDocumentId] = useState<string | null>(null);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-    if (file) onUpload(file, parser);
+    if (file) onUpload(file, ocrMode);
     event.target.value = "";
   }
 
   const uploadDisabled = isUploading || backendStatus !== "connected";
-  const doclingAvailable = parserStatus?.docling.available ?? false;
+  const mistralAvailable = parserStatus?.mistral_ocr.available ?? false;
 
   return (
     <aside className="rail">
@@ -107,30 +107,30 @@ export function Sidebar({
             {isUploading ? "Importing…" : "Import PDF"}
           </button>
           <div className="parser-pick">
-            <span className="parser-pick-label">Parser</span>
+            <span className="parser-pick-label">OCR</span>
             <select
               className="rail-select"
-              value={parser}
+              value={ocrMode}
               onChange={(event) =>
-                setParser(event.target.value as ParserChoice)}
+                setOcrMode(event.target.value as ParserChoice)}
               disabled={uploadDisabled}
-              aria-label="Parser backend"
+              aria-label="OCR mode"
             >
-              {PARSER_OPTIONS.map((option) => (
+              {OCR_OPTIONS.map((option) => (
                 <option
                   key={option.value}
                   value={option.value}
-                  disabled={option.value === "docling" && !doclingAvailable}
+                  disabled={option.value === "mistral_ocr" && !mistralAvailable}
                 >
-                  {option.value === "docling" && !doclingAvailable
-                    ? "Advanced · Docling (not configured)"
+                  {option.value === "mistral_ocr" && !mistralAvailable
+                    ? "Cloud Advanced · Mistral OCR (add key)"
                     : option.label}
                 </option>
               ))}
             </select>
           </div>
-          {!doclingAvailable && parser === "docling" && (
-            <p className="rail-hint">Docling can be enabled in Settings.</p>
+          {!mistralAvailable && ocrMode === "mistral_ocr" && (
+            <p className="rail-hint">Add and enable Mistral OCR in Settings.</p>
           )}
         </div>
 

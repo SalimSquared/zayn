@@ -276,10 +276,10 @@ export function SettingsPanel({
         </div>
       </section>
 
-      {/* Parser */}
+      {/* OCR */}
       <section className="ws-card">
         <div className="ws-card-head">
-          <span className="ws-card-title">Advanced Parser</span>
+          <span className="ws-card-title">OCR</span>
         </div>
         <div className="ws-card-body">
           <div className="parser-status-row">
@@ -355,7 +355,7 @@ export function SettingsPanel({
             ) : (
               <>
                 <div>
-                  Add a Mistral API key in Settings → Parser / Cloud OCR, then
+                  Add a Mistral API key in Settings → OCR / Cloud, then
                   enable Cloud Advanced parsing.
                 </div>
                 {mistralStatus?.reason && <div>{mistralStatus.reason}</div>}
@@ -409,17 +409,17 @@ export function SettingsPanel({
               }}
             >
               <option value="" disabled>
-                {isReprocessing ? "Reprocessing…" : "Choose parser…"}
+                {isReprocessing ? "Reprocessing…" : "Choose OCR…"}
               </option>
-              <option value="pymupdf">Fast · PyMuPDF</option>
+              <option value="pymupdf">Fast Local · PyMuPDF</option>
+              <option value="auto">Advanced · Auto</option>
               <option value="docling" disabled={!doclingAvailable}>
-                Advanced · Docling
+                Advanced Local · Docling
                 {doclingAvailable ? "" : " (not configured)"}
               </option>
               <option value="mistral_ocr" disabled>
                 Cloud Advanced · Mistral OCR (use buttons above)
               </option>
-              <option value="auto">Auto</option>
             </select>
           </div>
         </div>
@@ -460,7 +460,7 @@ export function SettingsPanel({
                 </div>
                 {!recommendedCleanupApplied && (
                   <ul className="audit-facts">
-                    <li>Parser used: {documentAudit.parser}</li>
+                    <li>OCR used: {documentAudit.parser}</li>
                     <li>
                       {documentAudit.page_count} pages ·{" "}
                       {documentAudit.segment_count} segments

@@ -56,6 +56,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
 type DocumentTool = "reading_setup" | "notebook";
 
 type CloudParseRequest = {
+  documentId: string;
   scope: "section" | "full_document";
   estimate: CloudParseEstimateResponse;
   section?: DocumentSection | null;
@@ -306,7 +307,9 @@ export default function App() {
         const docs = await listDocuments();
         setDocuments(docs);
         setSuccessMessage(
-          imported.import_mode === "large_document"
+          parser === "mistral_ocr"
+            ? `Cloud OCR selected — confirm Mistral parsing for section 1 (${imported.page_count} pages total).`
+            : imported.import_mode === "large_document"
             ? imported.first_section_status === "ready"
               ? `Large document detected — Advanced prepared section 1 (${imported.page_count} pages, ${imported.total_sections} sections).`
               : `Large document detected — Advanced parsing needs attention for section 1 (${imported.page_count} pages, ${imported.total_sections} sections).`
@@ -314,6 +317,21 @@ export default function App() {
               `${imported.page_count} pages, ${imported.segment_count} segments.`,
         );
         await openDocument(imported.document_id);
+        if (parser === "mistral_ocr") {
+          const firstSection = imported.sections?.[0];
+          if (firstSection) {
+            const estimate = await estimateCloudParse(imported.document_id, {
+              scope: "section",
+              section_id: firstSection.section_id,
+            });
+            setCloudParseRequest({
+              documentId: imported.document_id,
+              scope: "section",
+              estimate,
+              section: firstSection,
+            });
+          }
+        }
       } catch (error) {
         setErrorMessage(messageOf(error));
       } finally {
@@ -503,7 +521,12 @@ export default function App() {
         scope: "section",
         section_id: activeSection.section_id,
       });
-      setCloudParseRequest({ scope: "section", estimate, section: activeSection });
+      setCloudParseRequest({
+        documentId: selectedDocumentId,
+        scope: "section",
+        estimate,
+        section: activeSection,
+      });
     } catch (error) {
       setErrorMessage(messageOf(error));
     }
@@ -519,14 +542,20 @@ export default function App() {
       const estimate = await estimateCloudParse(selectedDocumentId, {
         scope: "full_document",
       });
-      setCloudParseRequest({ scope: "full_document", estimate, section: null });
+      setCloudParseRequest({
+        documentId: selectedDocumentId,
+        scope: "full_document",
+        estimate,
+        section: null,
+      });
     } catch (error) {
       setErrorMessage(messageOf(error));
     }
   }, [selectedDocumentId, sections.length]);
 
   const runConfirmedMistralParse = useCallback(async () => {
-    if (!selectedDocumentId || !cloudParseRequest) return;
+    if (!cloudParseRequest) return;
+    const targetDocumentId = cloudParseRequest.documentId;
     setIsCloudParsing(true);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -542,7 +571,7 @@ export default function App() {
       let latest: Awaited<ReturnType<typeof parseDocumentSection>> | null = null;
       for (const section of targets) {
         latest = await parseDocumentSection(
-          selectedDocumentId,
+          targetDocumentId,
           section.section_id,
           "mistral_ocr",
           true,
@@ -555,7 +584,7 @@ export default function App() {
       }
       const docs = await listDocuments();
       setDocuments(docs);
-      const updated = docs.find((doc) => doc.document_id === selectedDocumentId);
+      const updated = docs.find((doc) => doc.document_id === targetDocumentId);
       setSections(updated?.sections ?? sections);
       const pages = cloudParseRequest.estimate.pages;
       setSuccessMessage(
@@ -567,7 +596,7 @@ export default function App() {
     } finally {
       setIsCloudParsing(false);
     }
-  }, [selectedDocumentId, cloudParseRequest, sections]);
+  }, [cloudParseRequest, sections]);
 
   const applyRecommendedCleanup = useCallback(async () => {
     if (!selectedDocumentId) return;

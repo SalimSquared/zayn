@@ -164,9 +164,9 @@ async def import_document(
 ) -> dict:
     """Import a PDF: store the original, parse it, save extracted JSON.
 
-    The ``parser`` form field selects the backend: ``auto`` (default),
-    ``pymupdf``, or ``docling``. For large documents, ``auto`` means
-    section-by-section Docling so books default to the higher-quality parser.
+    The ``parser`` form field selects the extraction/OCR mode. ``auto`` is the
+    normal Advanced default. ``mistral_ocr`` registers sectioned pages first and
+    waits for explicit cloud-cost confirmation before running paid OCR.
     """
     if file is None or not file.filename:
         raise HTTPException(status_code=400, detail="No file was uploaded.")
@@ -195,7 +195,7 @@ async def import_document(
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"Could not read PDF metadata ({type(exc).__name__}).") from exc
 
-    if page_count > document_store.LARGE_DOCUMENT_THRESHOLD_PAGES:
+    if page_count > document_store.LARGE_DOCUMENT_THRESHOLD_PAGES or parser == PARSER_MISTRAL_OCR:
         large_parser = "docling" if parser == "auto" else parser
         manifest = document_store.create_section_manifest(
             document_id=document_id,
@@ -206,12 +206,13 @@ async def import_document(
             section_size_pages=document_store.DEFAULT_SECTION_SIZE_PAGES,
         )
         first = manifest["sections"][0]
-        try:
-            first = _parse_section(document_id, first["section_id"], parser=large_parser)
-        except HTTPException:
-            # Keep the document registered even if section 1 fails; user can retry
-            # or adjust the parser section-by-section without losing the import.
-            pass
+        if large_parser != PARSER_MISTRAL_OCR:
+            try:
+                first = _parse_section(document_id, first["section_id"], parser=large_parser)
+            except HTTPException:
+                # Keep the document registered even if section 1 fails; user can retry
+                # or adjust the parser section-by-section without losing the import.
+                pass
         manifest = document_store.load_section_manifest(document_id) or manifest
         first = manifest["sections"][0]
         entry = {
@@ -237,7 +238,11 @@ async def import_document(
             "parser_status": manifest["parser_status"],
             "sections": manifest["sections"],
             "first_section_status": first.get("status"),
-            "message": "Large document detected. Zayn uses Advanced parsing section-by-section by default.",
+            "message": (
+                "Cloud OCR selected. Zayn registered the document and is waiting for cost confirmation."
+                if large_parser == PARSER_MISTRAL_OCR
+                else "Large document detected. Zayn uses Advanced parsing section-by-section by default."
+            ),
         }
 
     try:

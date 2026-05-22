@@ -357,8 +357,8 @@ export function ReaderView({
               <h2 className="reader-empty-title">No readable text</h2>
               <p className="reader-empty-text">
                 Zayn could not extract readable text from this PDF. It may be
-                a scanned document — try the Docling parser, or OCR support is
-                coming in a later phase.
+                a scanned document — open Reading Setup and try Cloud Advanced
+                Mistral OCR for this section.
               </p>
             </div>
           ) : (

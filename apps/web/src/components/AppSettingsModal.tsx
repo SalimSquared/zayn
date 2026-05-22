@@ -1036,7 +1036,7 @@ export function AppSettingsModal({
             {/* Mistral OCR */}
             <section className="settings-section">
               <h3 className="settings-section-title">
-                Parser / Cloud OCR · Mistral
+                OCR / Cloud · Mistral
               </h3>
               <p className="settings-help">
                 Cloud Advanced parsing sends selected PDF pages to Mistral OCR.
