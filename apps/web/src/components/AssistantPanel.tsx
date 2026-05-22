@@ -4,6 +4,8 @@
 
 import { useState, useRef, useEffect } from "react";
 import type { FormEvent } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type {
   AssistantMode,
   AssistantStatusResponse,
@@ -768,7 +770,7 @@ export function AssistantPanel({
             className="zayn-chip zayn-chip-button"
             onClick={() => setIsMemoryOpen((open) => !open)}
           >
-            {summary?.summary ? "Memory ready" : "Memory pending"}
+            {summary?.summary ? "Memory ready" : "Thread memory"}
           </button>
         </div>
 
@@ -929,7 +931,15 @@ export function AssistantPanel({
                   <span className="bubble-mode"> · {modeLabel(msg.mode)}</span>
                 )}
               </div>
-              <div className="bubble-body">{msg.content}</div>
+              <div className="bubble-body">
+                {msg.role === "assistant" ? (
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {msg.content}
+                  </ReactMarkdown>
+                ) : (
+                  msg.content
+                )}
+              </div>
               {msg.role === "assistant" && (
                 <div className="chat-audio-player">
                   <button
@@ -979,9 +989,9 @@ export function AssistantPanel({
                           }}
                         controls
                       />
-                      <span className="chat-audio-cache">
-                        {messageAudio[msg.id]?.response?.cached ? "cached" : "Ollie"}
-                      </span>
+                      {messageAudio[msg.id]?.response?.cached && (
+                        <span className="chat-audio-cache">cached</span>
+                      )}
                     </>
                   )}
                   {messageAudio[msg.id]?.error && (
