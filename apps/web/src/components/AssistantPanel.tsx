@@ -190,6 +190,7 @@ export function AssistantPanel({
   const [messageAudio, setMessageAudio] = useState<
     Record<string, { response?: MessageTtsResponse; loading?: boolean; error?: string; playing?: boolean }>
   >({});
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -252,6 +253,15 @@ export function AssistantPanel({
     }, 2200);
     return () => window.clearInterval(timer);
   }, [isAsking]);
+
+  // Auto-prepare TTS for the most recent assistant message once Zayn finishes responding.
+  useEffect(() => {
+    if (isAsking) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== "assistant") return;
+    void prepareMessageAudio(last);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages.length, isAsking]);
 
   async function reloadConversations(docId: string) {
     try {
@@ -1102,9 +1112,24 @@ export function AssistantPanel({
                   )}
                   <button
                     type="button"
-                    onClick={() => navigator.clipboard.writeText(msg.content)}
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(msg.content);
+                      } catch {
+                        const ta = document.createElement("textarea");
+                        ta.value = msg.content;
+                        ta.style.position = "fixed";
+                        ta.style.opacity = "0";
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                      }
+                      setCopiedMessageId(msg.id);
+                      setTimeout(() => setCopiedMessageId(null), 2000);
+                    }}
                   >
-                    Copy
+                    {copiedMessageId === msg.id ? "Copied ✓" : "Copy"}
                   </button>
                 </div>
               </details>

@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from engine.api.settings import settings
 from engine.storage import audio_store, conversation_store, document_store
+from engine.tts.text_normalization import strip_markdown_for_tts
 from engine.tts.service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
@@ -123,7 +124,7 @@ def generate_message_tts(document_id: str, conversation_id: str, message_id: str
         raise HTTPException(status_code=404, detail="Message not found.")
     if message.get("role") != "assistant":
         raise HTTPException(status_code=400, detail="Only Zayn assistant messages can be spoken.")
-    text = (message.get("content") or "").strip()
+    text = strip_markdown_for_tts((message.get("content") or "").strip())
     if not text:
         raise HTTPException(status_code=400, detail="Assistant message is empty.")
     if len(text) > MAX_MESSAGE_TTS_CHARS:
