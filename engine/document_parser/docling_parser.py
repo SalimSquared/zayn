@@ -17,10 +17,6 @@ import subprocess
 import tempfile
 from pathlib import Path
 import shutil
-try:
-    import pymupdf
-except ImportError:
-    import fitz as pymupdf
 
 from .base import ParserError, ParserUnavailableError
 from engine.settings.local_settings import get_settings, load_settings_file, save_settings_file
@@ -125,45 +121,6 @@ def unavailable_reason() -> str:
     return ""
 
 
-def _make_page_range_pdf(pdf_path: Path, page_start: int, page_end: int) -> Path:
-    src = pymupdf.open(pdf_path)
-    out = pymupdf.open()
-    try:
-        out.insert_pdf(src, from_page=page_start - 1, to_page=page_end - 1)
-        tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-        tmp_path = Path(tmp.name)
-        tmp.close()
-        out.save(tmp_path)
-        return tmp_path
-    finally:
-        out.close()
-        src.close()
-
-
-def _offset_docling_pages(parsed: dict, offset: int, full_page_count: int, source_pdf: Path) -> dict:
-    if offset <= 0:
-        return parsed
-    for page in parsed.get("pages", []):
-        old_page = int(page.get("page_number", 0))
-        new_page = old_page + offset
-        page["page_number"] = new_page
-        for block in page.get("blocks", []):
-            block_index = block.get("block_index") or 1
-            old_block_id = block.get("id")
-            new_block_id = f"p{new_page}_b{block_index}"
-            block["id"] = new_block_id
-            block["page_number"] = new_page
-            for segment in parsed.get("segments", []):
-                if segment.get("block_id") == old_block_id:
-                    segment["block_id"] = new_block_id
-                    segment["page_number"] = new_page
-                    segment["id"] = f"{new_block_id}_s{segment.get('segment_index') or 1}"
-    parsed.setdefault("document", {})
-    parsed["document"]["page_count"] = full_page_count
-    parsed["document"]["source_path"] = str(source_pdf)
-    return parsed
-
-
 def parse_pdf_to_document_json_docling(
     pdf_path: str | Path,
     page_start: int | None = None,
@@ -181,22 +138,8 @@ def parse_pdf_to_document_json_docling(
     if not _WORKER_SCRIPT.exists():
         raise ParserError(f"Worker script missing at {_WORKER_SCRIPT}")
 
-    timeout_seconds = int(os.environ.get("ZAYN_DOCLING_TIMEOUT_SECONDS", "120"))
-    parse_path = pdf_path
-    temp_pdf: Path | None = None
-    offset = 0
-    full_page_count = 0
-    if page_start is not None or page_end is not None:
-        src = pymupdf.open(pdf_path)
-        try:
-            full_page_count = int(src.page_count)
-        finally:
-            src.close()
-        start = max(1, int(page_start or 1))
-        end = min(full_page_count, int(page_end or full_page_count))
-        temp_pdf = _make_page_range_pdf(pdf_path, start, end)
-        parse_path = temp_pdf
-        offset = start - 1
+    timeout_seconds = int(os.environ.get("ZAYN_DOCLING_TIMEOUT_SECONDS", "900"))
+    chunk_pages = int(os.environ.get("ZAYN_DOCLING_CHUNK_PAGES", "5"))
 
     with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tmp_out:
         out_path = Path(tmp_out.name)
@@ -205,10 +148,16 @@ def parse_pdf_to_document_json_docling(
         worker_python,
         str(_WORKER_SCRIPT),
         "--input",
-        str(parse_path),
+        str(pdf_path),
         "--output",
         str(out_path),
     ]
+    if page_start is not None:
+        cmd.extend(["--page-start", str(int(page_start))])
+    if page_end is not None:
+        cmd.extend(["--page-end", str(int(page_end))])
+    if page_start is not None and page_end is not None and int(page_end) > int(page_start):
+        cmd.extend(["--chunk-pages", str(max(1, chunk_pages))])
 
     try:
         logger.info("Running Docling worker: %s", " ".join(cmd))
@@ -229,8 +178,9 @@ def parse_pdf_to_document_json_docling(
         if "document" not in parsed or "pages" not in parsed or "segments" not in parsed:
             raise ParserError("Docling worker output is missing required Zayn fields.")
 
-        if temp_pdf is not None:
-            parsed = _offset_docling_pages(parsed, offset, full_page_count, pdf_path)
+        parsed.setdefault("document", {})
+        parsed["document"]["source_path"] = str(pdf_path)
+        parsed["document"]["parser"] = "docling"
         return parsed
     except subprocess.TimeoutExpired as exc:
         raise ParserError(f"Docling worker timed out after {timeout_seconds} seconds.") from exc
@@ -242,10 +192,5 @@ def parse_pdf_to_document_json_docling(
         if out_path.exists():
             try:
                 out_path.unlink()
-            except OSError:
-                pass
-        if temp_pdf is not None and temp_pdf.exists():
-            try:
-                temp_pdf.unlink()
             except OSError:
                 pass

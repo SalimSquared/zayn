@@ -25,9 +25,21 @@ Large documents use:
 
 The section manifest records page ranges, parser, status, counts, errors, and the active section.
 
-## Page Range Parsing
+## Advanced Page Range Parsing
 
-PyMuPDF supports 1-based `page_start` / `page_end` extraction. Docling runs section-by-section by creating a temporary page-range PDF and mapping page numbers back to the original document.
+PyMuPDF supports 1-based `page_start` / `page_end` extraction. Docling now uses Docling's native page-range support directly, so original page numbers are preserved without manufacturing temporary PDFs.
+
+For reliability, a visible large-document section can be parsed by Docling in smaller internal chunks. The default internal Docling chunk is 5 pages, controlled by:
+
+```text
+ZAYN_DOCLING_CHUNK_PAGES=5
+```
+
+The default Docling worker timeout is intentionally long because Advanced parsing can be slow on OCR-heavy books:
+
+```text
+ZAYN_DOCLING_TIMEOUT_SECONDS=900
+```
 
 ## Reader Behavior
 
@@ -36,6 +48,8 @@ For large documents, the reader loads the active section only. The header shows 
 ## Failure Rules
 
 If Advanced/Docling fails for a section, Zayn records that section as `failed` with a clear error message. Zayn does not silently fall back to Fast/PyMuPDF for large-document defaults, because parser failures need to be visible and fixable. The user can still explicitly choose Fast for a section if they want the escape hatch.
+
+Docling table items are preserved as readable Markdown-style table blocks when Docling exposes them.
 
 ## Filters and TTS
 

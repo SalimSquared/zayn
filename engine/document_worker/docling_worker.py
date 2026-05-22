@@ -41,7 +41,35 @@ _LABEL_TO_BLOCK_TYPE = {
     "caption": "figure_caption",
     "formula": "formula",
 }
-_SKIP_LABELS = {"picture", "image", "table"}
+_SKIP_LABELS = {"picture", "image"}
+
+
+def _merge_parsed_documents(chunks: list[dict]) -> dict:
+    """Merge Docling page-range outputs from one source document."""
+    if not chunks:
+        return {"document": {"parser": "docling", "page_count": 0}, "pages": [], "segments": []}
+    document = dict(chunks[0].get("document") or {})
+    pages = []
+    segments = []
+    seen_pages = set()
+    for chunk in chunks:
+        for page in chunk.get("pages", []):
+            page_no = int(page.get("page_number", 0) or 0)
+            if page_no and page_no in seen_pages:
+                continue
+            if page_no:
+                seen_pages.add(page_no)
+            pages.append(page)
+        segments.extend(chunk.get("segments", []))
+    pages.sort(key=lambda item: int(item.get("page_number", 0) or 0))
+    segments.sort(key=lambda item: (
+        int(item.get("page_number", 0) or 0),
+        str(item.get("block_id", "")),
+        int(item.get("segment_index", 0) or 0),
+    ))
+    document["parser"] = "docling"
+    document["page_count"] = len(pages)
+    return {"document": document, "pages": pages, "segments": segments}
 
 def _label_str(text_item: object) -> str:
     label = getattr(text_item, "label", None)
@@ -49,6 +77,20 @@ def _label_str(text_item: object) -> str:
         return ""
     value = getattr(label, "value", None)
     return str(value if value is not None else label).lower()
+
+
+def _item_text(item: object) -> str:
+    text = getattr(item, "text", "") or ""
+    if text:
+        return clean_whitespace(str(text))
+    for method_name in ("export_to_markdown", "export_to_text"):
+        method = getattr(item, method_name, None)
+        if callable(method):
+            try:
+                return clean_whitespace(str(method()))
+            except Exception:
+                continue
+    return ""
 
 def _convert_bbox(bbox: object, page_height: float) -> dict:
     if bbox is None:
@@ -67,9 +109,21 @@ def _convert_bbox(bbox: object, page_height: float) -> dict:
     except Exception:
         return {"x0": 0.0, "y0": 0.0, "x1": 0.0, "y1": 0.0}
 
-def parse_with_docling(pdf_path: Path) -> dict:
+def parse_with_docling(
+    pdf_path: Path,
+    *,
+    page_start: int | None = None,
+    page_end: int | None = None,
+    converter: object | None = None,
+) -> dict:
     from docling.document_converter import DocumentConverter
-    result = DocumentConverter().convert(str(pdf_path))
+    converter = converter or DocumentConverter()
+    kwargs = {}
+    if page_start is not None or page_end is not None:
+        start = max(1, int(page_start or 1))
+        end = max(start, int(page_end or start))
+        kwargs["page_range"] = (start, end)
+    result = converter.convert(str(pdf_path), **kwargs)
     doc = result.document
 
     page_sizes: dict[int, tuple[float, float]] = {}
@@ -80,13 +134,16 @@ def parse_with_docling(pdf_path: Path) -> dict:
         page_sizes[int(page_no)] = (width, height)
 
     blocks_by_page: dict[int, list[dict]] = {}
-    for text_item in (getattr(doc, "texts", None) or []):
-        if _label_str(text_item) in _SKIP_LABELS:
+    doc_items = list(getattr(doc, "texts", None) or [])
+    doc_items.extend(getattr(doc, "tables", None) or [])
+    for text_item in doc_items:
+        label = _label_str(text_item)
+        if label in _SKIP_LABELS:
             continue
-        text = clean_whitespace(getattr(text_item, "text", "") or "")
+        text = _item_text(text_item)
         if not text:
             continue
-        block_type = _LABEL_TO_BLOCK_TYPE.get(_label_str(text_item), "text")
+        block_type = "table" if label == "table" else _LABEL_TO_BLOCK_TYPE.get(label, "text")
         for prov in (getattr(text_item, "prov", None) or []):
             page_no = int(getattr(prov, "page_no", 0) or 0)
             if page_no <= 0:
@@ -144,10 +201,30 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--page-start", type=int, default=None)
+    parser.add_argument("--page-end", type=int, default=None)
+    parser.add_argument("--chunk-pages", type=int, default=0)
     args = parser.parse_args()
 
     try:
-        parsed = parse_with_docling(Path(args.input))
+        pdf_path = Path(args.input)
+        chunk_pages = max(0, int(args.chunk_pages or 0))
+        if args.page_start and args.page_end and chunk_pages > 0 and args.page_end > args.page_start:
+            from docling.document_converter import DocumentConverter
+
+            converter = DocumentConverter()
+            chunks = []
+            for start in range(args.page_start, args.page_end + 1, chunk_pages):
+                end = min(args.page_end, start + chunk_pages - 1)
+                print(json.dumps({"status": "parsing", "page_start": start, "page_end": end}), flush=True)
+                chunks.append(parse_with_docling(pdf_path, page_start=start, page_end=end, converter=converter))
+            parsed = _merge_parsed_documents(chunks)
+        else:
+            parsed = parse_with_docling(
+                pdf_path,
+                page_start=args.page_start,
+                page_end=args.page_end,
+            )
     except Exception as exc:
         print(f"Docling worker failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1

@@ -81,6 +81,9 @@ def main() -> int:
               len(docling_doc["segments"]) > 0)
         check("Docling parse tags document.parser=docling",
               docling_doc["document"]["parser"] == "docling")
+        docling_range = parse_pdf(FIXTURE, parser="docling", page_start=2, page_end=2)
+        check("Docling page range preserves original page number",
+              [p.get("page_number") for p in docling_range.get("pages", [])] == [2])
     else:
         check("unavailable_reason() explains why Docling is off",
               bool(docling_parser.unavailable_reason()))
