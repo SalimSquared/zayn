@@ -45,6 +45,24 @@ ZAYN_DOCLING_TIMEOUT_SECONDS=900
 
 For large documents, the reader loads the active section only. The header shows the current page range and provides Previous / Next / Prepare next controls. Pending sections are parsed on demand.
 
+For shorter sectioned documents, such as cloud-OCR imports or PDFs around 100
+pages or less, the reader can also prepare every pending section with:
+
+```http
+POST /documents/{document_id}/prepare-full
+```
+
+The v1 full-prep path uses Fast Local/PyMuPDF by default. Advanced local and
+cloud parsing remain explicit choices.
+
+## Assistant Awareness
+
+Zayn's assistant now receives document coverage metadata before answering:
+parsed pages, total pages, ready/pending/failed sections, first content-bearing
+section, and section summaries when available. Broad questions use a document
+map instead of only the active section, so front matter and title pages no
+longer masquerade as the whole document.
+
 ## Failure Rules
 
 If Advanced/Docling fails for a section, Zayn records that section as `failed` with a clear error message. Zayn does not silently fall back to Fast/PyMuPDF for large-document defaults, because parser failures need to be visible and fixable. The user can still explicitly choose Fast for a section if they want the escape hatch.

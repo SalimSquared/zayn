@@ -16,7 +16,9 @@ import type {
   ReprocessDocumentResponse,
   SegmentsResponse,
   SectionParseResponse,
+  PrepareFullDocumentResponse,
   SegmentTtsResponse,
+  MessageTtsResponse,
   AssistantStatusResponse,
   AskDocumentRequest,
   AskDocumentResponse,
@@ -198,6 +200,20 @@ export function parseDocumentSection(
   );
 }
 
+export function prepareFullDocument(
+  documentId: string,
+  parser: ParserChoice = "pymupdf",
+): Promise<PrepareFullDocumentResponse> {
+  return request<PrepareFullDocumentResponse>(
+    `/documents/${encodeURIComponent(documentId)}/prepare-full`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parser }),
+    },
+  );
+}
+
 export function estimateCloudParse(
   documentId: string,
   payload: { section_id?: string; scope?: "section" | "full_document" },
@@ -219,6 +235,18 @@ export function generateSegmentTts(
 ): Promise<SegmentTtsResponse> {
   return request<SegmentTtsResponse>(
     `/tts/segments/${encodeURIComponent(documentId)}/${encodeURIComponent(segmentId)}`,
+    { method: "POST" },
+  );
+}
+
+/** Generate (or reuse cached) Zayn TTS audio for a stored assistant message. */
+export function generateMessageTts(
+  documentId: string,
+  conversationId: string,
+  messageId: string,
+): Promise<MessageTtsResponse> {
+  return request<MessageTtsResponse>(
+    `/tts/messages/${encodeURIComponent(documentId)}/${encodeURIComponent(conversationId)}/${encodeURIComponent(messageId)}`,
     { method: "POST" },
   );
 }

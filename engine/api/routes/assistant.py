@@ -17,7 +17,7 @@ from engine.storage import action_store, conversation_store, learning_trace_stor
 from engine.assistant import learning_profiles, memory, personal_context
 from engine.assistant.router import build_context_bundle
 from engine.assistant.providers import get_assistant_status, generate_chat_response, AssistantConfigurationError, AssistantGenerationError
-from engine.assistant.context_builder import build_context
+from engine.assistant.document_context import build_document_context
 from engine.assistant.prompting import build_assistant_prompts, sanitize_mode
 
 logger = logging.getLogger("zayn.assistant")
@@ -214,12 +214,18 @@ def _propose_local_action_from_message(
         requires_confirmation=True,
     )
 
-def _safe_context_trace(context_bundle: dict, *, included_ids: list[str], profile_id: str) -> dict:
+def _safe_context_trace(
+    context_bundle: dict,
+    *,
+    included_ids: list[str],
+    profile_id: str,
+    document_context_result: object | None = None,
+) -> dict:
     obsidian_results = context_bundle.get("obsidian_search_results") or []
     tasks = context_bundle.get("tasks") or []
     weak_points = context_bundle.get("weak_points") or []
     drill_items = context_bundle.get("drill_items") or []
-    return {
+    trace = {
         "router_intents": context_bundle.get("intents") or [],
         "included_context": {
             "document": bool(included_ids),
@@ -248,6 +254,25 @@ def _safe_context_trace(context_bundle: dict, *, included_ids: list[str], profil
         "obsidian_search_error": bool(context_bundle.get("obsidian_search_error")),
         "proposed_actions_count": len(context_bundle.get("proposed_action_types") or []),
     }
+    if document_context_result is not None:
+        coverage = getattr(document_context_result, "coverage", {}) or {}
+        trace.update({
+            "document_context_strategy": getattr(document_context_result, "strategy", "specific"),
+            "document_context_reason": getattr(document_context_result, "reason", ""),
+            "document_coverage": {
+                "page_count": coverage.get("page_count", 0),
+                "parsed_page_count": coverage.get("parsed_page_count", 0),
+                "coverage_percent": coverage.get("coverage_percent", 0),
+                "is_fully_parsed": coverage.get("is_fully_parsed", False),
+                "import_mode": coverage.get("import_mode", "normal"),
+                "total_sections": coverage.get("total_sections", 0),
+                "parsed_sections_count": coverage.get("parsed_sections_count", 0),
+            },
+            "section_summary_count": getattr(document_context_result, "section_summary_count", 0),
+            "supporting_segment_count": getattr(document_context_result, "supporting_segment_count", 0),
+            "low_information_context": getattr(document_context_result, "low_information_context", False),
+        })
+    return trace
 
 @router.get("/documents/{document_id}/conversations")
 def list_document_conversations(document_id: str) -> dict:
@@ -387,44 +412,36 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         payload.conversation_id,
     )
 
-    manifest = document_store.load_section_manifest(document_id)
-    if manifest:
-        section = document_store.active_section(document_id)
-        if not section or section.get("status") != "ready":
-            raise HTTPException(status_code=400, detail="Current section is not parsed yet.")
-        parsed = document_store.load_section_json(document_id, section["section_id"])
-        if not parsed:
-            raise HTTPException(status_code=404, detail="Current section JSON is missing.")
-    else:
-        json_path = document_store.resolve_repo_path(entry["extracted_json_path"])
-        if not json_path.exists():
-            raise HTTPException(status_code=404, detail=f"Extracted JSON missing for document: {document_id}")
-
-        try:
-            parsed = document_store.load_extracted_json(json_path)
-        except Exception as exc:
-            logger.exception("Failed to read extracted JSON for %s", document_id)
-            raise HTTPException(status_code=500, detail="Failed to read the extracted document JSON.") from exc
-
-    # Filter out skipped segments
-    segments = [s for s in parsed.get("segments", []) if not s.get("is_skipped")]
-    
-    document_title = parsed.get("document", {}).get("title", entry.get("original_filename", "Document"))
+    document_title = entry.get("original_filename", "Document")
     profile_id, profile_content, _profile_path = learning_profiles.load_profile(
         learning_profiles.get_document_profile_id(document_id)
     )
 
-    context_text, included_ids, retrieved_ids = build_context(
-        segments=segments,
-        document_id=document_id,
-        active_segment_id=payload.active_segment_id, 
-        mode=mode,
-        question=payload.question
-    )
+    try:
+        document_context = build_document_context(
+            document_id=document_id,
+            question=payload.question,
+            active_segment_id=payload.active_segment_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    context_text = document_context.context_text
+    included_ids = document_context.included_ids
+    retrieved_ids = document_context.retrieved_ids
 
     if not context_text:
         raise HTTPException(status_code=400, detail="No valid context found for this document.")
 
+    context_text = (
+        f"Document context strategy: {document_context.strategy}\n"
+        f"Reason: {document_context.reason}\n"
+        f"{context_text}"
+    )
+
+    # Keep the router informed about the document id and selected segment, but
+    # give the prompt builder the coverage-aware context instead of only the
+    # active section.
     personal_context_content, _personal_context_path = personal_context.load_personal_context()
     context_bundle = build_context_bundle(
         message=payload.question,
@@ -437,6 +454,9 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         conversation_summary=conversation.get("summary") or "",
         recent_messages=conversation.get("messages", [])[-memory.RECENT_MESSAGE_LIMIT:],
     )
+    context_bundle["document_context_strategy"] = document_context.strategy
+    context_bundle["document_coverage"] = document_context.coverage
+    context_bundle["document_map"] = document_context.document_map
 
     mode, system_prompt, user_prompt = build_assistant_prompts(
         mode=mode,
@@ -459,7 +479,12 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         apple_reminders=context_bundle["apple_reminders"],
         route_intents=context_bundle["intents"],
     )
-    context_trace = _safe_context_trace(context_bundle, included_ids=included_ids, profile_id=profile_id)
+    context_trace = _safe_context_trace(
+        context_bundle,
+        included_ids=included_ids,
+        profile_id=profile_id,
+        document_context_result=document_context,
+    )
     conversation.setdefault("metadata", {})
     conversation["metadata"]["learning_profile"] = profile_id
     conversation_store.save_conversation(conversation)

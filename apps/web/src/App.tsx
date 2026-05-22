@@ -14,6 +14,7 @@ import {
   importDocument,
   listDocuments,
   parseDocumentSection,
+  prepareFullDocument,
   reprocessDocument,
   setupDoclingWorker,
 } from "./api/client";
@@ -510,6 +511,37 @@ export default function App() {
     }
   }, [selectedDocumentId, sections]);
 
+  const prepareFull = useCallback(async () => {
+    if (!selectedDocumentId) return;
+    setIsLoadingSegments(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const result = await prepareFullDocument(selectedDocumentId, "pymupdf");
+      const docs = await listDocuments();
+      setDocuments(docs);
+      const updated = docs.find((doc) => doc.document_id === selectedDocumentId);
+      setSections(updated?.sections ?? result.sections);
+      const readyActive = (updated?.sections ?? result.sections).find(
+        (section) => section.section_id === activeSection?.section_id && section.status === "ready",
+      ) ?? (updated?.sections ?? result.sections).find((section) => section.status === "ready");
+      if (readyActive) {
+        const sectionSegments = await getSectionSegments(selectedDocumentId, readyActive.section_id);
+        setSegments(sectionSegments.segments);
+        setActiveSection(sectionSegments.section ?? readyActive);
+      }
+      setSuccessMessage(
+        result.status === "ok"
+          ? `Prepared full document — ${result.coverage.parsed_page_count}/${result.coverage.page_count} pages indexed.`
+          : `Prepared ${result.parsed_count} sections; ${result.failed_count} still need attention.`,
+      );
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsLoadingSegments(false);
+    }
+  }, [selectedDocumentId, activeSection]);
+
   const requestMistralSectionParse = useCallback(async () => {
     if (!selectedDocumentId || !activeSection) {
       setErrorMessage("Choose a large-document section before using Mistral OCR.");
@@ -689,6 +721,7 @@ export default function App() {
         onOpenZayn={() => setIsZaynOpen(true)}
         onLoadSection={loadSection}
         onPrepareSection={prepareSection}
+        onPrepareFull={prepareFull}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
@@ -699,6 +732,7 @@ export default function App() {
         onOpen={() => setIsZaynOpen(true)}
         onClose={() => setIsZaynOpen(false)}
         onAsk={handleAsk}
+        onAssistantAudioPlay={playback.pause}
       />
       <PlaybackBar playback={playback} />
 

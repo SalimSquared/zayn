@@ -101,6 +101,22 @@ export interface SectionParseResponse {
   segments: Segment[];
 }
 
+export interface PrepareFullDocumentResponse {
+  status: "ok" | "partial";
+  document_id: string;
+  parser: string;
+  parsed_count: number;
+  failed_count: number;
+  failed: Array<{ section_id?: string; detail: unknown }>;
+  coverage: {
+    page_count: number;
+    parsed_page_count: number;
+    coverage_percent: number;
+    is_fully_parsed: boolean;
+  };
+  sections: DocumentSection[];
+}
+
 /** POST /tts/segments/{document_id}/{segment_id} response. */
 export interface SegmentTtsResponse {
   status: string;
@@ -115,6 +131,11 @@ export interface SegmentTtsResponse {
   audio_url: string;
   duration_ms: number | null;
   timings?: SegmentTtsTimings;
+}
+
+export interface MessageTtsResponse extends Omit<SegmentTtsResponse, "segment_id"> {
+  conversation_id: string;
+  message_id: string;
 }
 
 export interface SegmentTtsTimings {
@@ -814,6 +835,20 @@ export interface ZaynContextTrace {
   obsidian_search_results_count: number;
   obsidian_search_error?: boolean;
   proposed_actions_count: number;
+  document_context_strategy?: "specific" | "section" | "whole_document" | "insufficient_coverage";
+  document_context_reason?: string;
+  document_coverage?: {
+    page_count: number;
+    parsed_page_count: number;
+    coverage_percent: number;
+    is_fully_parsed: boolean;
+    import_mode: "normal" | "large_document";
+    total_sections: number;
+    parsed_sections_count: number;
+  };
+  section_summary_count?: number;
+  supporting_segment_count?: number;
+  low_information_context?: boolean;
 }
 
 export interface CreateArtifactRequest {

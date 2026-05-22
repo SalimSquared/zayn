@@ -18,6 +18,7 @@ interface WorkspacePanelProps {
     question: string,
     conversationId: string,
   ) => Promise<AskDocumentResponse | string>;
+  onAssistantAudioPlay?: () => void;
 }
 
 export function WorkspacePanel(props: WorkspacePanelProps) {
@@ -69,6 +70,7 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                 activeSegmentId={props.activeSegmentId}
                 status={props.assistantStatus}
                 onAsk={props.onAsk}
+                onAssistantAudioPlay={props.onAssistantAudioPlay}
               />
             </div>
           )}

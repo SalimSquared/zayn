@@ -1831,6 +1831,49 @@ textarea.field {
   font-style: italic;
   color: var(--text-faint);
 }
+.chat-audio-player {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.chat-audio-player audio {
+  width: min(100%, 230px);
+  height: 28px;
+  filter: sepia(0.16) saturate(0.75);
+}
+.chat-audio-btn {
+  border: 1px solid rgba(184, 145, 85, 0.28);
+  border-radius: 999px;
+  background: rgba(184, 145, 85, 0.12);
+  color: var(--text-main);
+  padding: 4px 9px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chat-audio-btn:hover:not(:disabled) {
+  border-color: rgba(184, 145, 85, 0.45);
+  background: rgba(184, 145, 85, 0.18);
+}
+.chat-audio-btn:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+.chat-audio-btn.subtle {
+  border-color: var(--line-soft);
+  background: rgba(233, 226, 212, 0.05);
+  color: var(--text-soft);
+}
+.chat-audio-cache {
+  color: var(--text-faint);
+}
+.chat-audio-error {
+  color: var(--danger);
+}
 .tool-trace {
   margin-top: 8px;
   border: 1px solid var(--line-soft);

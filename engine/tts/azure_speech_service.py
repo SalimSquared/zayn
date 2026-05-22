@@ -298,3 +298,50 @@ def generate_benchmark_audio(
     result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
     _complete_duration(result, output_path)
     return result
+
+
+def generate_message_audio(
+    *,
+    conversation_id: str,
+    message_id: str,
+    text: str,
+    settings: dict[str, Any],
+) -> dict[str, Any]:
+    text = (text or "").strip()
+    if not text:
+        raise TTSGenerationError("Assistant message has no text to speak.")
+    azure = _settings_block(settings)
+    language = detect_language(text)
+    total_started = _now_ms()
+    filename = audio_store.message_cache_filename(
+        conversation_id=conversation_id,
+        message_id=message_id,
+        text=text,
+        voice_profile_id="zayn",
+        provider=PROVIDER_ID,
+        voice=azure["voice"],
+        language=language,
+        cfg_weight=0.0,
+        exaggeration=0.0,
+        output_format=azure["output_format"],
+    )
+    output_path = audio_store.message_audio_path(filename)
+    result = _metadata(
+        filename=filename,
+        output_path=output_path,
+        language=language,
+        voice=azure["voice"],
+        text=text,
+    )
+
+    if output_path.exists():
+        result["cached"] = True
+        result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+        _complete_duration(result, output_path)
+        return result
+
+    _synthesize_to_file(text, output_path, settings, result)
+    result["cached"] = False
+    result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
+    _complete_duration(result, output_path)
+    return result

@@ -41,6 +41,7 @@ export interface PlaybackController {
   togglePlay: () => void;
   next: () => void;
   previous: () => void;
+  pause: () => void;
   changeRate: (rate: number) => void;
   dismissError: () => void;
 }
@@ -411,6 +412,13 @@ export function usePlayback(
     void playSegment(segs[targetIndex].id);
   }, [isGeneratingAudio, playSegment]);
 
+  const pause = useCallback(() => {
+    requestIdRef.current += 1;
+    audioRef.current?.pause();
+    setIsPlaying(false);
+    setIsGeneratingAudio(false);
+  }, []);
+
   const selectSegment = useCallback(
     (segmentId: string) => {
       // While listening, clicking a segment jumps there and plays it.
@@ -469,6 +477,7 @@ export function usePlayback(
     togglePlay,
     next,
     previous,
+    pause,
     changeRate,
     dismissError,
   };

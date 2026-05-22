@@ -15,11 +15,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from engine.api.settings import settings
-from engine.storage import audio_store, document_store
+from engine.storage import audio_store, conversation_store, document_store
 from engine.tts.service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
     generate_benchmark_audio,
+    generate_message_audio,
     generate_segment_audio,
     tts_status,
 )
@@ -38,6 +39,9 @@ class TtsBenchmarkRequest(BaseModel):
     provider: str | None = None
     voice: str | None = None
     voice_profile: str = "zayn"
+
+
+MAX_MESSAGE_TTS_CHARS = 6000
 
 
 def _find_segment(document_id: str, segment_id: str) -> dict:
@@ -100,6 +104,53 @@ def generate_segment_tts(document_id: str, segment_id: str) -> dict:
         "cached": result["cached"],
         "audio_path": result["audio_path"],
         "audio_url": f"{API_BASE}/audio/segments/{result['filename']}",
+        "duration_ms": result["duration_ms"],
+        "timings": result["timings"],
+    }
+
+
+@router.post("/tts/messages/{document_id}/{conversation_id}/{message_id}")
+def generate_message_tts(document_id: str, conversation_id: str, message_id: str) -> dict:
+    """Generate (or reuse cached) audio for a stored assistant chat message."""
+    conversation = conversation_store.get_conversation(document_id, conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    message = next(
+        (item for item in conversation.get("messages", []) if item.get("id") == message_id),
+        None,
+    )
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    if message.get("role") != "assistant":
+        raise HTTPException(status_code=400, detail="Only Zayn assistant messages can be spoken.")
+    text = (message.get("content") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Assistant message is empty.")
+    if len(text) > MAX_MESSAGE_TTS_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail="This response is too long to speak in one clip. Ask Zayn for a shorter spoken recap.",
+        )
+
+    try:
+        result = generate_message_audio(conversation_id, message_id, text)
+    except MissingVoiceReferenceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except TTSGenerationError as exc:
+        raise _tts_error(exc) from exc
+
+    return {
+        "status": "ok",
+        "document_id": document_id,
+        "conversation_id": conversation_id,
+        "message_id": message_id,
+        "voice_profile": result["voice_profile"],
+        "tts_provider": result.get("tts_provider", "azure_speech"),
+        "voice": result.get("voice", result["voice_profile"]),
+        "language": result["language"],
+        "cached": result["cached"],
+        "audio_path": result["audio_path"],
+        "audio_url": f"{API_BASE}/audio/messages/{result['filename']}",
         "duration_ms": result["duration_ms"],
         "timings": result["timings"],
     }
@@ -177,6 +228,16 @@ def get_segment_audio(audio_filename: str) -> FileResponse:
 def get_benchmark_audio(audio_filename: str) -> FileResponse:
     """Serve a cached benchmark WAV from data/audio_cache/benchmarks/ only."""
     path = audio_store.resolve_benchmark_file(audio_filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Audio file not found.")
+    return FileResponse(
+        path, media_type="audio/wav", filename=audio_filename)
+
+
+@router.get("/audio/messages/{audio_filename}")
+def get_message_audio(audio_filename: str) -> FileResponse:
+    """Serve a cached assistant-message WAV from data/audio_cache/messages/ only."""
+    path = audio_store.resolve_message_file(audio_filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Audio file not found.")
     return FileResponse(

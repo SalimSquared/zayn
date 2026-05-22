@@ -16,6 +16,7 @@ import type {
   LearningProfileId,
   LearningProfilesStatusResponse,
   LocalTask,
+  MessageTtsResponse,
   StudyArtifact,
   WeakPoint,
   ZaynAction,
@@ -35,6 +36,7 @@ import {
   getConversationSummary,
   getDocumentLearningProfile,
   getLearningProfilesStatus,
+  generateMessageTts,
   listConversations,
   refreshConversationSummary,
   updateConversation,
@@ -53,6 +55,7 @@ interface AssistantPanelProps {
     question: string,
     conversationId: string,
   ) => Promise<AskDocumentResponse | string>;
+  onAssistantAudioPlay?: () => void;
 }
 
 const THINKING_PHRASES: Record<AssistantMode, string[]> = {
@@ -143,6 +146,7 @@ export function AssistantPanel({
   activeSegmentId,
   status,
   onAsk,
+  onAssistantAudioPlay,
 }: AssistantPanelProps) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<AssistantMode>("ask");
@@ -181,9 +185,13 @@ export function AssistantPanel({
     sourceMessageId?: string;
     action?: ZaynAction;
   } | null>(null);
+  const [messageAudio, setMessageAudio] = useState<
+    Record<string, { response?: MessageTtsResponse; loading?: boolean; error?: string; playing?: boolean }>
+  >({});
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const messageAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
 
   // Clear and reload document-scoped conversations when switching documents.
   useEffect(() => {
@@ -617,15 +625,91 @@ export function AssistantPanel({
 
   function traceSummary(trace: ZaynContextTrace): string {
     const parts = [];
-    if (trace.included_context.document) parts.push("document");
+    if (trace.document_context_strategy === "whole_document") parts.push("whole-document map");
+    else if (trace.document_context_strategy === "section") parts.push("section");
+    else if (trace.included_context.document) parts.push("document");
     if (trace.included_context.thread_memory) parts.push("memory");
     if (trace.personal_context_used) parts.push("personal context");
+    if (trace.section_summary_count) parts.push(`${trace.section_summary_count} section summaries`);
     if (trace.tasks_included_count) parts.push(`${trace.tasks_included_count} task${trace.tasks_included_count === 1 ? "" : "s"}`);
     if (trace.apple_calendar_events_count) parts.push(`${trace.apple_calendar_events_count} calendar`);
     if (trace.apple_reminders_count) parts.push(`${trace.apple_reminders_count} reminders`);
     if (trace.activity_events_included_count) parts.push(`${trace.activity_events_included_count} activity`);
     if (trace.obsidian_search_results_count) parts.push(`${trace.obsidian_search_results_count} notes`);
     return parts.length ? `Used ${parts.join(", ")}` : "Used current conversation";
+  }
+
+  async function prepareMessageAudio(message: ConversationMessage): Promise<MessageTtsResponse | null> {
+    if (!documentId || !activeConversationId || message.role !== "assistant") return null;
+    const existing = messageAudio[message.id]?.response;
+    if (existing) return existing;
+    setMessageAudio((current) => ({
+      ...current,
+      [message.id]: { ...current[message.id], loading: true, error: undefined },
+    }));
+    try {
+      const response = await generateMessageTts(documentId, activeConversationId, message.id);
+      setMessageAudio((current) => ({
+        ...current,
+        [message.id]: { ...current[message.id], response, loading: false },
+      }));
+      return response;
+    } catch (err) {
+      setMessageAudio((current) => ({
+        ...current,
+        [message.id]: { ...current[message.id], loading: false, error: messageOf(err) },
+      }));
+      return null;
+    }
+  }
+
+  async function toggleMessageAudio(message: ConversationMessage) {
+    if (message.role !== "assistant") return;
+    let response = messageAudio[message.id]?.response;
+    if (!response) {
+      const prepared = await prepareMessageAudio(message);
+      if (!prepared) return;
+      response = prepared;
+    }
+    window.setTimeout(() => {
+      const audio = messageAudioRefs.current[message.id];
+      if (!audio) return;
+      if (!audio.paused) {
+        audio.pause();
+        setMessageAudio((current) => ({
+          ...current,
+          [message.id]: { ...current[message.id], playing: false },
+        }));
+        return;
+      }
+      Object.entries(messageAudioRefs.current).forEach(([id, other]) => {
+        if (id !== message.id) other?.pause();
+      });
+      onAssistantAudioPlay?.();
+      void audio.play().then(() => {
+        setMessageAudio((current) => ({
+          ...current,
+          [message.id]: { ...current[message.id], playing: true },
+        }));
+      }).catch((err) => {
+        setMessageAudio((current) => ({
+          ...current,
+          [message.id]: { ...current[message.id], error: messageOf(err), playing: false },
+        }));
+      });
+    }, 0);
+  }
+
+  function replayMessageAudio(message: ConversationMessage) {
+    const audio = messageAudioRefs.current[message.id];
+    if (!audio) return;
+    audio.currentTime = 0;
+    onAssistantAudioPlay?.();
+    void audio.play();
+    setMessageAudio((current) => ({
+      ...current,
+      [message.id]: { ...current[message.id], playing: true },
+    }));
   }
 
   const latestAssistantMode =
@@ -846,6 +930,65 @@ export function AssistantPanel({
                 )}
               </div>
               <div className="bubble-body">{msg.content}</div>
+              {msg.role === "assistant" && (
+                <div className="chat-audio-player">
+                  <button
+                    type="button"
+                    className="chat-audio-btn"
+                    onClick={() => toggleMessageAudio(msg)}
+                    disabled={messageAudio[msg.id]?.loading}
+                  >
+                    {messageAudio[msg.id]?.loading
+                      ? "Preparing voice..."
+                      : messageAudio[msg.id]?.playing
+                        ? "Pause"
+                        : "Listen"}
+                  </button>
+                  {messageAudio[msg.id]?.response && (
+                    <>
+                      <button
+                        type="button"
+                        className="chat-audio-btn subtle"
+                        onClick={() => replayMessageAudio(msg)}
+                      >
+                        Replay
+                      </button>
+                      <audio
+                        ref={(node) => {
+                          messageAudioRefs.current[msg.id] = node;
+                        }}
+                        src={messageAudio[msg.id]?.response?.audio_url}
+                        preload="metadata"
+                        onEnded={() =>
+                          setMessageAudio((current) => ({
+                            ...current,
+                            [msg.id]: { ...current[msg.id], playing: false },
+                          }))}
+                        onPause={() =>
+                          setMessageAudio((current) => ({
+                            ...current,
+                            [msg.id]: { ...current[msg.id], playing: false },
+                          }))}
+                        onPlay={() =>
+                          {
+                            onAssistantAudioPlay?.();
+                            setMessageAudio((current) => ({
+                              ...current,
+                              [msg.id]: { ...current[msg.id], playing: true },
+                            }));
+                          }}
+                        controls
+                      />
+                      <span className="chat-audio-cache">
+                        {messageAudio[msg.id]?.response?.cached ? "cached" : "Ollie"}
+                      </span>
+                    </>
+                  )}
+                  {messageAudio[msg.id]?.error && (
+                    <span className="chat-audio-error">{messageAudio[msg.id]?.error}</span>
+                  )}
+                </div>
+              )}
               {msg.role === "assistant" &&
                 msg.context_segment_ids &&
                 msg.context_segment_ids.length > 0 && (
@@ -858,6 +1001,27 @@ export function AssistantPanel({
                 <details className="tool-trace">
                   <summary>{traceSummary(traceForMessage(msg)!)}</summary>
                   <div className="tool-trace-grid">
+                    {traceForMessage(msg)!.document_context_strategy && (
+                      <>
+                        <span>Document strategy</span>
+                        <strong>{traceForMessage(msg)!.document_context_strategy}</strong>
+                      </>
+                    )}
+                    {traceForMessage(msg)!.document_coverage && (
+                      <>
+                        <span>Coverage</span>
+                        <strong>
+                          {traceForMessage(msg)!.document_coverage?.parsed_page_count}/
+                          {traceForMessage(msg)!.document_coverage?.page_count} pages
+                        </strong>
+                      </>
+                    )}
+                    {traceForMessage(msg)!.section_summary_count !== undefined && (
+                      <>
+                        <span>Section summaries</span>
+                        <strong>{traceForMessage(msg)!.section_summary_count ?? 0}</strong>
+                      </>
+                    )}
                     <span>Document context</span>
                     <strong>{traceForMessage(msg)!.document_context_count} segments</strong>
                     <span>Thread memory</span>

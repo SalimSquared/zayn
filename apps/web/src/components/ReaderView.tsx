@@ -29,6 +29,7 @@ interface ReaderViewProps {
   onOpenZayn?: () => void;
   onLoadSection?: (section: DocumentSection) => void;
   onPrepareSection?: (section: DocumentSection) => void;
+  onPrepareFull?: () => void;
 }
 
 interface BlockGroup {
@@ -95,6 +96,7 @@ export function ReaderView({
   onOpenZayn,
   onLoadSection,
   onPrepareSection,
+  onPrepareFull,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef(0);
@@ -305,6 +307,16 @@ export function ReaderView({
               ) : (
                 <span className="chip chip-soft">End of document</span>
               )}
+              {document.page_count <= 100 &&
+                (document.parsed_sections_count ?? 0) < (document.total_sections ?? sections.length) && (
+                  <button
+                    type="button"
+                    className="reader-tool-btn"
+                    onClick={onPrepareFull}
+                  >
+                    Prepare full
+                  </button>
+                )}
             </div>
           )}
           <div className="reader-byline">

@@ -22,6 +22,7 @@ from engine.document_parser.base import PARSER_MISTRAL_OCR, VALID_PARSERS, Parse
 from engine.document_parser.parser_registry import parse_pdf
 from engine.document_parser.providers.mistral_ocr_provider import estimate_cost_usd
 from engine.document_parser.pymupdf_parser import pdf_page_count
+from engine.assistant import document_context as assistant_document_context
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
 from engine.db import repository
@@ -168,6 +169,11 @@ def _parse_section(
         entry["segment_count"] = sum(s.get("segment_count", 0) for s in manifest.get("sections", []))
         entry["parser"] = section["parser"]
         document_store.add_manifest_entry(document_id, entry)
+    if document_store.get_manifest_entry(document_id):
+        try:
+            assistant_document_context.build_document_map(document_id)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to update document map for %s", document_id)
     return section
 
 
@@ -344,6 +350,20 @@ def list_document_sections(document_id: str) -> dict:
     return {"document_id": document_id, **manifest}
 
 
+@router.get("/{document_id}/coverage")
+def get_document_coverage(document_id: str) -> dict:
+    if not document_store.get_manifest_entry(document_id):
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    return assistant_document_context.get_document_coverage(document_id)
+
+
+@router.get("/{document_id}/map")
+def get_document_map(document_id: str) -> dict:
+    if not document_store.get_manifest_entry(document_id):
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    return assistant_document_context.ensure_document_map(document_id)
+
+
 @router.get("/{document_id}/sections/{section_id}")
 def get_document_section(document_id: str, section_id: str) -> dict:
     section = document_store.get_section(document_id, section_id)
@@ -437,6 +457,82 @@ def parse_next_document_section(document_id: str, parser: str = Body(default=Non
         if section.get("status") != "ready":
             return parse_document_section(document_id, section["section_id"], parser=parser)
     raise HTTPException(status_code=400, detail="No pending next section.")
+
+
+@router.post("/{document_id}/prepare-full")
+def prepare_full_document(
+    document_id: str,
+    parser: str = Body(default="pymupdf", embed=True),
+    confirm_cloud_cost: bool = Body(default=False, embed=True),
+) -> dict:
+    """Prepare every pending section for a short/medium sectioned document.
+
+    This v1 endpoint runs sequentially and is intended for documents around
+    100 pages or less. Cloud OCR still requires explicit cost confirmation.
+    """
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    manifest = document_store.load_section_manifest(document_id)
+    if not manifest:
+        return {
+            "status": "ok",
+            "document_id": document_id,
+            "message": "Document is already stored as a normal full-document parse.",
+            "coverage": assistant_document_context.get_document_coverage(document_id),
+            "sections": [],
+        }
+    if parser not in VALID_PARSERS:
+        raise HTTPException(status_code=400, detail=f"Unknown parser '{parser}'.")
+    if parser == PARSER_MISTRAL_OCR and not confirm_cloud_cost:
+        pages = int(manifest.get("page_count") or 0)
+        raise HTTPException(status_code=400, detail={
+            "message": "Cloud parsing requires confirmation.",
+            "pages": pages,
+            "estimated_cost_usd": estimate_cost_usd(pages),
+        })
+    page_count = int(manifest.get("page_count") or 0)
+    if page_count > 100 and parser != PARSER_MISTRAL_OCR:
+        raise HTTPException(
+            status_code=400,
+            detail="Prepare full document is currently limited to 100 pages for local parsers. Prepare sections individually for larger books.",
+        )
+
+    parsed: list[dict] = []
+    failed: list[dict] = []
+    for section in manifest.get("sections", []):
+        if section.get("status") == "ready":
+            continue
+        try:
+            parsed_section = _parse_section(
+                document_id,
+                section["section_id"],
+                parser=parser,
+                confirm_cloud_cost=confirm_cloud_cost,
+            )
+            parsed.append(parsed_section)
+        except HTTPException as exc:
+            failed.append({
+                "section_id": section.get("section_id"),
+                "detail": exc.detail,
+            })
+
+    manifest = document_store.load_section_manifest(document_id) or manifest
+    coverage = assistant_document_context.get_document_coverage(document_id)
+    try:
+        assistant_document_context.build_document_map(document_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("Failed to refresh document map for %s", document_id)
+    return {
+        "status": "ok" if not failed else "partial",
+        "document_id": document_id,
+        "parser": parser,
+        "parsed_count": len(parsed),
+        "failed_count": len(failed),
+        "failed": failed,
+        "coverage": coverage,
+        "sections": manifest.get("sections", []),
+    }
 
 
 @router.get("/{document_id}/filters")

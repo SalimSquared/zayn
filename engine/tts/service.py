@@ -61,6 +61,25 @@ def generate_benchmark_audio(
     )
 
 
+def generate_message_audio(
+    conversation_id: str,
+    message_id: str,
+    text: str,
+) -> dict[str, Any]:
+    settings = get_settings()
+    provider = selected_provider(settings)
+    if provider == "chatterbox":
+        # The local experimental provider only has a generic short-text path.
+        # Azure Ollie remains the intended/default voice for assistant replies.
+        return generate_chatterbox_benchmark_audio(text, None)
+    return azure_speech_service.generate_message_audio(
+        conversation_id=conversation_id,
+        message_id=message_id,
+        text=text,
+        settings=settings,
+    )
+
+
 def tts_status() -> dict[str, Any]:
     settings = get_settings()
     provider = selected_provider(settings)
@@ -113,6 +132,7 @@ __all__ = [
     "MissingVoiceReferenceError",
     "TTSGenerationError",
     "generate_benchmark_audio",
+    "generate_message_audio",
     "generate_segment_audio",
     "tts_status",
 ]
