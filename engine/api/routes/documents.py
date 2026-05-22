@@ -113,6 +113,20 @@ def _parse_section(
             page_start=section["page_start"],
             page_end=section["page_end"],
         )
+    except ParserUnavailableError as exc:
+        logger.warning(
+            "Section parser unavailable for %s/%s parser=%s: %s",
+            document_id,
+            section_id,
+            selected_parser,
+            exc,
+        )
+        section["status"] = "failed"
+        section["error_message"] = str(exc)
+        section["updated_at"] = document_store.utc_now_iso()
+        manifest["parser_status"] = "failed"
+        document_store.save_section_manifest(document_id, manifest)
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception(
             "Section parse failed for %s/%s with parser=%s",
@@ -203,7 +217,11 @@ async def import_document(
             stored_pdf_path=document_store.repo_relative(stored_pdf_path),
             page_count=page_count,
             parser=large_parser,
-            section_size_pages=document_store.DEFAULT_SECTION_SIZE_PAGES,
+            section_size_pages=(
+                document_store.MISTRAL_SECTION_SIZE_PAGES
+                if large_parser == PARSER_MISTRAL_OCR
+                else document_store.DEFAULT_SECTION_SIZE_PAGES
+            ),
         )
         first = manifest["sections"][0]
         if large_parser != PARSER_MISTRAL_OCR:

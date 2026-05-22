@@ -136,6 +136,18 @@ def main() -> int:
         check("confirmed cloud parse saves parser", resp.json()["section"]["parser"] == "mistral_ocr")
         check("confirmed cloud parse returns segments", len(resp.json()["segments"]) == 1)
 
+        with pdf.open("rb") as handle:
+            resp = client.post(
+                "/documents/import",
+                files={"file": ("large-cloud.pdf", handle, "application/pdf")},
+                data={"parser": "mistral_ocr"},
+            )
+        check("cloud OCR import registers without paid parse", resp.status_code == 200)
+        cloud_body = resp.json()
+        check("cloud OCR import uses 70-page sections", cloud_body["section_size_pages"] == 70)
+        check("cloud OCR first section stays pending", cloud_body["sections"][0]["status"] == "pending")
+        check("cloud OCR first section spans 70 pages", cloud_body["sections"][0]["page_end"] == 70)
+
     failed = [name for name, ok in checks if not ok]
     if failed:
         print(f"VALIDATION FAILED — {len(failed)} failed.")
