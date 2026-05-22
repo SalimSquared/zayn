@@ -23,10 +23,12 @@ def get_parser_status() -> dict:
         unavailable_reason,
         worker_python_path,
     )
+    from engine.document_parser.providers import mistral_ocr_provider
     status = parser_status()
     docling_available = status.get("docling", False)
     if docling_available:
         save_worker_path(worker_python_path())
+    mistral_status = mistral_ocr_provider.status()
     
     return {
         "pymupdf": {
@@ -43,6 +45,7 @@ def get_parser_status() -> dict:
             "setup_available": True,
             "reason": unavailable_reason() if not docling_available else ""
         },
+        "mistral_ocr": mistral_status,
         "auto": {
             "available": status.get("auto", False),
             "label": "Auto"

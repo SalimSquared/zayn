@@ -9,7 +9,7 @@ export type BackendStatus =
   | "error";
 
 /** PDF parser backend chosen at import time. */
-export type ParserChoice = "pymupdf" | "docling" | "auto";
+export type ParserChoice = "pymupdf" | "docling" | "mistral_ocr" | "auto";
 
 export interface HealthResponse {
   status: string;
@@ -262,6 +262,10 @@ export interface ParserStatus {
   label: string;
   reason?: string;
   configured?: boolean;
+  enabled?: boolean;
+  api_key_configured?: boolean;
+  sdk_available?: boolean;
+  model?: string;
   worker_path?: string;
   default_worker_path?: string;
   setup_available?: boolean;
@@ -271,7 +275,19 @@ export interface ParserStatus {
 export interface ParserStatusResponse {
   pymupdf: ParserStatus;
   docling: ParserStatus;
+  mistral_ocr: ParserStatus;
   auto: ParserStatus;
+}
+
+export interface CloudParseEstimateResponse {
+  document_id: string;
+  scope: "section" | "document" | "full_document";
+  pages: number;
+  page_start: number;
+  page_end: number;
+  estimated_cost_usd: number;
+  section_count?: number;
+  message?: string;
 }
 
 export interface DocumentAuditResponse {
@@ -849,6 +865,12 @@ export interface LocalSettings {
   };
   docling: {
     python_path: string;
+  };
+  mistral_ocr: {
+    api_key?: string;
+    api_key_configured?: boolean;
+    enabled: boolean;
+    model: string;
   };
   learning_profiles: {
     default_learning_profile: LearningProfileId;

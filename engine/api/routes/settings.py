@@ -35,7 +35,7 @@ def update_settings(payload: dict = Body(...)) -> dict:
     current = load_settings_file()
     
     # Very basic nested merge
-    for section in ["llm", "docling", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in payload:
             if section not in current:
                 current[section] = {}
@@ -75,6 +75,12 @@ def test_docling_settings() -> dict:
         "available": False,
         "detail": unavailable_reason(),
     }
+
+@router.post("/settings/test-mistral-ocr")
+def test_mistral_ocr_settings() -> dict:
+    """Test Mistral OCR credentials without processing paid OCR pages."""
+    from engine.document_parser.providers.mistral_ocr_provider import test_connection
+    return test_connection()
 
 @router.post("/settings/test-export-path")
 def test_export_path() -> dict:

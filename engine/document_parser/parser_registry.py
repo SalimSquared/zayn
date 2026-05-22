@@ -14,11 +14,13 @@ from . import docling_parser
 from .base import (
     PARSER_AUTO,
     PARSER_DOCLING,
+    PARSER_MISTRAL_OCR,
     PARSER_PYMUPDF,
     VALID_PARSERS,
     ParserError,
     ParserUnavailableError,
 )
+from .providers import mistral_ocr_provider
 from .pymupdf_parser import parse_pdf_to_document_json
 
 logger = logging.getLogger("zayn.documents")
@@ -49,7 +51,8 @@ def parse_pdf(
 ) -> dict:
     """Parse a PDF with the chosen backend.
 
-    ``parser`` is one of ``pymupdf`` (default), ``docling``, or ``auto``.
+    ``parser`` is one of ``pymupdf`` (default), ``docling``,
+    ``mistral_ocr``, or ``auto``.
     Returns the canonical Zayn document JSON. Raises ``ParserError`` (or
     ``ParserUnavailableError``) on an unknown/unavailable parser or a failure.
     """
@@ -66,6 +69,15 @@ def parse_pdf(
         if not docling_parser.is_docling_available():
             raise ParserUnavailableError(docling_parser.unavailable_reason())
         return docling_parser.parse_pdf_to_document_json_docling(
+            pdf_path,
+            page_start=page_start,
+            page_end=page_end,
+        )
+
+    if parser == PARSER_MISTRAL_OCR:
+        if not mistral_ocr_provider.is_configured():
+            raise ParserUnavailableError(mistral_ocr_provider.unavailable_reason())
+        return mistral_ocr_provider.parse_pdf_to_document_json_mistral(
             pdf_path,
             page_start=page_start,
             page_end=page_end,
@@ -95,5 +107,6 @@ def parser_status() -> dict:
     return {
         PARSER_PYMUPDF: True,
         PARSER_DOCLING: docling_parser.is_docling_available(),
+        PARSER_MISTRAL_OCR: mistral_ocr_provider.is_configured(),
         PARSER_AUTO: True,
     }

@@ -33,6 +33,11 @@ DEFAULT_SETTINGS = {
     "docling": {
         "python_path": ""
     },
+    "mistral_ocr": {
+        "api_key": "",
+        "enabled": False,
+        "model": "mistral-ocr-latest"
+    },
     "learning_profiles": {
         "default_learning_profile": "deep_learning",
         "deep_learning_path": "",
@@ -88,7 +93,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -109,6 +114,11 @@ def get_settings() -> Dict[str, Any]:
         },
         "docling": {
             "python_path": os.environ.get("ZAYN_DOCLING_PYTHON")
+        },
+        "mistral_ocr": {
+            "api_key": os.environ.get("ZAYN_MISTRAL_API_KEY") or os.environ.get("MISTRAL_API_KEY"),
+            "enabled": os.environ.get("ZAYN_MISTRAL_OCR_ENABLED"),
+            "model": os.environ.get("ZAYN_MISTRAL_OCR_MODEL"),
         },
         "learning_profiles": {
             "default_learning_profile": os.environ.get("ZAYN_DEFAULT_LEARNING_PROFILE"),
@@ -142,7 +152,11 @@ def get_settings() -> Dict[str, Any]:
             continue
         for k, v in overrides.items():
             if v is not None:
-                if (section == "personal_context" and k == "enabled") or section == "apple_integrations":
+                if (
+                    (section == "personal_context" and k == "enabled")
+                    or (section == "mistral_ocr" and k == "enabled")
+                    or section == "apple_integrations"
+                ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
                 else:
                     active[section][k] = v
@@ -159,6 +173,12 @@ def get_public_settings() -> Dict[str, Any]:
     llm["api_key_configured"] = bool(api_key and api_key.strip())
     if "api_key" in llm:
         del llm["api_key"]
+
+    mistral = settings.get("mistral_ocr", {})
+    mistral_key = mistral.get("api_key", "")
+    mistral["api_key_configured"] = bool(mistral_key and mistral_key.strip())
+    if "api_key" in mistral:
+        del mistral["api_key"]
 
     tts = settings.get("tts", {})
     azure = tts.get("azure_speech", {})

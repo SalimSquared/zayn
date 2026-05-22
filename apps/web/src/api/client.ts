@@ -11,6 +11,7 @@ import type {
   ImportDocumentResponse,
   ParserChoice,
   ParserStatusResponse,
+  CloudParseEstimateResponse,
   DocumentAuditResponse,
   ReprocessDocumentResponse,
   SegmentsResponse,
@@ -182,13 +183,31 @@ export function parseDocumentSection(
   documentId: string,
   sectionId: string,
   parser?: ParserChoice,
+  confirmCloudCost = false,
 ): Promise<SectionParseResponse> {
   return request<SectionParseResponse>(
     `/documents/${encodeURIComponent(documentId)}/sections/${encodeURIComponent(sectionId)}/parse`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parser ? { parser } : {}),
+      body: JSON.stringify({
+        ...(parser ? { parser } : {}),
+        ...(confirmCloudCost ? { confirm_cloud_cost: true } : {}),
+      }),
+    },
+  );
+}
+
+export function estimateCloudParse(
+  documentId: string,
+  payload: { section_id?: string; scope?: "section" | "full_document" },
+): Promise<CloudParseEstimateResponse> {
+  return request<CloudParseEstimateResponse>(
+    `/documents/${encodeURIComponent(documentId)}/cloud-parse/estimate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     },
   );
 }
@@ -748,6 +767,10 @@ export function testLlmSettings(): Promise<TestSettingsResponse> {
 
 export function testDoclingSettings(): Promise<TestSettingsResponse> {
   return request<TestSettingsResponse>("/settings/test-docling", { method: "POST" });
+}
+
+export function testMistralOcrSettings(): Promise<TestSettingsResponse> {
+  return request<TestSettingsResponse>("/settings/test-mistral-ocr", { method: "POST" });
 }
 
 export function testExportPath(): Promise<TestSettingsResponse> {

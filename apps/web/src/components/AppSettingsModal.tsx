@@ -26,6 +26,7 @@ import {
   updatePersonalContextSettings,
   testLlmSettings,
   testDoclingSettings,
+  testMistralOcrSettings,
   testExportPath,
 } from "../api/client";
 import { messageOf } from "../format";
@@ -160,6 +161,9 @@ export function AppSettingsModal({
   const [testDoclingResult, setTestDoclingResult] = useState<string | null>(
     null,
   );
+  const [testMistralResult, setTestMistralResult] = useState<string | null>(
+    null,
+  );
   const [testTtsResult, setTestTtsResult] = useState<string | null>(null);
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
@@ -190,6 +194,7 @@ export function AppSettingsModal({
       setTestLlmResult(null);
       setLlmErrorDetails(null);
       setTestDoclingResult(null);
+      setTestMistralResult(null);
       setTestTtsResult(null);
       setTestExportResult(null);
       setTtsStatus(null);
@@ -239,6 +244,12 @@ export function AppSettingsModal({
       delete payload.tts.azure_speech.api_key_configured;
       if (!payload.tts.azure_speech.api_key) {
         delete payload.tts.azure_speech.api_key;
+      }
+    }
+    if (payload.mistral_ocr) {
+      delete payload.mistral_ocr.api_key_configured;
+      if (!payload.mistral_ocr.api_key) {
+        delete payload.mistral_ocr.api_key;
       }
     }
 
@@ -296,6 +307,22 @@ export function AppSettingsModal({
       else setTestDoclingResult("❌ " + res.detail);
     } catch (err) {
       setTestDoclingResult("❌ " + messageOf(err));
+    }
+  }
+
+  async function handleTestMistralOcr() {
+    try {
+      setTestMistralResult("Testing…");
+      const res = await testMistralOcrSettings();
+      if (res.status === "ok") {
+        setTestMistralResult(
+          `✅ Mistral ready (${res.model ?? "mistral-ocr-latest"}). No OCR pages processed.`,
+        );
+      } else {
+        setTestMistralResult("❌ " + (res.detail ?? res.message ?? "Mistral OCR is not ready."));
+      }
+    } catch (err) {
+      setTestMistralResult("❌ " + messageOf(err));
     }
   }
 
@@ -1002,6 +1029,94 @@ export function AppSettingsModal({
                 </button>
                 {testDoclingResult && (
                   <span className="test-result">{testDoclingResult}</span>
+                )}
+              </div>
+            </section>
+
+            {/* Mistral OCR */}
+            <section className="settings-section">
+              <h3 className="settings-section-title">
+                Parser / Cloud OCR · Mistral
+              </h3>
+              <p className="settings-help">
+                Cloud Advanced parsing sends selected PDF pages to Mistral OCR.
+                Zayn asks before paid parsing and estimates cost first.
+              </p>
+              <label className="settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.mistral_ocr?.enabled ?? false}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      mistral_ocr: {
+                        ...(settings.mistral_ocr ?? {
+                          api_key: "",
+                          model: "mistral-ocr-latest",
+                          enabled: false,
+                        }),
+                        enabled: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Enable Mistral OCR</span>
+              </label>
+              <label className="settings-field">
+                <span className="field-label">Mistral API key</span>
+                <input
+                  type="password"
+                  className="field"
+                  placeholder={
+                    settings.mistral_ocr?.api_key_configured
+                      ? "Key saved — leave blank to keep it"
+                      : "mistral API key"
+                  }
+                  value={settings.mistral_ocr?.api_key || ""}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      mistral_ocr: {
+                        ...(settings.mistral_ocr ?? {
+                          enabled: false,
+                          model: "mistral-ocr-latest",
+                        }),
+                        api_key: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <span className="field-label">OCR model</span>
+                <input
+                  type="text"
+                  className="field"
+                  value={settings.mistral_ocr?.model || "mistral-ocr-latest"}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      mistral_ocr: {
+                        ...(settings.mistral_ocr ?? {
+                          enabled: false,
+                          api_key: "",
+                        }),
+                        model: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
+              <div className="test-line">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleTestMistralOcr}
+                >
+                  Test Mistral connection
+                </button>
+                {testMistralResult && (
+                  <span className="test-result">{testMistralResult}</span>
                 )}
               </div>
             </section>

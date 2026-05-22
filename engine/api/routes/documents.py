@@ -18,8 +18,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
 
-from engine.document_parser.base import VALID_PARSERS, ParserUnavailableError
+from engine.document_parser.base import PARSER_MISTRAL_OCR, VALID_PARSERS, ParserUnavailableError
 from engine.document_parser.parser_registry import parse_pdf
+from engine.document_parser.providers.mistral_ocr_provider import estimate_cost_usd
 from engine.document_parser.pymupdf_parser import pdf_page_count
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
@@ -71,7 +72,23 @@ def _rebuild_ready_section_index(document_id: str) -> None:
     )
 
 
-def _parse_section(document_id: str, section_id: str, parser: str | None = None) -> dict:
+def _section_cloud_cost(section: dict) -> dict:
+    pages = max(0, int(section["page_end"]) - int(section["page_start"]) + 1)
+    return {
+        "pages": pages,
+        "page_start": section["page_start"],
+        "page_end": section["page_end"],
+        "estimated_cost_usd": estimate_cost_usd(pages),
+        "message": "Cloud parsing requires confirmation.",
+    }
+
+
+def _parse_section(
+    document_id: str,
+    section_id: str,
+    parser: str | None = None,
+    confirm_cloud_cost: bool = False,
+) -> dict:
     entry = document_store.get_manifest_entry(document_id)
     manifest = document_store.load_section_manifest(document_id)
     if not manifest:
@@ -82,6 +99,8 @@ def _parse_section(document_id: str, section_id: str, parser: str | None = None)
     selected_parser = parser or manifest.get("parser") or (entry or {}).get("parser", "pymupdf")
     if selected_parser not in VALID_PARSERS:
         raise HTTPException(status_code=400, detail=f"Unknown parser '{selected_parser}'.")
+    if selected_parser == PARSER_MISTRAL_OCR and not confirm_cloud_cost:
+        raise HTTPException(status_code=400, detail=_section_cloud_cost(section))
 
     section["status"] = "parsing"
     section["updated_at"] = document_store.utc_now_iso()
@@ -315,14 +334,61 @@ def parse_document_section(
     document_id: str,
     section_id: str,
     parser: str = Body(default=None, embed=True),
+    confirm_cloud_cost: bool = Body(default=False, embed=True),
 ) -> dict:
-    section = _parse_section(document_id, section_id, parser=parser)
+    section = _parse_section(
+        document_id,
+        section_id,
+        parser=parser,
+        confirm_cloud_cost=confirm_cloud_cost,
+    )
     parsed = document_store.load_section_json(document_id, section_id) or {}
     return {
         "status": "ok",
         "document_id": document_id,
         "section": section,
         "segments": _section_visible_segments(parsed),
+    }
+
+
+@router.post("/{document_id}/cloud-parse/estimate")
+def estimate_cloud_parse(document_id: str, payload: dict = Body(default={})) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    manifest = document_store.load_section_manifest(document_id)
+    section_id = payload.get("section_id")
+    scope = payload.get("scope") or ("section" if section_id else "full_document")
+    if scope == "section":
+        if not manifest:
+            pages = int(entry.get("page_count") or 0)
+            return {
+                "document_id": document_id,
+                "scope": "document",
+                "pages": pages,
+                "page_start": 1,
+                "page_end": pages,
+                "estimated_cost_usd": estimate_cost_usd(pages),
+            }
+        section = next(
+            (s for s in manifest.get("sections", []) if s.get("section_id") == section_id),
+            None,
+        )
+        if not section:
+            section = document_store.active_section(document_id)
+        if not section:
+            raise HTTPException(status_code=404, detail="Section not found.")
+        return {"document_id": document_id, "scope": "section", **_section_cloud_cost(section)}
+
+    pages = int((manifest or entry).get("page_count") or 0)
+    return {
+        "document_id": document_id,
+        "scope": "full_document",
+        "pages": pages,
+        "page_start": 1,
+        "page_end": pages,
+        "estimated_cost_usd": estimate_cost_usd(pages),
+        "section_count": len((manifest or {}).get("sections", [])),
     }
 
 

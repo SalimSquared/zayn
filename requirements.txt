@@ -4,3 +4,4 @@ python-multipart
 azure-cognitiveservices-speech
 chatterbox-tts
 pymupdf
+mistralai

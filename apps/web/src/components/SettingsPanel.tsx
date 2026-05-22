@@ -4,6 +4,8 @@
 
 import type {
   DocumentAuditResponse,
+  DocumentSection,
+  DocumentSummary,
   FilterSettings,
   LayoutFilterSettings,
   ParserChoice,
@@ -24,10 +26,15 @@ interface SettingsPanelProps {
   documentAudit: DocumentAuditResponse | null;
   isAuditing: boolean;
   parserStatus: ParserStatusResponse | null;
+  document: DocumentSummary | null;
+  activeSection: DocumentSection | null;
   onReprocess: (parser: ParserChoice) => void;
   isReprocessing: boolean;
   onSetupDocling: () => void;
   isSettingUpDocling: boolean;
+  onCloudParseCurrentSection: () => void;
+  onCloudParseFullDocument: () => void;
+  isCloudParsing: boolean;
 }
 
 const LAYOUT_OPTIONS: { key: keyof LayoutFilterSettings; label: string }[] = [
@@ -127,14 +134,27 @@ export function SettingsPanel({
   documentAudit,
   isAuditing,
   parserStatus,
+  document,
+  activeSection,
   onReprocess,
   isReprocessing,
   onSetupDocling,
   isSettingUpDocling,
+  onCloudParseCurrentSection,
+  onCloudParseFullDocument,
+  isCloudParsing,
 }: SettingsPanelProps) {
   const area = settings.reading_area;
   const marginsDisabled = isApplying || !area.enabled;
   const doclingAvailable = parserStatus?.docling.available ?? false;
+  const mistralStatus = parserStatus?.mistral_ocr;
+  const mistralConfigured = Boolean(mistralStatus?.available);
+  const activeSectionPages = activeSection
+    ? activeSection.page_end - activeSection.page_start + 1
+    : 0;
+  const activeSectionCost = activeSectionPages / 1000;
+  const fullDocumentPages = document?.page_count ?? 0;
+  const fullDocumentCost = fullDocumentPages / 1000;
   const showRecommendation =
     documentAudit?.recommendation === "Try Reading Area margins" &&
     !recommendedCleanupApplied &&
@@ -282,6 +302,66 @@ export function SettingsPanel({
               {doclingAvailable ? "Configured" : "Optional"}
             </span>
           </div>
+          <div className="parser-status-row">
+            <div>
+              <div className="parser-status-title">Cloud Advanced · Mistral OCR</div>
+              <div className="ws-note">
+                Paid cloud OCR for complex PDFs, scans, equations, tables, and
+                multilingual layouts. Zayn asks before sending pages.
+              </div>
+            </div>
+            <span className={`status-pill${mistralConfigured ? " ok" : ""}`}>
+              {mistralConfigured ? "Configured" : "Needs key"}
+            </span>
+          </div>
+          <div className="parser-note">
+            {mistralConfigured ? (
+              <>
+                <div>
+                  Model: {mistralStatus?.model ?? "mistral-ocr-latest"} · approx.
+                  $0.001/page.
+                </div>
+                {activeSection && (
+                  <div>
+                    Current section: pages {activeSection.page_start}-
+                    {activeSection.page_end} · estimated ${activeSectionCost.toFixed(4)}
+                  </div>
+                )}
+                {document && document.import_mode === "large_document" && (
+                  <div>
+                    Full document: {fullDocumentPages} pages · estimated $
+                    {fullDocumentCost.toFixed(4)}. Runs section by section.
+                  </div>
+                )}
+                <div className="parser-action-row">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={isCloudParsing || !activeSection}
+                    onClick={onCloudParseCurrentSection}
+                  >
+                    {isCloudParsing ? "Parsing…" : "Parse current section"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={isCloudParsing || !document || document.import_mode !== "large_document"}
+                    onClick={onCloudParseFullDocument}
+                  >
+                    Parse full document
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  Add a Mistral API key in Settings → Parser / Cloud OCR, then
+                  enable Cloud Advanced parsing.
+                </div>
+                {mistralStatus?.reason && <div>{mistralStatus.reason}</div>}
+              </>
+            )}
+          </div>
           {!doclingAvailable && (
             <div className="parser-note">
               <div>
@@ -335,6 +415,9 @@ export function SettingsPanel({
               <option value="docling" disabled={!doclingAvailable}>
                 Advanced · Docling
                 {doclingAvailable ? "" : " (not configured)"}
+              </option>
+              <option value="mistral_ocr" disabled>
+                Cloud Advanced · Mistral OCR (use buttons above)
               </option>
               <option value="auto">Auto</option>
             </select>

@@ -19,6 +19,7 @@ Zayn supports multiple parser backends behind one registry
 | --- | --- |
 | `pymupdf` | **Fast default.** Clean, selectable-text PDFs. |
 | `docling` | **Advanced.** Complex layouts — multi-column, tables, headers/footers, harder academic/textbook PDFs. Optional backend. |
+| `mistral_ocr` | **Cloud Advanced.** Paid Mistral OCR for difficult scanned/layout-heavy PDFs. Runs only after user cost confirmation. |
 | `auto` | Simple routing: PyMuPDF first, escalates to Docling if the result looks sparse *and* Docling is available. |
 
 PyMuPDF stays the fast default. Docling
@@ -64,6 +65,11 @@ export ZAYN_DOCLING_PYTHON="$HOME/.venvs/zayn-docling/bin/python"
 Until that path exists and can import `docling`, the frontend labels Advanced
 Docling as not configured and prevents selecting it.
 
+Mistral OCR uses `mistral-ocr-latest` by default and estimates cost as
+`pages / 1000` dollars. For long documents it receives only the requested page
+range/section PDF, never the whole textbook unless the user confirms full
+document parsing. See `docs/MISTRAL_OCR_PARSER.md`.
+
 Files:
 
 - `base.py` — the parser contract: valid parser names, `ParserError`,
@@ -73,6 +79,8 @@ Files:
 - `pymupdf_parser.py` — the PyMuPDF backend. `parse_pdf_to_document_json()`.
 - `docling_parser.py` — the optional Docling adapter. `is_docling_available()`,
   `parse_pdf_to_document_json_docling()`.
+- `providers/mistral_ocr_provider.py` — the optional Mistral OCR adapter,
+  page-range PDF creation, cost estimate, and OCR response conversion.
 - `schemas.py` — typed dataclasses for `BBox`, `Block`, `Page`, `Segment`,
   `DocumentMeta`, `ParsedDocument`.
 

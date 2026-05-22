@@ -3,6 +3,7 @@ import {
   applyDocumentFilters,
   askDocument,
   deleteDocument,
+  estimateCloudParse,
   getDocumentAudit,
   getDocumentFilters,
   getDocumentSegments,
@@ -25,6 +26,7 @@ import {
   type AskDocumentResponse,
   type AssistantStatusResponse,
   type BackendStatus,
+  type CloudParseEstimateResponse,
   type DocumentAuditResponse,
   type DocumentSummary,
   type DocumentSection,
@@ -52,6 +54,12 @@ const SKIP_REASON_LABELS: Record<string, string> = {
 };
 
 type DocumentTool = "reading_setup" | "notebook";
+
+type CloudParseRequest = {
+  scope: "section" | "full_document";
+  estimate: CloudParseEstimateResponse;
+  section?: DocumentSection | null;
+};
 
 const DOCUMENT_TOOL_TITLES: Record<DocumentTool, string> = {
   reading_setup: "Reading Setup",
@@ -130,6 +138,9 @@ export default function App() {
   const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
+  const [isCloudParsing, setIsCloudParsing] = useState(false);
+  const [cloudParseRequest, setCloudParseRequest] =
+    useState<CloudParseRequest | null>(null);
   const [recommendedCleanupAppliedByDoc, setRecommendedCleanupAppliedByDoc] =
     useState<Record<string, boolean>>({});
   const [
@@ -481,6 +492,83 @@ export default function App() {
     }
   }, [selectedDocumentId, sections]);
 
+  const requestMistralSectionParse = useCallback(async () => {
+    if (!selectedDocumentId || !activeSection) {
+      setErrorMessage("Choose a large-document section before using Mistral OCR.");
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const estimate = await estimateCloudParse(selectedDocumentId, {
+        scope: "section",
+        section_id: activeSection.section_id,
+      });
+      setCloudParseRequest({ scope: "section", estimate, section: activeSection });
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    }
+  }, [selectedDocumentId, activeSection]);
+
+  const requestMistralFullDocumentParse = useCallback(async () => {
+    if (!selectedDocumentId || sections.length === 0) {
+      setErrorMessage("Mistral full-document parsing is available for sectioned documents.");
+      return;
+    }
+    setErrorMessage(null);
+    try {
+      const estimate = await estimateCloudParse(selectedDocumentId, {
+        scope: "full_document",
+      });
+      setCloudParseRequest({ scope: "full_document", estimate, section: null });
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    }
+  }, [selectedDocumentId, sections.length]);
+
+  const runConfirmedMistralParse = useCallback(async () => {
+    if (!selectedDocumentId || !cloudParseRequest) return;
+    setIsCloudParsing(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const targets =
+        cloudParseRequest.scope === "section"
+          ? [cloudParseRequest.section].filter(Boolean) as DocumentSection[]
+          : sections;
+      if (targets.length === 0) {
+        throw new Error("No sections are available for cloud parsing.");
+      }
+
+      let latest: Awaited<ReturnType<typeof parseDocumentSection>> | null = null;
+      for (const section of targets) {
+        latest = await parseDocumentSection(
+          selectedDocumentId,
+          section.section_id,
+          "mistral_ocr",
+          true,
+        );
+      }
+
+      if (latest) {
+        setSegments(latest.segments);
+        setActiveSection(latest.section);
+      }
+      const docs = await listDocuments();
+      setDocuments(docs);
+      const updated = docs.find((doc) => doc.document_id === selectedDocumentId);
+      setSections(updated?.sections ?? sections);
+      const pages = cloudParseRequest.estimate.pages;
+      setSuccessMessage(
+        `Mistral OCR finished for ${pages} page${pages === 1 ? "" : "s"}.`,
+      );
+      setCloudParseRequest(null);
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsCloudParsing(false);
+    }
+  }, [selectedDocumentId, cloudParseRequest, sections]);
+
   const applyRecommendedCleanup = useCallback(async () => {
     if (!selectedDocumentId) return;
     const recommended = recommendedCleanupSettings(filterSettings);
@@ -648,6 +736,71 @@ export default function App() {
         />
       )}
 
+      {cloudParseRequest && (
+        <div className="modal-scrim" role="presentation">
+          <section
+            className="modal cloud-confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Mistral OCR parsing"
+          >
+            <header className="modal-head">
+              <div>
+                <div className="modal-title">Parse with Mistral OCR</div>
+                <div className="document-tool-subtitle">
+                  Cloud Advanced sends only the selected PDF pages to Mistral.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="Close"
+                onClick={() => setCloudParseRequest(null)}
+                disabled={isCloudParsing}
+              >
+                ×
+              </button>
+            </header>
+            <div className="modal-body">
+              <div className="parser-note">
+                <strong>
+                  {cloudParseRequest.scope === "full_document"
+                    ? "Full document"
+                    : `Pages ${cloudParseRequest.estimate.page_start}-${cloudParseRequest.estimate.page_end}`}
+                </strong>
+                <span>
+                  {cloudParseRequest.estimate.pages} page
+                  {cloudParseRequest.estimate.pages === 1 ? "" : "s"} · estimated cost $
+                  {cloudParseRequest.estimate.estimated_cost_usd.toFixed(4)}
+                </span>
+                <span>
+                  Zayn asks before every paid cloud parse. The full document
+                  option processes section by section, never as one giant upload.
+                </span>
+              </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setCloudParseRequest(null)}
+                  disabled={isCloudParsing}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={runConfirmedMistralParse}
+                  disabled={isCloudParsing}
+                >
+                  {isCloudParsing ? "Parsing…" : "Parse with Mistral"}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
       {openDocumentTool &&
         (selectedDocumentId || openDocumentTool === "notebook") && (
         <div className="modal-scrim" role="presentation">
@@ -691,10 +844,15 @@ export default function App() {
                   documentAudit={documentAudit}
                   isAuditing={isAuditing}
                   parserStatus={parserStatus}
+                  document={selectedDocument}
+                  activeSection={activeSection}
                   onReprocess={handleReprocess}
                   isReprocessing={isReprocessing}
                   onSetupDocling={handleSetupDocling}
                   isSettingUpDocling={isSettingUpDocling}
+                  onCloudParseCurrentSection={requestMistralSectionParse}
+                  onCloudParseFullDocument={requestMistralFullDocumentParse}
+                  isCloudParsing={isCloudParsing}
                 />
               )}
               {openDocumentTool === "notebook" && (

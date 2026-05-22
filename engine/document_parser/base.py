@@ -17,6 +17,8 @@ Parser backends:
   - ``pymupdf`` — the fast default for clean, selectable-text PDFs.
   - ``docling`` — an advanced layout-aware parser for complex PDFs (multi-column,
     tables, scanned-ish layouts). Optional; only used when installed.
+  - ``mistral_ocr`` — optional paid cloud OCR for complex scanned / layout-heavy
+    PDFs. It is only run after an explicit cost confirmation.
   - ``auto``   — simple routing: PyMuPDF first, escalate to Docling if the
     PyMuPDF result looks sparse and Docling is available.
 
@@ -29,8 +31,14 @@ from __future__ import annotations
 # Parser names accepted across the engine and the API.
 PARSER_PYMUPDF = "pymupdf"
 PARSER_DOCLING = "docling"
+PARSER_MISTRAL_OCR = "mistral_ocr"
 PARSER_AUTO = "auto"
-VALID_PARSERS: tuple[str, ...] = (PARSER_PYMUPDF, PARSER_DOCLING, PARSER_AUTO)
+VALID_PARSERS: tuple[str, ...] = (
+    PARSER_PYMUPDF,
+    PARSER_DOCLING,
+    PARSER_MISTRAL_OCR,
+    PARSER_AUTO,
+)
 
 
 class ParserError(Exception):

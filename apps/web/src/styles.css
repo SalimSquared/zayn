@@ -1333,11 +1333,15 @@ p {
   color: var(--text-faint);
 }
 .parser-note {
-  display: block;
+  display: grid;
+  gap: 6px;
   padding: 8px 10px;
   background: var(--card-raised);
   border: 1px solid var(--line-soft);
   border-radius: var(--r-sm);
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.45;
 }
 .parser-note code {
   display: block;
@@ -1362,6 +1366,13 @@ p {
 }
 .button-row .btn {
   flex: 1;
+}
+
+.parser-action-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
 }
 
 .parser-status-row {

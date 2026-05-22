@@ -42,8 +42,8 @@ def main() -> int:
         results.append((name, ok))
         print(f"  {'PASS' if ok else 'FAIL'}  {name}")
 
-    check("VALID_PARSERS is pymupdf / docling / auto",
-          set(VALID_PARSERS) == {"pymupdf", "docling", "auto"})
+    check("VALID_PARSERS includes local and cloud parsers",
+          set(VALID_PARSERS) == {"pymupdf", "docling", "mistral_ocr", "auto"})
 
     # --- PyMuPDF through the registry ---
     pymupdf_doc = parse_pdf(FIXTURE, parser="pymupdf")
