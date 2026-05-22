@@ -59,10 +59,22 @@ def is_enabled() -> bool:
 
 def sdk_available() -> bool:
     try:
-        import mistralai  # noqa: F401
+        _mistral_client_class()
     except Exception:
         return False
     return True
+
+
+def _mistral_client_class():
+    """Return the Mistral SDK client class across SDK package layouts."""
+    try:
+        from mistralai import Mistral
+
+        return Mistral
+    except Exception:
+        from mistralai.client import Mistral
+
+        return Mistral
 
 
 def is_configured() -> bool:
@@ -102,9 +114,7 @@ def test_connection() -> dict[str, Any]:
     if not sdk_available():
         return {"status": "error", "available": False, "detail": unavailable_reason()}
     try:
-        from mistralai import Mistral
-
-        client = Mistral(api_key=api_key())
+        client = _mistral_client_class()(api_key=api_key())
         # Listing models is a lightweight auth check; it does not process OCR pages.
         if hasattr(client, "models"):
             client.models.list()
@@ -321,9 +331,9 @@ def parse_pdf_to_document_json_mistral(
         raise ParserUnavailableError(unavailable_reason())
 
     try:
-        from mistralai import Mistral
+        client_class = _mistral_client_class()
     except Exception as exc:  # noqa: BLE001
-        raise ParserUnavailableError("The mistralai Python package is not installed.") from exc
+        raise ParserUnavailableError("The mistralai Python package is not installed or is incomplete.") from exc
 
     pdf_path = Path(pdf_path)
     temp_pdf, start, end, original_page_count = create_page_range_pdf(
@@ -333,7 +343,7 @@ def parse_pdf_to_document_json_mistral(
     )
     uploaded_id: str | None = None
     try:
-        client = Mistral(api_key=api_key())
+        client = client_class(api_key=api_key())
         uploaded = client.files.upload(
             file={"file_name": temp_pdf.name, "content": temp_pdf.read_bytes()},
             purpose="ocr",

@@ -16,7 +16,10 @@ import json
 import os
 from pathlib import Path
 
-from mistralai import Mistral
+try:
+    from mistralai import Mistral
+except Exception:
+    from mistralai.client import Mistral
 
 
 def main() -> int:

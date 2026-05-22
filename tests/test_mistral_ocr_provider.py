@@ -15,6 +15,7 @@ os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
 
 def main() -> int:
     from engine.document_parser.providers.mistral_ocr_provider import (
+        sdk_available,
         mistral_response_to_zayn_json,
     )
 
@@ -54,6 +55,7 @@ def main() -> int:
     check("table preserved as markdown block", any(b["block_type"] == "table" for b in parsed["pages"][0]["blocks"]))
     check("segment ids use original page number", all(s["id"].startswith("p26_") for s in parsed["segments"]))
     check("cost metadata saved", parsed["document"]["estimated_cost_usd"] == 0.001)
+    check("Mistral SDK client import is available", sdk_available())
 
     failed = [name for name, ok in checks if not ok]
     if failed:
