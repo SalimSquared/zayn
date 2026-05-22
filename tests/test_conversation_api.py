@@ -129,6 +129,26 @@ def main() -> int:
     check("new conversation starts empty",
           resp.status_code == 200 and resp.json().get("messages") == [])
 
+    # Delete via API
+    resp = client.delete(f"/documents/{doc_id}/conversations/{second_id}")
+    check("DELETE conversation returns 200", resp.status_code == 200)
+    check("DELETE response reports ok", resp.json().get("status") == "ok")
+    check("DELETE response includes deleted id", resp.json().get("deleted") == second_id)
+
+    # Deleted conversation is gone
+    resp = client.get(f"/documents/{doc_id}/conversations/{second_id}/messages")
+    check("deleted conversation 404s", resp.status_code == 404)
+
+    # Delete non-existent conversation returns 404
+    resp = client.delete(f"/documents/{doc_id}/conversations/no-such-id")
+    check("DELETE non-existent returns 404", resp.status_code == 404)
+
+    # After deleting second, first still listed
+    resp = client.get(f"/documents/{doc_id}/conversations")
+    remaining = resp.json().get("conversations", [])
+    check("one conversation remains after delete", len(remaining) == 1)
+    check("remaining conversation is the original", remaining[0]["id"] == conv_id)
+
     print()
     failed = [name for name, ok in results if not ok]
     if failed:

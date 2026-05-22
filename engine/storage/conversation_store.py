@@ -198,12 +198,15 @@ def rename_conversation(
 
 def delete_conversation(document_id: str, conversation_id: str) -> bool:
     path = conversation_path(document_id, conversation_id)
-    if path.exists():
+    file_existed = path.exists()
+    if file_existed:
         path.unlink()
     conversations = _read_index(document_id)
     next_conversations = [item for item in conversations if item.get("id") != conversation_id]
+    in_index = len(next_conversations) != len(conversations)
     _write_index(document_id, next_conversations)
-    return len(next_conversations) != len(conversations)
+    # Return True if either the file or the index entry was found and removed.
+    return file_existed or in_index
 
 
 def append_message(

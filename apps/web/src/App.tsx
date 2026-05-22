@@ -35,6 +35,7 @@ import {
   type Highlight,
   type ParserChoice,
   type ParserStatusResponse,
+  type ReaderSelection,
   type Segment,
 } from "./types";
 import { Sidebar } from "./components/Sidebar";
@@ -151,6 +152,7 @@ export default function App() {
   ] = useState<Record<string, boolean>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [selectedReaderContext, setSelectedReaderContext] = useState<ReaderSelection | null>(null);
 
   const playback = usePlayback(selectedDocumentId, segments);
 
@@ -262,6 +264,7 @@ export default function App() {
       [documentId]: false,
     }));
     setErrorMessage(null);
+    setSelectedReaderContext(null);
     setIsZaynOpen(false);
     setOpenDocumentTool(null);
     setIsLoadingSegments(true);
@@ -414,10 +417,11 @@ export default function App() {
         question,
         conversation_id: conversationId,
         active_segment_id: playback.activeSegmentId ?? undefined,
+        selected_context: selectedReaderContext ?? undefined,
       });
       return result as AskDocumentResponse;
     },
-    [selectedDocumentId, playback.activeSegmentId],
+    [selectedDocumentId, playback.activeSegmentId, selectedReaderContext],
   );
 
   const handleFilterSettingsChange = useCallback(
@@ -722,6 +726,7 @@ export default function App() {
         onLoadSection={loadSection}
         onPrepareSection={prepareSection}
         onPrepareFull={prepareFull}
+        onSelectionChange={setSelectedReaderContext}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
@@ -733,6 +738,8 @@ export default function App() {
         onClose={() => setIsZaynOpen(false)}
         onAsk={handleAsk}
         onAssistantAudioPlay={playback.pause}
+        selectedContext={selectedReaderContext}
+        onClearSelection={() => setSelectedReaderContext(null)}
       />
       <PlaybackBar playback={playback} />
 

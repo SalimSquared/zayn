@@ -19,6 +19,7 @@ import type {
   LearningProfilesStatusResponse,
   LocalTask,
   MessageTtsResponse,
+  ReaderSelection,
   StudyArtifact,
   WeakPoint,
   ZaynAction,
@@ -58,6 +59,8 @@ interface AssistantPanelProps {
     conversationId: string,
   ) => Promise<AskDocumentResponse | string>;
   onAssistantAudioPlay?: () => void;
+  selectedContext?: ReaderSelection | null;
+  onClearSelection?: () => void;
 }
 
 const THINKING_PHRASES: Record<AssistantMode, string[]> = {
@@ -149,6 +152,8 @@ export function AssistantPanel({
   status,
   onAsk,
   onAssistantAudioPlay,
+  selectedContext,
+  onClearSelection,
 }: AssistantPanelProps) {
   const [question, setQuestion] = useState("");
   const [mode, setMode] = useState<AssistantMode>("ask");
@@ -191,10 +196,12 @@ export function AssistantPanel({
     Record<string, { response?: MessageTtsResponse; loading?: boolean; error?: string; playing?: boolean }>
   >({});
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const detailsMenuRef = useRef<HTMLDetailsElement>(null);
 
   // Clear and reload document-scoped conversations when switching documents.
   useEffect(() => {
@@ -328,13 +335,20 @@ export function AssistantPanel({
 
   async function handleDeleteChat() {
     if (!documentId || !activeConversationId) return;
-    if (!window.confirm("Delete this chat from Zayn?")) return;
+    setShowDeleteConfirm(false);
     try {
       await deleteConversation(documentId, activeConversationId);
       const remaining = conversations.filter((item) => item.id !== activeConversationId);
       setConversations(remaining);
-      setActiveConversationId(remaining[0]?.id ?? null);
+      setSummary(null);
       setMessages([]);
+      if (remaining.length > 0) {
+        setActiveConversationId(remaining[0].id);
+      } else {
+        setActiveConversationId(null);
+        // Backend auto-creates a default conversation; reload to surface it.
+        void reloadConversations(documentId);
+      }
     } catch (err) {
       setError(messageOf(err));
     }
@@ -808,7 +822,7 @@ export function AssistantPanel({
           >
             +
           </button>
-          <details className="zayn-more-menu">
+          <details className="zayn-more-menu" ref={detailsMenuRef}>
             <summary aria-label="Conversation actions">...</summary>
             <div className="zayn-menu-popover">
               <button
@@ -820,7 +834,10 @@ export function AssistantPanel({
               </button>
               <button
                 type="button"
-                onClick={handleDeleteChat}
+                onClick={() => {
+                  if (detailsMenuRef.current) detailsMenuRef.current.open = false;
+                  setShowDeleteConfirm(true);
+                }}
                 disabled={isAsking || !activeConversationId}
               >
                 Delete chat
@@ -828,6 +845,28 @@ export function AssistantPanel({
             </div>
           </details>
         </div>
+
+        {showDeleteConfirm && (
+          <div className="zayn-delete-confirm">
+            <span>Delete this chat permanently?</span>
+            <div className="zayn-delete-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={handleDeleteChat}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
 
         {isMemoryOpen && (
           <div className="thread-memory-card">
@@ -1268,6 +1307,31 @@ export function AssistantPanel({
       </div>
 
       <form onSubmit={handleSend} className="zayn-composer">
+        {selectedContext && (
+          <div className="reader-context-chip">
+            <div className="reader-context-chip-main">
+              <span className="reader-context-chip-label">Selected passage</span>
+              {selectedContext.page_start !== null && (
+                <span className="reader-context-chip-page">
+                  · p.{selectedContext.page_start === selectedContext.page_end
+                    ? selectedContext.page_start
+                    : `${selectedContext.page_start}–${selectedContext.page_end}`}
+                </span>
+              )}
+              <span className="reader-context-chip-preview">
+                {selectedContext.text.slice(0, 72)}{selectedContext.text.length > 72 ? "…" : ""}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="reader-context-chip-clear"
+              aria-label="Clear selected passage"
+              onClick={onClearSelection}
+            >
+              ×
+            </button>
+          </div>
+        )}
         <div className="zayn-composer-box">
           <textarea
             ref={inputRef}
@@ -1279,7 +1343,9 @@ export function AssistantPanel({
                 void handleAsk(mode, question);
               }
             }}
-            placeholder="Ask Zayn about this document..."
+            placeholder={selectedContext
+              ? "Ask Zayn about the selected passage…"
+              : "Ask Zayn about this document..."}
             disabled={isAsking}
             rows={3}
           />

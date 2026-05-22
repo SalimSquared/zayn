@@ -32,11 +32,23 @@ def _assistant_http_error(exc: Exception, status_code: int) -> HTTPException:
         detail=detail if isinstance(detail, dict) else str(exc),
     )
 
+class SelectedContextModel(BaseModel):
+    type: str = "reader_selection"
+    text: str = ""
+    document_id: str = ""
+    segment_ids: list[str] = []
+    page_start: int | None = None
+    page_end: int | None = None
+    block_ids: list[str] = []
+    char_count: int = 0
+    source_label: str = "Selected passage"
+
 class AskRequest(BaseModel):
     question: str | None = None
     active_segment_id: str | None = None
     mode: str = "ask"
     conversation_id: str | None = None
+    selected_context: SelectedContextModel | None = None
 
 class ConversationCreateRequest(BaseModel):
     title: str | None = None
@@ -458,6 +470,8 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     context_bundle["document_coverage"] = document_context.coverage
     context_bundle["document_map"] = document_context.document_map
 
+    selected_context_dict = payload.selected_context.model_dump() if payload.selected_context else None
+
     mode, system_prompt, user_prompt = build_assistant_prompts(
         mode=mode,
         document_title=document_title,
@@ -478,6 +492,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         apple_calendar_events=context_bundle["apple_calendar_events"],
         apple_reminders=context_bundle["apple_reminders"],
         route_intents=context_bundle["intents"],
+        selected_context=selected_context_dict,
     )
     context_trace = _safe_context_trace(
         context_bundle,
@@ -489,6 +504,10 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
     conversation["metadata"]["learning_profile"] = profile_id
     conversation_store.save_conversation(conversation)
 
+    user_msg_metadata: dict = {"learning_profile": profile_id}
+    if selected_context_dict:
+        user_msg_metadata["selected_context"] = selected_context_dict
+
     user_message = conversation_store.append_message(
         document_id,
         conversation["id"],
@@ -499,7 +518,7 @@ async def ask_assistant(document_id: str, payload: AskRequest) -> dict:
         context_segment_ids=included_ids,
         provider=status["provider"],
         model=status["model"],
-        metadata={"learning_profile": profile_id},
+        metadata=user_msg_metadata,
     )
 
     try:

@@ -62,6 +62,20 @@ def main() -> int:
     check("deleted conversation is gone",
           conversation_store.get_conversation(doc_id, conv["id"]) is None)
 
+    # Two conversations: delete one, other survives
+    doc2 = "doc_two_convs"
+    conv_a = conversation_store.create_conversation(doc2)
+    conv_b = conversation_store.create_conversation(doc2)
+    conversation_store.delete_conversation(doc2, conv_a["id"])
+    listed2 = conversation_store.list_conversations(doc2)
+    check("delete one of two leaves the other", len(listed2) == 1 and listed2[0]["id"] == conv_b["id"])
+    check("deleted conversation file is gone",
+          conversation_store.get_conversation(doc2, conv_a["id"]) is None)
+
+    # Delete a non-existent ID returns False
+    missing = conversation_store.delete_conversation(doc_id, "no-such-id")
+    check("delete missing conversation returns False", not missing)
+
     print()
     failed = [name for name, ok in results if not ok]
     if failed:

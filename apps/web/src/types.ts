@@ -355,11 +355,25 @@ export type AssistantMode =
   | "notes"
   | "driving_lecture";
 
+/** A passage the user highlighted in the reader, captured for Zayn context. */
+export interface ReaderSelection {
+  type: "reader_selection";
+  text: string;
+  document_id: string;
+  segment_ids: string[];
+  page_start: number | null;
+  page_end: number | null;
+  block_ids: string[];
+  char_count: number;
+  source_label: string;
+}
+
 export interface AskDocumentRequest {
   question?: string;
   active_segment_id?: string;
   mode: AssistantMode;
   conversation_id?: string;
+  selected_context?: ReaderSelection | null;
 }
 
 export interface AskDocumentResponse {

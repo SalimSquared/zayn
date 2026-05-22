@@ -8,6 +8,7 @@ import type {
   DocumentSummary,
   DocumentSection,
   Highlight,
+  ReaderSelection,
   Segment,
 } from "../types";
 import { formatDate, prettyTitle } from "../format";
@@ -30,6 +31,7 @@ interface ReaderViewProps {
   onLoadSection?: (section: DocumentSection) => void;
   onPrepareSection?: (section: DocumentSection) => void;
   onPrepareFull?: () => void;
+  onSelectionChange?: (selection: ReaderSelection | null) => void;
 }
 
 interface BlockGroup {
@@ -97,6 +99,7 @@ export function ReaderView({
   onLoadSection,
   onPrepareSection,
   onPrepareFull,
+  onSelectionChange,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef(0);
@@ -141,6 +144,60 @@ export function ReaderView({
       }
     };
   }, []);
+
+  // Capture text selections made inside the reader scroll area.
+  useEffect(() => {
+    if (!onSelectionChange) return;
+    const notifySelection = onSelectionChange;
+
+    function handleMouseUp() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+      const text = sel.toString().trim();
+      if (text.length < 4) return; // ignore accidental micro-selections
+
+      const container = scrollRef.current;
+      if (!container) return;
+
+      const range = sel.getRangeAt(0);
+      // Only capture if the selection is fully within the reader scroll area.
+      if (!container.contains(range.commonAncestorContainer)) return;
+
+      const segmentIds: string[] = [];
+      const blockIds: string[] = [];
+      const pageNumbers: number[] = [];
+
+      const spans = container.querySelectorAll<HTMLElement>("[data-segment-id]");
+      for (const span of spans) {
+        if (sel.containsNode(span, true)) {
+          const segId = span.dataset.segmentId;
+          if (segId && !segmentIds.includes(segId)) segmentIds.push(segId);
+          const blockId = span.dataset.blockId;
+          if (blockId && !blockIds.includes(blockId)) blockIds.push(blockId);
+          const pageNum = span.dataset.pageNumber;
+          if (pageNum) pageNumbers.push(Number(pageNum));
+        }
+      }
+
+      const pageStart = pageNumbers.length > 0 ? Math.min(...pageNumbers) : null;
+      const pageEnd = pageNumbers.length > 0 ? Math.max(...pageNumbers) : null;
+
+      notifySelection({
+        type: "reader_selection",
+        text,
+        document_id: document?.document_id ?? "",
+        segment_ids: segmentIds,
+        page_start: pageStart,
+        page_end: pageEnd,
+        block_ids: blockIds,
+        char_count: text.length,
+        source_label: "Selected passage",
+      });
+    }
+
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => window.removeEventListener("mouseup", handleMouseUp);
+  }, [onSelectionChange, document?.document_id]);
 
   if (!document) {
     const offline = backendStatus === "offline" || backendStatus === "error";
@@ -392,6 +449,8 @@ export function ReaderView({
                         <span
                           key={segment.id}
                           data-segment-id={segment.id}
+                          data-block-id={block.blockId}
+                          data-page-number={String(page.pageNumber)}
                           dir="auto"
                           role="button"
                           tabIndex={0}

@@ -17,7 +17,9 @@
 | **Chat** | New conversation (+) | AssistantPanel | Create new chat thread | `createConversation()` → `POST /documents/{id}/conversations` | ✅ Working | — |
 | **Chat** | Select conversation | AssistantPanel | Switch active thread | `setActiveConversationId()` → loads messages | ✅ Working | — |
 | **Chat** | Rename conversation | AssistantPanel | Inline edit of title | `updateConversation()` → `PATCH /documents/{id}/conversations/{id}` | ✅ Working | — |
-| **Chat** | Delete conversation | AssistantPanel | Confirm → delete thread | `window.confirm()` → `deleteConversation()` → `DELETE /documents/{id}/conversations/{id}` | ✅ Working | — |
+| **Chat** | Delete conversation | AssistantPanel | Inline confirm → delete thread | `showDeleteConfirm` state → `deleteConversation()` → `DELETE /documents/{id}/conversations/{id}` | ✅ **Fixed** | Replaced `window.confirm()` with inline confirm bar (Tauri WKWebView compat) |
+| **Chat** | Selected passage chip × | AssistantPanel | Clear reader text selection | `onClearSelection()` → `setSelectedReaderContext(null)` | ✅ Working | — |
+| **Reader** | Text highlight → chip | ReaderView → App → AssistantPanel | Capture reader selection, show chip in Zayn | `mouseup` → `onSelectionChange(ReaderSelection)` → `selectedReaderContext` state | ✅ **New** | — |
 | **Chat** | Send message (Enter / button) | AssistantPanel | Submit question, display thinking, show answer | `handleAsk()` → `onAsk()` → backend → `setMessages()` | ✅ Working | — |
 | **Chat** | Mode pills (Ask/Teach/Drill…) | AssistantPanel | Change ask mode before sending | `setMode(m)` | ✅ Working | — |
 | **Chat** | Follow-up chips | AssistantPanel | Pre-fill question in selected mode | `handleFollowUp(f)` | ✅ Working | — |
@@ -58,6 +60,18 @@
 - **Root cause:** No code triggered TTS pre-generation after Zayn responded; user had to manually click "Listen".
 - **Fix:** Added `useEffect([messages.length, isAsking])` in `AssistantPanel.tsx` that calls `prepareMessageAudio(last)` when `isAsking` becomes `false` and the last message is from the assistant.
 
+### 4. Delete chat silently broken in Tauri WKWebView
+- **Root cause:** `window.confirm()` returns `false` without showing a dialog in Tauri v2's WKWebView. The confirmation was bypassed and the delete request was never sent.
+- **Fix:** Replaced `window.confirm()` with `showDeleteConfirm: boolean` state. Clicking "Delete chat" in the menu: (a) closes the `<details>` menu, (b) sets `showDeleteConfirm = true`. An inline bar appears with Cancel and Delete buttons. The `<details>` menu is closed programmatically via `detailsMenuRef.current.open = false`.
+- **Additional fix:** `conversation_store.delete_conversation` now returns `True` if the file existed even when the conversation wasn't in the JSON index (handles data inconsistency after partial deletes).
+- **State after delete:** Summary cleared, messages cleared. If conversations remain, switch to the first. If none remain, set `activeConversationId = null` and reload the list from the store.
+
+### 5. Selected reader text context
+- **What:** Users can highlight text in the reader and ask Zayn about it directly. The selection appears as a chip above the composer showing the passage preview and page number.
+- **Frontend:** `ReaderView` captures `mouseup` on the scroll container, validates the selection is within the reader, collects segment/block/page data attributes, and calls `onSelectionChange(ReaderSelection)`. `App.tsx` holds `selectedReaderContext` state and threads it to `WorkspacePanel` → `AssistantPanel`.
+- **Backend:** `AskRequest.selected_context` receives a `SelectedContextModel`. `build_assistant_prompts` prepends a labelled passage block to the user turn when present, instructing the LLM to treat it as primary source material.
+- **Cleared on:** document switch, × button in chip, or when the user submits (selection persists until manually cleared).
+
 ---
 
 ## Files Changed
@@ -66,8 +80,20 @@
 |------|--------|
 | `engine/tts/text_normalization.py` | **Created** — `strip_markdown_for_tts()` |
 | `engine/api/routes/tts.py` | Import `strip_markdown_for_tts`, apply before TTS call |
-| `apps/web/src/components/AssistantPanel.tsx` | `copiedMessageId` state, async copy handler, auto-prepare `useEffect` |
+| `apps/web/src/components/AssistantPanel.tsx` | `copiedMessageId` state, async copy handler, auto-prepare `useEffect`, inline delete confirm, selected context chip |
 | `tests/test_tts_markdown_normalization.py` | **Created** — 16 unit tests, all passing |
+| `engine/storage/conversation_store.py` | `delete_conversation` returns `True` if file existed even if not in JSON index |
+| `engine/api/routes/assistant.py` | `SelectedContextModel`, `AskRequest.selected_context` |
+| `engine/assistant/prompting.py` | `selected_context` param prepends passage block to user turn |
+| `apps/web/src/types.ts` | `ReaderSelection` interface, `AskDocumentRequest.selected_context` |
+| `apps/web/src/components/ReaderView.tsx` | `mouseup` selection capture, `data-block-id` and `data-page-number` on spans |
+| `apps/web/src/App.tsx` | `selectedReaderContext` state, threaded to `WorkspacePanel` |
+| `apps/web/src/components/WorkspacePanel.tsx` | `selectedContext` and `onClearSelection` props threaded to `AssistantPanel` |
+| `apps/web/src/styles.css` | `.zayn-delete-confirm`, `.zayn-delete-actions`, `.btn-danger`, `.reader-context-chip*` |
+| `tests/test_conversation_store.py` | Added: two-conv delete, missing-id returns False |
+| `tests/test_conversation_api.py` | Added: DELETE via API, 404 on missing, list after delete |
+| `tests/test_assistant_selected_context.py` | **Created** — 13 checks for prompt builder and API route |
+| `docs/SELECTED_TEXT_CONTEXT.md` | **Created** — full feature doc with data types and verification checklist |
 
 ---
 
@@ -86,9 +112,21 @@
 - [ ] Paste the content elsewhere — the full message text is on the clipboard
 
 ### Delete chat
-- [ ] Click the "…" conversation menu in the sidebar
-- [ ] Click "Delete" — a browser confirm dialog appears
-- [ ] Confirm — conversation is removed from the list, UI switches to remaining conversation or blank state
+- [ ] Click the "…" conversation menu
+- [ ] Click "Delete" — an inline confirmation bar appears (no browser dialog)
+- [ ] Click Cancel — bar disappears, conversation is unchanged
+- [ ] Click "Delete" again, then confirm Delete — conversation removed from list
+- [ ] If another conversation exists, UI switches to it automatically
+- [ ] If no conversations remain, UI shows blank state and reloads the list
+
+### Selected reader text context
+- [ ] Highlight a passage in the reader (at least a few words)
+- [ ] The "Selected passage" chip appears above the composer in the Zayn drawer
+- [ ] Chip shows the correct page number and a preview of the text
+- [ ] Type a question and send — Zayn's answer is grounded in the selected passage
+- [ ] Click × — chip disappears, placeholder reverts to normal
+- [ ] Switch to a different document — chip is cleared automatically
+- [ ] Highlighting text inside the Zayn drawer itself does NOT produce a chip
 
 ### Message menu actions
 - [ ] "Save as Note" → card appears below the bubble showing the note title

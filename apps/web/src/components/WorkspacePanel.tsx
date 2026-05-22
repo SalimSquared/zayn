@@ -2,6 +2,7 @@ import type {
   AssistantMode,
   AskDocumentResponse,
   AssistantStatusResponse,
+  ReaderSelection,
 } from "../types";
 import { AssistantPanel } from "./AssistantPanel";
 
@@ -19,22 +20,36 @@ interface WorkspacePanelProps {
     conversationId: string,
   ) => Promise<AskDocumentResponse | string>;
   onAssistantAudioPlay?: () => void;
+  selectedContext?: ReaderSelection | null;
+  onClearSelection?: () => void;
 }
 
-export function WorkspacePanel(props: WorkspacePanelProps) {
+export function WorkspacePanel({
+  documentSelected,
+  documentId,
+  activeSegmentId,
+  assistantStatus,
+  isOpen,
+  onOpen,
+  onClose,
+  onAsk,
+  onAssistantAudioPlay,
+  selectedContext,
+  onClearSelection,
+}: WorkspacePanelProps) {
   return (
     <>
       <button
         type="button"
-        className={`zayn-handle${props.isOpen ? " hidden" : ""}`}
-        onClick={props.onOpen}
-        disabled={!props.documentSelected}
+        className={`zayn-handle${isOpen ? " hidden" : ""}`}
+        onClick={onOpen}
+        disabled={!documentSelected}
         aria-label="Open Zayn"
       >
         <span>Zayn</span>
       </button>
 
-      {props.isOpen && (
+      {isOpen && (
         <aside className="workspace zayn-drawer" aria-label="Zayn conversation">
           <div className="drawer-head">
             <div className="drawer-brand">
@@ -47,13 +62,13 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
             <button
               type="button"
               className="drawer-close"
-              onClick={props.onClose}
+              onClick={onClose}
               aria-label="Close Zayn"
             >
               <span aria-hidden="true">×</span>
             </button>
           </div>
-          {!props.documentSelected ? (
+          {!documentSelected ? (
             <div className="workspace-empty">
               <div className="workspace-empty-mark" aria-hidden="true">
                 ❧
@@ -66,11 +81,13 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
           ) : (
             <div className="workspace-scroll workspace-zayn-scroll">
               <AssistantPanel
-                documentId={props.documentId}
-                activeSegmentId={props.activeSegmentId}
-                status={props.assistantStatus}
-                onAsk={props.onAsk}
-                onAssistantAudioPlay={props.onAssistantAudioPlay}
+                documentId={documentId}
+                activeSegmentId={activeSegmentId}
+                status={assistantStatus}
+                onAsk={onAsk}
+                onAssistantAudioPlay={onAssistantAudioPlay}
+                selectedContext={selectedContext}
+                onClearSelection={onClearSelection}
               />
             </div>
           )}
