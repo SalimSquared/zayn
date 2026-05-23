@@ -3339,29 +3339,6 @@ textarea.field {
    Bookmark Styles — uses only real app CSS variables
    ============================================================ */
 
-/* Per-segment hover bookmark button (right-click or hover icon) */
-.seg-bookmark-btn {
-  display: none;
-  margin-left: 5px;
-  padding: 0 4px;
-  border: none;
-  background: none;
-  color: var(--gold);
-  font-size: 11px;
-  cursor: pointer;
-  opacity: 0.55;
-  line-height: 1;
-  border-radius: 3px;
-  vertical-align: middle;
-  transition: opacity 0.1s;
-}
-.sentence:hover .seg-bookmark-btn {
-  display: inline;
-}
-.seg-bookmark-btn:hover {
-  opacity: 1;
-}
-
 /* Bookmark tool button in reader header */
 .reader-tool-btn.bookmark-tool-btn {
   background: var(--gold-soft);
