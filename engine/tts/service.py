@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import wave
+from pathlib import Path
 from typing import Any
 
 from engine.settings.local_settings import get_settings
+from engine.storage import audio_store
 from engine.tts import azure_speech_service
 from engine.tts.chatterbox_service import (
     MissingVoiceReferenceError,
@@ -13,6 +17,90 @@ from engine.tts.chatterbox_service import (
     generate_segment_audio as generate_chatterbox_segment_audio,
     tts_status as chatterbox_status,
 )
+
+# Maximum chars sent to the TTS provider in a single request.
+# Azure Speech handles up to ~10 min of audio; 4 500 chars ≈ 3–4 min — safe headroom.
+_CHUNK_MAX_CHARS = 4_500
+
+
+def _split_on_sentences(text: str, max_chars: int) -> list[str]:
+    """Split a single block of text into sentence-sized chunks ≤ max_chars."""
+    # Split on '. ', '! ', '? ' to find sentence endings.
+    import re
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    chunks: list[str] = []
+    buf = ""
+    for sent in sentences:
+        if not buf:
+            buf = sent
+        elif len(buf) + 1 + len(sent) <= max_chars:
+            buf = f"{buf} {sent}"
+        else:
+            if buf:
+                chunks.append(buf)
+            # If a single sentence is itself too long, split it hard.
+            if len(sent) > max_chars:
+                for i in range(0, len(sent), max_chars):
+                    chunks.append(sent[i:i + max_chars])
+                buf = ""
+            else:
+                buf = sent
+    if buf:
+        chunks.append(buf)
+    return chunks or [text]
+
+
+def _split_tts_chunks(text: str, max_chars: int = _CHUNK_MAX_CHARS) -> list[str]:
+    """Split *text* into chunks ≤ max_chars on paragraph / sentence boundaries."""
+    if len(text) <= max_chars:
+        return [text]
+
+    # Split on paragraph boundaries first.
+    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+    chunks: list[str] = []
+    current = ""
+
+    for para in paragraphs:
+        # A single paragraph that's too long gets sentence-split immediately.
+        if len(para) > max_chars:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.extend(_split_on_sentences(para, max_chars))
+            continue
+
+        if not current:
+            current = para
+        elif len(current) + 2 + len(para) <= max_chars:
+            current = f"{current}\n\n{para}"
+        else:
+            chunks.append(current)
+            current = para
+
+    if current:
+        # The accumulated current might still be too long (single no-\n\n block).
+        if len(current) > max_chars:
+            chunks.extend(_split_on_sentences(current, max_chars))
+        else:
+            chunks.append(current)
+
+    return chunks or [text]
+
+
+def _concatenate_wavs(paths: list[Path], output: Path) -> None:
+    """Merge multiple WAV files (same format) into *output* by appending PCM frames."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(paths[0]), "rb") as first:
+        params = first.getparams()
+        all_frames = first.readframes(first.getnframes())
+
+    for path in paths[1:]:
+        with wave.open(str(path), "rb") as wf:
+            all_frames += wf.readframes(wf.getnframes())
+
+    with wave.open(str(output), "wb") as out:
+        out.setparams(params)
+        out.writeframes(all_frames)
 
 VALID_PROVIDERS = {"azure_speech", "chatterbox"}
 
@@ -72,12 +160,46 @@ def generate_message_audio(
         # The local experimental provider only has a generic short-text path.
         # Azure Ollie remains the intended/default voice for assistant replies.
         return generate_chatterbox_benchmark_audio(text, None)
-    return azure_speech_service.generate_message_audio(
-        conversation_id=conversation_id,
-        message_id=message_id,
-        text=text,
-        settings=settings,
-    )
+
+    chunks = _split_tts_chunks(text)
+    if len(chunks) == 1:
+        return azure_speech_service.generate_message_audio(
+            conversation_id=conversation_id,
+            message_id=message_id,
+            text=text,
+            settings=settings,
+        )
+
+    # Generate each chunk individually (each gets its own cache entry).
+    results: list[dict[str, Any]] = []
+    for i, chunk in enumerate(chunks):
+        chunk_message_id = f"{message_id}__chunk{i}"
+        results.append(azure_speech_service.generate_message_audio(
+            conversation_id=conversation_id,
+            message_id=chunk_message_id,
+            text=chunk,
+            settings=settings,
+        ))
+
+    # Build a deterministic merged-file name based on the full text hash.
+    text_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
+    merged_filename = f"merged__{conversation_id}__{message_id}__{text_hash}.wav"
+    merged_path = audio_store.message_audio_path(merged_filename)
+
+    if not merged_path.exists():
+        chunk_paths = [
+            audio_store.message_audio_path(r["filename"]) for r in results
+        ]
+        _concatenate_wavs(chunk_paths, merged_path)
+
+    first = results[0]
+    return {
+        **first,
+        "filename": merged_filename,
+        "audio_path": audio_store.repo_relative(merged_path),
+        "cached": merged_path.exists(),
+        "chunks": len(chunks),
+    }
 
 
 def tts_status() -> dict[str, Any]:

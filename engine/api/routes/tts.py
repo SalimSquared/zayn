@@ -42,7 +42,6 @@ class TtsBenchmarkRequest(BaseModel):
     voice_profile: str = "zayn"
 
 
-MAX_MESSAGE_TTS_CHARS = 6000
 
 
 def _find_segment(document_id: str, segment_id: str) -> dict:
@@ -127,12 +126,6 @@ def generate_message_tts(document_id: str, conversation_id: str, message_id: str
     text = strip_markdown_for_tts((message.get("content") or "").strip())
     if not text:
         raise HTTPException(status_code=400, detail="Assistant message is empty.")
-    if len(text) > MAX_MESSAGE_TTS_CHARS:
-        raise HTTPException(
-            status_code=400,
-            detail="This response is too long to speak in one clip. Ask Zayn for a shorter spoken recap.",
-        )
-
     try:
         result = generate_message_audio(conversation_id, message_id, text)
     except MissingVoiceReferenceError as exc:
