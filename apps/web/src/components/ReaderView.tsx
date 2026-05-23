@@ -474,8 +474,26 @@ export function ReaderView({
                           onKeyDown={(event) =>
                             handleSegmentKeyDown(event, segment.id)
                           }
+                          onContextMenu={(event) => {
+                            if (!onBookmarkSegment) return;
+                            event.preventDefault();
+                            onBookmarkSegment(segment);
+                          }}
                         >
                           {renderMixedScript(segment.display_text)}
+                          {onBookmarkSegment && (
+                            <button
+                              type="button"
+                              className="seg-bookmark-btn"
+                              title="Bookmark this passage"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onBookmarkSegment(segment);
+                              }}
+                            >
+                              ◆
+                            </button>
+                          )}
                         </span>
                       );
                     })}

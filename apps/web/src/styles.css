@@ -3320,27 +3320,66 @@ textarea.field {
 }
 
 /* ============================================================
-   Bookmark Styles
+   Modal Overlay (used by BookmarkSaveModal, BookmarkLibrary, etc.)
    ============================================================ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(5, 8, 7, 0.75);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+/* ============================================================
+   Bookmark Styles — uses only real app CSS variables
+   ============================================================ */
+
+/* Per-segment hover bookmark button (right-click or hover icon) */
+.seg-bookmark-btn {
+  display: none;
+  margin-left: 5px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--gold);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.55;
+  line-height: 1;
+  border-radius: 3px;
+  vertical-align: middle;
+  transition: opacity 0.1s;
+}
+.sentence:hover .seg-bookmark-btn {
+  display: inline;
+}
+.seg-bookmark-btn:hover {
+  opacity: 1;
+}
 
 /* Bookmark tool button in reader header */
 .reader-tool-btn.bookmark-tool-btn {
-  background: color-mix(in srgb, var(--gold) 18%, transparent);
-  border-color: color-mix(in srgb, var(--gold) 40%, transparent);
+  background: var(--gold-soft);
+  border-color: rgba(184, 145, 85, 0.35);
   color: var(--gold);
 }
 .reader-tool-btn.bookmark-tool-btn:hover {
-  background: color-mix(in srgb, var(--gold) 30%, transparent);
+  background: var(--gold-wash);
 }
 
 /* ---- BookmarkSaveModal ---- */
 .bookmark-modal {
-  background: var(--pane-bg);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
   width: 480px;
   max-width: calc(100vw - 48px);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  box-shadow: var(--shadow-pop);
   overflow: hidden;
 }
 
@@ -3349,40 +3388,41 @@ textarea.field {
   align-items: center;
   justify-content: space-between;
   padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 .bookmark-modal-header h3 {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text);
   margin: 0;
 }
 
 .bookmark-modal-preview {
   padding: 14px 24px;
-  background: color-mix(in srgb, var(--gold) 6%, transparent);
-  border-bottom: 1px solid var(--border);
+  background: var(--gold-soft);
+  border-bottom: 1px solid var(--line);
 }
 .bookmark-modal-page {
   font-size: 11px;
-  color: var(--gold);
+  color: var(--gold-deep);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   display: block;
   margin-bottom: 6px;
 }
 .bookmark-modal-text {
   font-size: 13.5px;
-  color: var(--text-secondary);
-  line-height: 1.55;
+  color: var(--text-soft);
+  line-height: 1.6;
   margin: 0;
+  font-style: italic;
 }
 
 .bookmark-modal-loading {
   padding: 32px 24px;
   text-align: center;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   font-size: 13px;
 }
 
@@ -3391,11 +3431,11 @@ textarea.field {
 }
 .bookmark-modal-label {
   display: block;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.07em;
   margin-bottom: 8px;
 }
 
@@ -3407,23 +3447,23 @@ textarea.field {
   margin-bottom: 8px;
 }
 .bookmark-folder-chip {
-  padding: 4px 12px;
+  padding: 4px 13px;
   border-radius: 20px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   font-size: 12.5px;
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
 .bookmark-folder-chip:hover {
   border-color: var(--gold);
-  color: var(--gold);
+  color: var(--gold-deep);
 }
 .bookmark-folder-chip.selected {
-  background: color-mix(in srgb, var(--folder-color, var(--gold)) 18%, transparent);
-  border-color: var(--folder-color, var(--gold));
-  color: var(--folder-color, var(--gold));
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-deep);
 }
 
 /* New folder inline row */
@@ -3435,11 +3475,12 @@ textarea.field {
 .bookmark-new-folder-input {
   flex: 1;
   padding: 5px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--input-bg);
-  color: var(--text-primary);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
   font-size: 12.5px;
+  font-family: inherit;
 }
 .bookmark-new-folder-input:focus {
   outline: none;
@@ -3447,10 +3488,10 @@ textarea.field {
 }
 .bookmark-new-folder-btn {
   padding: 5px 14px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   font-size: 12.5px;
   cursor: pointer;
 }
@@ -3459,7 +3500,7 @@ textarea.field {
   color: var(--gold);
 }
 .bookmark-new-folder-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: default;
 }
 
@@ -3478,21 +3519,22 @@ textarea.field {
   transition: border-color 0.12s, transform 0.1s;
 }
 .bookmark-color-swatch:hover {
-  transform: scale(1.15);
+  transform: scale(1.18);
 }
 .bookmark-color-swatch.selected {
-  border-color: var(--text-primary);
+  border-color: var(--text);
+  box-shadow: 0 0 0 1px rgba(233,226,212,0.3);
 }
 .bookmark-color-swatch.swatch-none {
   background: transparent;
-  border-color: var(--border);
-  color: var(--text-tertiary);
+  border-color: var(--line);
+  color: var(--text-faint);
   font-size: 10px;
   line-height: 18px;
   text-align: center;
 }
 .bookmark-color-swatch.swatch-none.selected {
-  border-color: var(--text-secondary);
+  border-color: var(--text-soft);
 }
 
 /* Note textarea */
@@ -3500,10 +3542,10 @@ textarea.field {
   width: 100%;
   box-sizing: border-box;
   padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--input-bg);
-  color: var(--text-primary);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
   font-size: 13px;
   line-height: 1.5;
   resize: vertical;
@@ -3513,11 +3555,14 @@ textarea.field {
   outline: none;
   border-color: var(--gold);
 }
+.bookmark-note-input::placeholder {
+  color: var(--text-faint);
+}
 
 .bookmark-modal-error {
   padding: 6px 24px 0;
   font-size: 12.5px;
-  color: #e05c5c;
+  color: var(--red);
   margin: 0;
 }
 
@@ -3535,37 +3580,38 @@ textarea.field {
 
 .btn-danger-sm {
   padding: 6px 14px;
-  border-radius: 8px;
-  border: 1px solid #e05c5c;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--red);
   background: transparent;
-  color: #e05c5c;
+  color: var(--red);
   font-size: 12.5px;
   cursor: pointer;
 }
 .btn-danger-sm:hover:not(:disabled) {
-  background: color-mix(in srgb, #e05c5c 12%, transparent);
+  background: var(--red-wash);
 }
 .btn-danger-sm:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: default;
 }
 
 /* ---- BookmarkLibrary ---- */
 .bookmark-library-overlay {
   z-index: 120;
+  align-items: center;
 }
 
 .bookmark-library {
-  background: var(--pane-bg);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  width: 820px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  width: 860px;
   max-width: calc(100vw - 48px);
-  height: 72vh;
-  max-height: 680px;
+  height: 74vh;
+  max-height: 700px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 72px rgba(0,0,0,0.55);
+  box-shadow: var(--shadow-pop);
   overflow: hidden;
 }
 
@@ -3574,52 +3620,63 @@ textarea.field {
   align-items: center;
   justify-content: space-between;
   padding: 18px 24px 16px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   flex-shrink: 0;
+  background: var(--card-raised);
 }
 .bookmark-library-header h2 {
   font-size: 16px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--text);
   margin: 0;
+  letter-spacing: -0.01em;
 }
 
 .bookmark-library-body {
   display: flex;
   flex: 1;
   overflow: hidden;
+  min-height: 0;
 }
 
 /* Folder sidebar */
 .bookmark-library-sidebar {
-  width: 200px;
+  width: 210px;
   flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  padding: 12px 0;
+  border-right: 1px solid var(--line);
+  background: var(--card);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
+  padding-bottom: 0;
+}
+
+.bk-sidebar-section {
+  padding: 10px 0 6px;
 }
 
 .bk-folder-item {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 16px;
+  padding: 7px 14px 7px 16px;
   background: none;
   border: none;
   cursor: pointer;
   text-align: left;
-  border-radius: 0;
   transition: background 0.1s;
   width: 100%;
+  border-left: 2px solid transparent;
 }
-.bk-folder-item:hover,
+.bk-folder-item:hover {
+  background: var(--card-raised);
+}
 .bk-folder-item.active {
-  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  background: var(--gold-soft);
+  border-left-color: var(--gold);
 }
 .bk-folder-item.active .bk-folder-name {
-  color: var(--gold);
+  color: var(--gold-deep);
 }
 .bk-folder-select {
   display: flex;
@@ -3634,42 +3691,46 @@ textarea.field {
   min-width: 0;
 }
 .bk-folder-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
+  opacity: 0.85;
 }
 .bk-folder-name {
   font-size: 13px;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   flex: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .bk-folder-count {
-  font-size: 11px;
-  color: var(--text-tertiary);
-  background: color-mix(in srgb, var(--text-tertiary) 15%, transparent);
+  font-size: 10.5px;
+  color: var(--text-faint);
+  background: rgba(233,226,212,0.08);
   padding: 1px 6px;
   border-radius: 10px;
+  flex-shrink: 0;
 }
 .bk-folder-edit-btn {
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--text-tertiary);
-  font-size: 13px;
+  color: var(--text-faint);
+  font-size: 12px;
   padding: 2px 4px;
   border-radius: 4px;
   opacity: 0;
   transition: opacity 0.1s;
+  line-height: 1;
 }
 .bk-folder-item:hover .bk-folder-edit-btn {
   opacity: 1;
 }
 .bk-folder-edit-btn:hover {
   color: var(--gold);
+  opacity: 1;
 }
 .bk-folder-rename-input {
   flex: 1;
@@ -3677,9 +3738,10 @@ textarea.field {
   padding: 2px 6px;
   border-radius: 5px;
   border: 1px solid var(--gold);
-  background: var(--input-bg);
-  color: var(--text-primary);
+  background: var(--card-raised);
+  color: var(--text);
   min-width: 0;
+  font-family: inherit;
 }
 .bk-folder-rename-input:focus {
   outline: none;
@@ -3689,56 +3751,62 @@ textarea.field {
   gap: 4px;
 }
 .bk-folder-delete-yes {
-  font-size: 11px;
+  font-size: 10.5px;
   padding: 2px 8px;
   border-radius: 4px;
-  border: 1px solid #e05c5c;
+  border: 1px solid var(--red);
   background: transparent;
-  color: #e05c5c;
+  color: var(--red);
   cursor: pointer;
 }
 .bk-folder-delete-yes:hover {
-  background: color-mix(in srgb, #e05c5c 12%, transparent);
+  background: var(--red-wash);
 }
 .bk-folder-delete-no {
-  font-size: 11px;
+  font-size: 10.5px;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   cursor: pointer;
 }
 .bk-folder-divider {
-  border-top: 1px solid var(--border);
-  margin: 8px 12px;
+  border-top: 1px solid var(--line-soft);
+  margin: 6px 12px;
 }
 .bk-new-folder-row {
   display: flex;
   gap: 4px;
-  padding: 8px 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line-soft);
   margin-top: auto;
+  flex-shrink: 0;
 }
 .bk-new-folder-input {
   flex: 1;
   font-size: 12px;
   padding: 5px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--input-bg);
-  color: var(--text-primary);
+  border: 1px solid var(--line);
+  background: var(--card-raised);
+  color: var(--text);
   min-width: 0;
+  font-family: inherit;
 }
 .bk-new-folder-input:focus {
   outline: none;
   border-color: var(--gold);
 }
+.bk-new-folder-input::placeholder {
+  color: var(--text-faint);
+}
 .bk-new-folder-btn {
   padding: 5px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   font-size: 16px;
   cursor: pointer;
   line-height: 1;
@@ -3748,7 +3816,7 @@ textarea.field {
   color: var(--gold);
 }
 .bk-new-folder-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.35;
   cursor: default;
 }
 
@@ -3756,62 +3824,73 @@ textarea.field {
 .bookmark-library-list {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 20px;
+  padding: 14px 20px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  background: var(--parchment);
 }
 .bk-list-empty {
-  font-size: 13.5px;
-  color: var(--text-tertiary);
+  font-size: 14px;
+  color: var(--text-faint);
   text-align: center;
-  margin-top: 40px;
+  margin-top: 48px;
+  line-height: 1.6;
 }
 
+/* Each bookmark card */
 .bk-item {
-  border: 1px solid var(--bk-color, var(--border));
-  border-left: 3px solid var(--bk-color, var(--border));
-  border-radius: 10px;
-  padding: 12px 14px;
-  background: color-mix(in srgb, var(--bk-color, transparent) 5%, var(--entry-bg));
-  transition: border-color 0.12s;
+  /* --bk-color is set inline when the bookmark has a color */
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--bk-color, var(--gold-deep));
+  border-radius: var(--r-md);
+  padding: 13px 16px;
+  background: var(--card);
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
 }
 .bk-item:hover {
   border-color: var(--bk-color, var(--gold));
   border-left-color: var(--bk-color, var(--gold));
+  background: var(--card-raised);
+  box-shadow: 0 2px 12px rgba(0,0,0,0.18);
 }
 
 .bk-item-meta {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 .bk-item-color-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 .bk-item-doc {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-deep);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 200px;
+  max-width: 220px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 .bk-item-page {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
+  flex-shrink: 0;
 }
 .bk-item-folder {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: var(--olive);
   font-style: italic;
+  flex-shrink: 0;
 }
 
+/* The passage text — clickable, warm reader-style coloring */
 .bk-item-text {
   display: block;
   width: 100%;
@@ -3820,23 +3899,25 @@ textarea.field {
   border: none;
   padding: 0;
   cursor: pointer;
-  font-size: 14px;
-  color: var(--text-primary);
-  line-height: 1.55;
-  font-family: inherit;
-  margin-bottom: 8px;
-  transition: color 0.1s;
+  font-size: 14.5px;
+  color: var(--reader-text);
+  line-height: 1.65;
+  font-family: var(--font-serif);
+  margin-bottom: 10px;
+  transition: color 0.12s;
 }
 .bk-item-text:hover {
-  color: var(--gold);
+  color: var(--gold-deep);
 }
 
 .bk-item-note {
   font-size: 12.5px;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   font-style: italic;
   margin: 0 0 8px;
-  line-height: 1.45;
+  line-height: 1.5;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
 }
 
 .bk-item-note-edit {
@@ -3848,8 +3929,8 @@ textarea.field {
   padding: 6px 10px;
   border-radius: 7px;
   border: 1px solid var(--gold);
-  background: var(--input-bg);
-  color: var(--text-primary);
+  background: var(--card-raised);
+  color: var(--text);
   font-size: 13px;
   resize: vertical;
   font-family: inherit;
@@ -3874,27 +3955,27 @@ textarea.field {
   font-size: 11.5px;
   padding: 3px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   cursor: pointer;
   transition: border-color 0.1s, color 0.1s;
 }
 .bk-item-action-btn:hover {
   border-color: var(--gold);
-  color: var(--gold);
+  color: var(--gold-deep);
 }
 .bk-item-action-btn.danger:hover {
-  border-color: #e05c5c;
-  color: #e05c5c;
+  border-color: var(--red);
+  color: var(--red);
 }
 .bk-item-folder-select {
   font-size: 11.5px;
   padding: 3px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--input-bg);
-  color: var(--text-tertiary);
+  border: 1px solid var(--line);
+  background: var(--card-raised);
+  color: var(--text-soft);
   cursor: pointer;
 }
 .bk-item-folder-select:focus {
@@ -3910,36 +3991,37 @@ textarea.field {
   font-size: 11.5px;
   padding: 3px 10px;
   border-radius: 6px;
-  border: 1px solid #e05c5c;
+  border: 1px solid var(--red);
   background: transparent;
-  color: #e05c5c;
+  color: var(--red);
   cursor: pointer;
 }
 .bk-item-delete-yes:hover {
-  background: color-mix(in srgb, #e05c5c 12%, transparent);
+  background: var(--red-wash);
 }
 .bk-item-delete-no {
   font-size: 11.5px;
   padding: 3px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-tertiary);
+  color: var(--text-faint);
   cursor: pointer;
 }
 
-/* Utility */
+/* Utility buttons */
 .btn-ghost {
   padding: 6px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-soft);
   font-size: 13px;
   cursor: pointer;
 }
 .btn-ghost:hover {
-  border-color: var(--text-secondary);
+  border-color: var(--text-soft);
+  color: var(--text);
 }
 
 .btn-primary.sm,
