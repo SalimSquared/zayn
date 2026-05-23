@@ -32,6 +32,7 @@ interface ReaderViewProps {
   onPrepareSection?: (section: DocumentSection) => void;
   onPrepareFull?: () => void;
   onSelectionChange?: (selection: ReaderSelection | null) => void;
+  onBookmarkSegment?: (segment: Segment) => void;
 }
 
 interface BlockGroup {
@@ -100,6 +101,7 @@ export function ReaderView({
   onPrepareSection,
   onPrepareFull,
   onSelectionChange,
+  onBookmarkSegment,
 }: ReaderViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastScrollTopRef = useRef(0);
@@ -320,6 +322,19 @@ export function ReaderView({
               >
                 Notebook
               </button>
+              {activeSegmentId && onBookmarkSegment && (
+                <button
+                  type="button"
+                  className="reader-tool-btn bookmark-tool-btn"
+                  title="Bookmark current segment"
+                  onClick={() => {
+                    const seg = segments.find((s) => s.id === activeSegmentId);
+                    if (seg) onBookmarkSegment(seg);
+                  }}
+                >
+                  Bookmark
+                </button>
+              )}
               <button
                 type="button"
                 className="reader-tool-btn primary"

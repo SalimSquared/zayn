@@ -92,6 +92,29 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
     segment_index UNINDEXED,
     text
 );
+
+CREATE TABLE IF NOT EXISTS bookmark_folders (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT DEFAULT '#b89155',
+    sort_order INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    segment_id TEXT NOT NULL,
+    block_id TEXT,
+    page_number INTEGER,
+    text TEXT NOT NULL,
+    note TEXT,
+    folder_id TEXT,
+    color TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(document_id) REFERENCES documents(id) ON DELETE CASCADE,
+    FOREIGN KEY(folder_id) REFERENCES bookmark_folders(id) ON DELETE SET NULL
+);
 """
 
 def init_db():

@@ -2,6 +2,12 @@
 // All backend calls go through here — components never call fetch() directly.
 
 import type {
+  Bookmark,
+  BookmarkFolder,
+  CreateBookmarkFolderRequest,
+  CreateBookmarkRequest,
+  UpdateBookmarkFolderRequest,
+  UpdateBookmarkRequest,
   ApplyFiltersResponse,
   DocumentFiltersResponse,
   DocumentSummary,
@@ -922,4 +928,72 @@ export function exportStudyArtifactMarkdown(documentId: string, artifactId: stri
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ write_to_file: writeToFile }),
   });
+}
+
+// --- Bookmarks ---
+
+export function listBookmarkFolders(): Promise<BookmarkFolder[]> {
+  return request<BookmarkFolder[]>("/bookmark-folders");
+}
+
+export function createBookmarkFolder(payload: CreateBookmarkFolderRequest): Promise<BookmarkFolder> {
+  return request<BookmarkFolder>("/bookmark-folders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBookmarkFolder(folderId: string, payload: UpdateBookmarkFolderRequest): Promise<BookmarkFolder> {
+  return request<BookmarkFolder>(`/bookmark-folders/${encodeURIComponent(folderId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBookmarkFolder(folderId: string): Promise<void> {
+  return request<void>(`/bookmark-folders/${encodeURIComponent(folderId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function listBookmarks(params: { document_id?: string; folder_id?: string } = {}): Promise<Bookmark[]> {
+  const url = new URL(`${API_BASE}/bookmarks`);
+  if (params.document_id) url.searchParams.append("document_id", params.document_id);
+  if (params.folder_id) url.searchParams.append("folder_id", params.folder_id);
+  return request<Bookmark[]>(`${url.pathname}${url.search}`);
+}
+
+export function getBookmark(bookmarkId: string): Promise<Bookmark> {
+  return request<Bookmark>(`/bookmarks/${encodeURIComponent(bookmarkId)}`);
+}
+
+export function createBookmark(payload: CreateBookmarkRequest): Promise<Bookmark> {
+  return request<Bookmark>("/bookmarks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateBookmark(bookmarkId: string, payload: UpdateBookmarkRequest): Promise<Bookmark> {
+  return request<Bookmark>(`/bookmarks/${encodeURIComponent(bookmarkId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteBookmark(bookmarkId: string): Promise<void> {
+  return request<void>(`/bookmarks/${encodeURIComponent(bookmarkId)}`, {
+    method: "DELETE",
+  });
+}
+
+export function checkSegmentBookmark(documentId: string, segmentId: string): Promise<{ bookmark: Bookmark | null }> {
+  const url = new URL(`${API_BASE}/bookmarks/segment-check`);
+  url.searchParams.append("document_id", documentId);
+  url.searchParams.append("segment_id", segmentId);
+  return request<{ bookmark: Bookmark | null }>(`${url.pathname}${url.search}`);
 }

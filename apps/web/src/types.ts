@@ -971,6 +971,60 @@ export interface TestSettingsResponse {
   hint?: string | null;
 }
 
+// --- Bookmark Types ---
+
+export interface BookmarkFolder {
+  id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+  created_at: string;
+  bookmark_count: number;
+}
+
+export interface Bookmark {
+  id: string;
+  document_id: string;
+  document_filename: string | null;
+  segment_id: string;
+  block_id: string | null;
+  page_number: number | null;
+  text: string;
+  note: string | null;
+  folder_id: string | null;
+  folder_name: string | null;
+  folder_color: string | null;
+  color: string | null;
+  created_at: string;
+}
+
+export interface CreateBookmarkRequest {
+  document_id: string;
+  segment_id: string;
+  text: string;
+  block_id?: string | null;
+  page_number?: number | null;
+  note?: string | null;
+  folder_id?: string | null;
+  color?: string | null;
+}
+
+export interface UpdateBookmarkRequest {
+  note?: string | null;
+  folder_id?: string | null | "__keep__";
+  color?: string | null;
+}
+
+export interface CreateBookmarkFolderRequest {
+  name: string;
+  color?: string;
+}
+
+export interface UpdateBookmarkFolderRequest {
+  name?: string | null;
+  color?: string | null;
+}
+
 /** Default filter settings, mirroring the backend defaults. */
 export const DEFAULT_FILTER_SETTINGS: FilterSettings = {
   reading_area: {

@@ -221,6 +221,169 @@ def delete_highlight(highlight_id: str) -> bool:
         cursor = conn.execute("DELETE FROM highlights WHERE id = ?", (highlight_id,))
         return cursor.rowcount > 0
 
+# --- Bookmark Folders ---
+
+def get_bookmark_folders() -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        rows = conn.execute("""
+            SELECT f.*,
+                   COUNT(b.id) AS bookmark_count
+            FROM bookmark_folders f
+            LEFT JOIN bookmarks b ON b.folder_id = f.id
+            GROUP BY f.id
+            ORDER BY f.sort_order ASC, f.created_at ASC
+        """).fetchall()
+        return [dict(row) for row in rows]
+
+
+def create_bookmark_folder(name: str, color: str = "#b89155") -> Dict[str, Any]:
+    folder_id = f"bkf_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    with get_connection() as conn:
+        max_order = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM bookmark_folders").fetchone()[0]
+        conn.execute(
+            "INSERT INTO bookmark_folders (id, name, color, sort_order, created_at) VALUES (?, ?, ?, ?, ?)",
+            (folder_id, name, color, max_order + 1, now),
+        )
+        row = conn.execute("SELECT * FROM bookmark_folders WHERE id = ?", (folder_id,)).fetchone()
+        return {**dict(row), "bookmark_count": 0}
+
+
+def update_bookmark_folder(folder_id: str, name: str = None, color: str = None) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        folder = conn.execute("SELECT * FROM bookmark_folders WHERE id = ?", (folder_id,)).fetchone()
+        if not folder:
+            return None
+        new_name = name if name is not None else folder["name"]
+        new_color = color if color is not None else folder["color"]
+        conn.execute(
+            "UPDATE bookmark_folders SET name = ?, color = ? WHERE id = ?",
+            (new_name, new_color, folder_id),
+        )
+        row = conn.execute("SELECT f.*, COUNT(b.id) AS bookmark_count FROM bookmark_folders f LEFT JOIN bookmarks b ON b.folder_id = f.id WHERE f.id = ? GROUP BY f.id", (folder_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def delete_bookmark_folder(folder_id: str) -> bool:
+    with get_connection() as conn:
+        conn.execute("UPDATE bookmarks SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
+        cursor = conn.execute("DELETE FROM bookmark_folders WHERE id = ?", (folder_id,))
+        return cursor.rowcount > 0
+
+
+# --- Bookmarks ---
+
+def _bookmark_row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
+    return dict(row)
+
+
+def get_bookmarks(document_id: str = None, folder_id: str = None) -> List[Dict[str, Any]]:
+    with get_connection() as conn:
+        query = """
+            SELECT b.*,
+                   d.original_filename AS document_name,
+                   bf.name AS folder_name,
+                   bf.color AS folder_color
+            FROM bookmarks b
+            LEFT JOIN documents d ON d.id = b.document_id
+            LEFT JOIN bookmark_folders bf ON bf.id = b.folder_id
+        """
+        conditions = []
+        params: list = []
+        if document_id is not None:
+            conditions.append("b.document_id = ?")
+            params.append(document_id)
+        if folder_id is not None:
+            if folder_id == "__unfiled__":
+                conditions.append("b.folder_id IS NULL")
+            else:
+                conditions.append("b.folder_id = ?")
+                params.append(folder_id)
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY b.created_at DESC"
+        rows = conn.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
+
+
+def get_bookmark(bookmark_id: str) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        row = conn.execute("""
+            SELECT b.*, d.original_filename AS document_name,
+                   bf.name AS folder_name, bf.color AS folder_color
+            FROM bookmarks b
+            LEFT JOIN documents d ON d.id = b.document_id
+            LEFT JOIN bookmark_folders bf ON bf.id = b.folder_id
+            WHERE b.id = ?
+        """, (bookmark_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def create_bookmark(
+    document_id: str,
+    segment_id: str,
+    text: str,
+    block_id: str = None,
+    page_number: int = None,
+    note: str = None,
+    folder_id: str = None,
+    color: str = None,
+) -> Dict[str, Any]:
+    bk_id = f"bk_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+    now = _now_iso()
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO bookmarks (id, document_id, segment_id, block_id, page_number, text, note, folder_id, color, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (bk_id, document_id, segment_id, block_id, page_number, text, note, folder_id, color, now))
+        row = conn.execute("""
+            SELECT b.*, d.original_filename AS document_name,
+                   bf.name AS folder_name, bf.color AS folder_color
+            FROM bookmarks b
+            LEFT JOIN documents d ON d.id = b.document_id
+            LEFT JOIN bookmark_folders bf ON bf.id = b.folder_id
+            WHERE b.id = ?
+        """, (bk_id,)).fetchone()
+        return dict(row)
+
+
+def update_bookmark(bookmark_id: str, note: str = None, folder_id: str = ..., color: str = None) -> Optional[Dict[str, Any]]:
+    with get_connection() as conn:
+        existing = conn.execute("SELECT * FROM bookmarks WHERE id = ?", (bookmark_id,)).fetchone()
+        if not existing:
+            return None
+        new_note = note if note is not None else existing["note"]
+        # folder_id uses sentinel so None can explicitly clear the folder
+        new_folder_id = existing["folder_id"] if folder_id is ... else folder_id
+        new_color = color if color is not None else existing["color"]
+        conn.execute(
+            "UPDATE bookmarks SET note = ?, folder_id = ?, color = ? WHERE id = ?",
+            (new_note, new_folder_id, new_color, bookmark_id),
+        )
+        return get_bookmark(bookmark_id)
+
+
+def delete_bookmark(bookmark_id: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
+        return cursor.rowcount > 0
+
+
+def get_document_bookmark_for_segment(document_id: str, segment_id: str) -> Optional[Dict[str, Any]]:
+    """Return a bookmark for this segment if one exists, else None."""
+    with get_connection() as conn:
+        row = conn.execute("""
+            SELECT b.*, d.original_filename AS document_name,
+                   bf.name AS folder_name, bf.color AS folder_color
+            FROM bookmarks b
+            LEFT JOIN documents d ON d.id = b.document_id
+            LEFT JOIN bookmark_folders bf ON bf.id = b.folder_id
+            WHERE b.document_id = ? AND b.segment_id = ?
+            LIMIT 1
+        """, (document_id, segment_id)).fetchone()
+        return dict(row) if row else None
+
+
 # --- Search ---
 
 def rebuild_segment_index(document_id: str, segments: List[Dict[str, Any]]) -> None:

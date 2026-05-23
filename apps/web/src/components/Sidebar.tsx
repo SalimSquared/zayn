@@ -38,6 +38,7 @@ interface SidebarProps {
   onOpenSettings: () => void;
   onOpenBriefing: () => void;
   onOpenCommand: () => void;
+  onOpenBookmarks: () => void;
 }
 
 export function Sidebar({
@@ -52,6 +53,7 @@ export function Sidebar({
   onOpenSettings,
   onOpenBriefing,
   onOpenCommand,
+  onOpenBookmarks,
 }: SidebarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [ocrMode, setOcrMode] = useState<ParserChoice>("auto");
@@ -142,6 +144,10 @@ export function Sidebar({
           <button type="button" className="rail-action-btn" onClick={onOpenCommand}>
             <span>Command</span>
             <small>Search notes · tasks</small>
+          </button>
+          <button type="button" className="rail-action-btn" onClick={onOpenBookmarks}>
+            <span>Bookmarks</span>
+            <small>Saved passages · folders</small>
           </button>
         </div>
         <input

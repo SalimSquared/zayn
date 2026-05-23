@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyDocumentFilters,
   askDocument,
@@ -38,6 +38,7 @@ import {
   type ReaderSelection,
   type Segment,
 } from "./types";
+import type { Bookmark } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { WorkspacePanel } from "./components/WorkspacePanel";
@@ -47,6 +48,8 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { NotebookPanel, type NotebookTab } from "./components/NotebookPanel";
 import { BriefingModal } from "./components/BriefingModal";
 import { CommandModal } from "./components/CommandModal";
+import { BookmarkSaveModal } from "./components/BookmarkSaveModal";
+import { BookmarkLibrary } from "./components/BookmarkLibrary";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -153,8 +156,19 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [selectedReaderContext, setSelectedReaderContext] = useState<ReaderSelection | null>(null);
+  const [isBookmarkLibraryOpen, setIsBookmarkLibraryOpen] = useState(false);
+  const [bookmarkSaveTarget, setBookmarkSaveTarget] = useState<{ segment: Segment; document: DocumentSummary } | null>(null);
+  const pendingNavigationRef = useRef<string | null>(null);
 
   const playback = usePlayback(selectedDocumentId, segments);
+
+  // After navigating to a bookmarked document, jump to the target segment once segments load.
+  useEffect(() => {
+    const segId = pendingNavigationRef.current;
+    if (!segId || segments.length === 0) return;
+    pendingNavigationRef.current = null;
+    playback.selectSegment(segId);
+  }, [segments]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedDocument = useMemo(
     () =>
@@ -705,6 +719,7 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenBriefing={() => setIsBriefingOpen(true)}
         onOpenCommand={() => setIsCommandOpen(true)}
+        onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
       />
       <ReaderView
         document={selectedDocument}
@@ -727,6 +742,10 @@ export default function App() {
         onPrepareSection={prepareSection}
         onPrepareFull={prepareFull}
         onSelectionChange={setSelectedReaderContext}
+        onBookmarkSegment={(seg) => {
+          if (!selectedDocument) return;
+          setBookmarkSaveTarget({ segment: seg, document: selectedDocument });
+        }}
       />
       <WorkspacePanel
         documentSelected={selectedDocumentId !== null}
@@ -869,6 +888,34 @@ export default function App() {
             </div>
           </section>
         </div>
+      )}
+
+      {isBookmarkLibraryOpen && (
+        <BookmarkLibrary
+          onClose={() => setIsBookmarkLibraryOpen(false)}
+          onNavigate={(documentId, segmentId) => {
+            if (selectedDocumentId === documentId) {
+              playback.selectSegment(segmentId);
+            } else {
+              pendingNavigationRef.current = segmentId;
+              void openDocument(documentId);
+            }
+          }}
+        />
+      )}
+
+      {bookmarkSaveTarget && (
+        <BookmarkSaveModal
+          segment={bookmarkSaveTarget.segment}
+          document={bookmarkSaveTarget.document}
+          onClose={() => setBookmarkSaveTarget(null)}
+          onSaved={(_bm: Bookmark) => {
+            setSuccessMessage("Bookmark saved.");
+          }}
+          onDeleted={() => {
+            setSuccessMessage("Bookmark removed.");
+          }}
+        />
       )}
 
       {openDocumentTool &&

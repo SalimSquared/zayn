@@ -15,6 +15,7 @@ from engine.api.routes.actions import router as actions_router
 from engine.api.routes.briefing import router as briefing_router
 from engine.api.routes.activity import router as activity_router
 from engine.api.routes.apple import router as apple_router
+from engine.api.routes.bookmarks import router as bookmarks_router
 from engine.api.settings import settings
 from engine.tts.voice_profile import ensure_zayn_profile
 
@@ -58,6 +59,7 @@ app.include_router(actions_router)
 app.include_router(briefing_router)
 app.include_router(activity_router)
 app.include_router(apple_router)
+app.include_router(bookmarks_router)
 
 if __name__ == "__main__":
     uvicorn.run(

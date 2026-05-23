@@ -303,7 +303,9 @@ async def generate_chat_response(system_prompt: str, user_prompt: str) -> str:
     spec, endpoint, headers, payload = build_request(system_prompt, user_prompt, settings)
     model = settings.get("model", "")
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=15.0, read=360.0, write=30.0, pool=5.0)
+        ) as client:
             response = await client.post(endpoint, headers=headers, json=payload)
         if response.status_code >= 400:
             raise AssistantGenerationError(_detail(
