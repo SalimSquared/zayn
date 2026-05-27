@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from engine.paths import REPO_ROOT, DATA_DIR
+from engine.storage.obsidian_workspace import delete_document_workspace
 
 DOCUMENTS_DIR = DATA_DIR / "documents"
 ORIGINAL_DIR = DOCUMENTS_DIR / "original"
@@ -177,6 +178,12 @@ def save_section_json(document_id: str, section: dict[str, Any], parsed: dict) -
 
 def delete_document_storage(entry: dict[str, Any]) -> None:
     """Best-effort removal of the imported PDF and extracted parser output."""
+    # Remove the matching Obsidian workspace folder (no-op when Obsidian is disabled).
+    try:
+        delete_document_workspace(entry)
+    except Exception:
+        pass
+
     document_id = entry.get("document_id", "")
     paths: list[Path] = []
     stored_pdf_path = entry.get("stored_pdf_path")

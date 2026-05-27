@@ -25,6 +25,7 @@ from engine.document_parser.pymupdf_parser import pdf_page_count
 from engine.assistant import document_context as assistant_document_context
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
+from engine.storage.obsidian_workspace import ensure_document_workspace
 from engine.db import repository
 
 logger = logging.getLogger("zayn.documents")
@@ -261,6 +262,10 @@ async def import_document(
             "created_at": document_store.utc_now_iso(),
         }
         document_store.add_manifest_entry(document_id, entry)
+        try:
+            ensure_document_workspace(entry)
+        except Exception:
+            logger.exception("Failed to create Obsidian workspace for %s", document_id)
         return {
             "status": "ok",
             **entry,
@@ -302,6 +307,10 @@ async def import_document(
     }
     document_store.add_manifest_entry(document_id, entry)
     repository.rebuild_segment_index(document_id, parsed.get("segments", []))
+    try:
+        ensure_document_workspace(entry)
+    except Exception:
+        logger.exception("Failed to create Obsidian workspace for %s", document_id)
     return {"status": "ok", **entry}
 
 
