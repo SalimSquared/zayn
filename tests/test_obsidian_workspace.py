@@ -16,11 +16,12 @@ os.environ["ZAYN_DATA_DIR"] = _TEST_DATA_DIR.name
 from engine.storage import obsidian_workspace  # noqa: E402
 
 
-def _settings(vault: Path, enabled: bool = True) -> dict:
+def _settings(vault: Path, enabled: bool = True, **flags: bool) -> dict:
     return {
         "exports": {
             "write_to_obsidian": enabled,
             "obsidian_vault_path": str(vault),
+            **flags,
         }
     }
 
@@ -72,10 +73,17 @@ def main() -> int:
             return_value=_settings(vault, enabled=True),
         ):
             out_path = obsidian_workspace.mirror_conversation(document, conversation)
+        check("conversation mirror is off by default", out_path is None)
+
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True, mirror_conversations=True),
+        ):
+            out_path = obsidian_workspace.mirror_conversation(document, conversation)
         out = Path(out_path)
         check("conversation markdown is written", out.exists())
-        check("document workspace folder is under Documents",
-              out.parent.parent.parent == vault / "Documents")
+        check("document workspace folder is under 01 Sources",
+              out.parent.parent.parent == vault / "01 Sources")
         check("conversation filename starts with stable id",
               out.name.startswith("conv_123 - "))
         content = out.read_text(encoding="utf-8")
@@ -83,8 +91,12 @@ def main() -> int:
         check("markdown records learning profile",
               "learning_profile: deep_learning" in content)
         check("markdown includes assistant answer", "It helps structure your reading." in content)
-        check("document metadata was written",
-              (out.parent.parent / "Metadata.md").exists())
+        # Canonical source note lives at 01 Sources/{title}.md (sibling of companion folder)
+        companion = out.parent.parent
+        canonical_note = companion.parent / f"{companion.name}.md"
+        check("source note was written", canonical_note.exists())
+        check("metadata clutter is not written",
+              not (out.parent.parent / "Metadata.md").exists())
 
         artifact = {
             "id": "art_123",
@@ -107,6 +119,8 @@ def main() -> int:
         check("artifact markdown is written", artifact_out.exists())
         check("artifact path uses artifact folder",
               artifact_out.parent.name == "Lectures")
+        check("artifact filename is human readable",
+              artifact_out.name == "Lecture One.md")
         artifact_md = artifact_out.read_text(encoding="utf-8")
         check("artifact markdown records source message",
               "  - msg_123" in artifact_md)
@@ -124,6 +138,13 @@ def main() -> int:
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault, enabled=True),
+        ):
+            memory_path = obsidian_workspace.mirror_workspace_memory(document, memory)
+        check("workspace memory mirror is off by default", memory_path is None)
+
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True, mirror_workspace_memory=True),
         ):
             memory_path = obsidian_workspace.mirror_workspace_memory(document, memory)
         memory_out = Path(memory_path)
@@ -161,6 +182,13 @@ def main() -> int:
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault, enabled=True),
+        ):
+            miss_path = obsidian_workspace.mirror_learning_trace(document, trace)
+        check("miss list mirror is off by default", miss_path is None)
+
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault, enabled=True, mirror_learning_traces=True),
         ):
             miss_path = obsidian_workspace.mirror_learning_trace(document, trace)
         miss_out = Path(miss_path)
