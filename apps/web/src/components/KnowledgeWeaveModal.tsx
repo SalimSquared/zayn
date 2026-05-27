@@ -3,6 +3,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type {
   ConversationMessage,
+  KnowledgeLinkResolution,
+  KnowledgeMissingNotePlan,
+  KnowledgeWeaveApplyMode,
   KnowledgeWeaveDestinationHint,
   KnowledgeWeaveNoteType,
   KnowledgeWeavePreviewResponse,
@@ -43,6 +46,21 @@ const DESTINATIONS: Array<{ value: KnowledgeWeaveDestinationHint; label: string 
   { value: "knowledge_bridges", label: "Knowledge Bridges" },
 ];
 
+function linkActionLabel(action: KnowledgeLinkResolution["recommended_action"]): string {
+  switch (action) {
+    case "use_existing": return "✓ exists";
+    case "create_seed_note": return "seed";
+    case "queue": return "queue";
+    case "leave_unresolved": return "unresolved";
+    case "reject": return "skip";
+    default: return action;
+  }
+}
+
+function scopeBadge(scope: string): string {
+  return scope === "global" ? "global" : scope === "document" ? "doc" : "";
+}
+
 export function KnowledgeWeaveModal({
   documentId,
   conversationId,
@@ -59,12 +77,22 @@ export function KnowledgeWeaveModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
+  const [applied, setApplied] = useState(false);
+  const [appliedFiles, setAppliedFiles] = useState<string[]>([]);
+  const [appliedSeedNotes, setAppliedSeedNotes] = useState<string[]>([]);
+  const [alreadyApplied, setAlreadyApplied] = useState(false);
+
+  // User choices for missing link actions: title → action override
+  const [linkActions, setLinkActions] = useState<Record<string, string>>({});
 
   async function generatePreview() {
     setIsLoading(true);
     setError(null);
-    setResult(null);
+    setApplied(false);
+    setAppliedFiles([]);
+    setAppliedSeedNotes([]);
+    setAlreadyApplied(false);
+    setLinkActions({});
     try {
       const response = await previewKnowledgeWeave({
         document_id: documentId,
@@ -78,6 +106,12 @@ export function KnowledgeWeaveModal({
         allow_new_link_suggestions: allowSuggestions,
       });
       setPreview(response);
+      // Pre-populate link actions from resolver recommendations
+      const defaultActions: Record<string, string> = {};
+      for (const plan of (response.missing_note_plans ?? [])) {
+        defaultActions[plan.title] = plan.note_type === "term" ? "create_seed_note" : "queue";
+      }
+      setLinkActions(defaultActions);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -85,17 +119,25 @@ export function KnowledgeWeaveModal({
     }
   }
 
-  async function apply(mode: "create_note" | "create_note_and_update_maps" | "queue_only") {
-    if (!preview) return;
+  async function applyNote(mode: KnowledgeWeaveApplyMode) {
+    if (!preview || isApplying || applied) return;
     setIsApplying(true);
     setError(null);
     try {
-      const response = await applyKnowledgeWeave(preview.plan_id, mode);
-      if (response.queued) {
-        setResult("Added to Weaving Queue.");
+      const response = await applyKnowledgeWeave(preview.plan_id, mode, {
+        missingLinkActions: linkActions,
+      });
+      if (response.already_applied) {
+        setAlreadyApplied(true);
+        setApplied(true);
+        setAppliedFiles(response.created_files ?? []);
+      } else if (response.queued) {
+        setApplied(true);
+        setAppliedFiles([]);
       } else {
-        const created = response.created_files[0] ?? "note";
-        setResult(`Created ${created}`);
+        setApplied(true);
+        setAppliedFiles([...( response.created_files ?? []), ...(response.updated_files ?? [])]);
+        setAppliedSeedNotes(response.created_seed_notes ?? []);
       }
     } catch (err) {
       setError(messageOf(err));
@@ -103,6 +145,12 @@ export function KnowledgeWeaveModal({
       setIsApplying(false);
     }
   }
+
+  const missingLinks = (preview?.resolved_links ?? []).filter(
+    (l) => !l.exists && l.recommended_action !== "reject",
+  );
+  const existingLinks = (preview?.resolved_links ?? []).filter((l) => l.exists);
+  const missingPlans = preview?.missing_note_plans ?? [];
 
   return (
     <div className="modal-scrim weave-scrim" onClick={(event) => {
@@ -163,27 +211,54 @@ export function KnowledgeWeaveModal({
           </div>
 
           {error && <div className="inline-error">{error}</div>}
-          {result && <div className="inline-success">{result}</div>}
+
+          {/* Success state */}
+          {applied && (
+            <div className="weave-success-state">
+              <div className="weave-success-header">
+                {alreadyApplied ? "⚠ Already applied" : "✓ Note created"}
+              </div>
+              {alreadyApplied && <p className="weave-success-note">This plan was already applied. No duplicate was created.</p>}
+              {appliedFiles.length > 0 && (
+                <div className="weave-created-files">
+                  {appliedFiles.map((f) => (
+                    <div key={f} className="weave-file-path">{f.split("/").slice(-2).join("/")}</div>
+                  ))}
+                </div>
+              )}
+              {appliedSeedNotes.length > 0 && (
+                <div className="weave-seed-notes">
+                  <strong>Seed notes created:</strong>
+                  {appliedSeedNotes.map((f) => (
+                    <div key={f} className="weave-file-path">{f.split("/").slice(-2).join("/")}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="weave-actions">
-            <button type="button" className="btn btn-accent" onClick={generatePreview} disabled={isLoading}>
-              {isLoading ? "Generating preview..." : "Generate Note Preview"}
+            <button type="button" className="btn btn-accent" onClick={generatePreview} disabled={isLoading || applied}>
+              {isLoading ? "Generating preview…" : "Generate Note Preview"}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {applied ? "Close" : "Cancel"}
+            </button>
           </div>
 
-          {preview && (
+          {preview && !applied && (
             <section className="weave-preview">
               <div className="weave-preview-head">
                 <div>
                   <div className="weave-kicker">{preview.note_type} · {preview.confidence}</div>
                   <h3>{preview.title}</h3>
-                  <p>{preview.destination_path}</p>
+                  <p className="weave-dest-path">{preview.destination_path}</p>
                 </div>
                 <span className={preview.validation.ok ? "status-pill ok" : "status-pill danger"}>
                   {preview.validation.ok ? "Valid" : "Needs review"}
                 </span>
               </div>
+
               {[...preview.warnings, ...preview.validation.errors].length > 0 && (
                 <div className="weave-warning-list">
                   {[...preview.warnings, ...preview.validation.errors].map((warning) => (
@@ -191,33 +266,114 @@ export function KnowledgeWeaveModal({
                   ))}
                 </div>
               )}
-              {preview.existing_links_used.length > 0 && (
-                <div className="weave-link-list">
-                  <strong>Existing links</strong>
-                  {preview.existing_links_used.map((link) => (
-                    <span key={link.path}>[[{link.title}]]</span>
-                  ))}
+
+              {/* Existing links */}
+              {existingLinks.length > 0 && (
+                <div className="weave-link-section">
+                  <strong>Existing links ({existingLinks.length})</strong>
+                  <div className="weave-link-chips">
+                    {existingLinks.map((link) => (
+                      <span key={link.raw_link} className="weave-link-chip weave-link-exists" title={link.existing_path}>
+                        [[{link.canonical_title || link.raw_link}]]
+                        {link.exists_via_alias && <em> (alias)</em>}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
-              {preview.new_link_suggestions.length > 0 && (
-                <div className="weave-link-list">
-                  <strong>Suggested notes</strong>
-                  {preview.new_link_suggestions.map((link) => (
-                    <span key={link.title}>{link.title}</span>
-                  ))}
+
+              {/* Missing links — show checkboxes for seed creation */}
+              {missingLinks.length > 0 && (
+                <div className="weave-link-section">
+                  <strong>Missing links</strong>
+                  <div className="weave-missing-links">
+                    {missingLinks.map((link) => {
+                      const action = linkActions[link.canonical_title] ?? link.recommended_action;
+                      return (
+                        <div key={link.raw_link} className="weave-missing-link-row">
+                          <label className="checkbox-line">
+                            <input
+                              type="checkbox"
+                              checked={action === "create_seed_note"}
+                              onChange={(e) => setLinkActions((prev) => ({
+                                ...prev,
+                                [link.canonical_title]: e.target.checked ? "create_seed_note" : "leave_unresolved",
+                              }))}
+                            />
+                            <span>
+                              <strong>[[{link.canonical_title || link.raw_link}]]</strong>
+                              {" "}<span className="weave-badge">{link.likely_type}</span>
+                              {" "}<span className="weave-badge weave-badge-scope">{scopeBadge(link.scope)}</span>
+                              {" "}<span className="weave-badge-action">{linkActionLabel(link.recommended_action)}</span>
+                            </span>
+                          </label>
+                          {link.suggested_path && <div className="weave-suggested-path">{link.suggested_path}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
+
+              {/* Missing note plans from DeepSeek */}
+              {missingPlans.length > 0 && missingLinks.length === 0 && (
+                <div className="weave-link-section">
+                  <strong>Suggested universal notes</strong>
+                  <div className="weave-missing-links">
+                    {missingPlans.map((plan: KnowledgeMissingNotePlan) => {
+                      const action = linkActions[plan.title] ?? (plan.note_type === "term" ? "create_seed_note" : "queue");
+                      return (
+                        <div key={plan.title} className="weave-missing-link-row">
+                          <label className="checkbox-line">
+                            <input
+                              type="checkbox"
+                              checked={action === "create_seed_note"}
+                              onChange={(e) => setLinkActions((prev) => ({
+                                ...prev,
+                                [plan.title]: e.target.checked ? "create_seed_note" : "queue",
+                              }))}
+                            />
+                            <span>
+                              <strong>{plan.title}</strong>
+                              {" "}<span className="weave-badge">{plan.note_type}</span>
+                              {" "}<span className="weave-badge weave-badge-scope">{plan.scope}</span>
+                            </span>
+                          </label>
+                          {plan.path && <div className="weave-suggested-path">{plan.path}</div>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="weave-markdown-preview">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{preview.markdown}</ReactMarkdown>
               </div>
+
               <div className="weave-actions">
-                <button type="button" className="btn btn-accent" onClick={() => apply("create_note")} disabled={isApplying || !preview.validation.ok}>
-                  Create Note
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => void applyNote("create_note")}
+                  disabled={isApplying || applied || !preview.validation.ok}
+                >
+                  {isApplying ? "Creating…" : "Create Note"}
                 </button>
-                <button type="button" className="btn" onClick={() => apply("create_note_and_update_maps")} disabled={isApplying || !preview.validation.ok}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void applyNote("create_note_and_update_maps")}
+                  disabled={isApplying || applied || !preview.validation.ok}
+                >
                   Create + Update Maps
                 </button>
-                <button type="button" className="btn btn-ghost" onClick={() => apply("queue_only")} disabled={isApplying}>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void applyNote("queue_only")}
+                  disabled={isApplying || applied}
+                >
                   Add to Weaving Queue
                 </button>
               </div>

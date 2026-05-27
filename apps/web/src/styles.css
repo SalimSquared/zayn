@@ -1475,6 +1475,111 @@ p {
   line-height: 1.6;
   margin: 12px 0;
 }
+.weave-dest-path {
+  margin: 4px 0 0;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+.weave-success-state {
+  border: 1px solid rgba(127, 180, 109, 0.35);
+  background: rgba(127, 180, 109, 0.07);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.weave-success-header {
+  font-weight: 600;
+  color: var(--green, #7fa86d);
+  margin-bottom: 6px;
+}
+.weave-success-note {
+  color: var(--text-soft);
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.weave-created-files,
+.weave-seed-notes {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.weave-seed-notes strong {
+  display: block;
+  font-size: 12px;
+  color: var(--text-soft);
+  margin-bottom: 2px;
+}
+.weave-file-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  background: rgba(0,0,0,0.2);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+.weave-link-section {
+  margin: 10px 0;
+  display: grid;
+  gap: 8px;
+}
+.weave-link-section > strong {
+  font-size: 12px;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.weave-link-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.weave-link-chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 12px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.weave-link-chip.weave-link-exists {
+  border-color: rgba(127, 180, 109, 0.4);
+  color: var(--text-soft);
+}
+.weave-missing-links {
+  display: grid;
+  gap: 6px;
+}
+.weave-missing-link-row {
+  display: grid;
+  gap: 2px;
+}
+.weave-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  background: rgba(184, 145, 85, 0.15);
+  color: var(--gold-deep);
+  border: 1px solid rgba(184, 145, 85, 0.25);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.weave-badge-scope {
+  background: rgba(100, 120, 200, 0.12);
+  color: #8898cc;
+  border-color: rgba(100, 120, 200, 0.25);
+}
+.weave-badge-action {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.weave-suggested-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-faint);
+  padding-left: 24px;
+}
 
 /* a workspace section card */
 .ws-card {

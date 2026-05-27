@@ -76,6 +76,7 @@ import type {
   ZaynActionType,
   MorningBriefingResponse,
   ObsidianSearchResponse,
+  ObsidianCleanupResponse,
   KnowledgeWeaveApplyMode,
   KnowledgeWeaveApplyResponse,
   KnowledgeWeavePreviewResponse,
@@ -305,17 +306,33 @@ export function previewKnowledgeWeave(
 export function applyKnowledgeWeave(
   planId: string,
   applyMode: KnowledgeWeaveApplyMode,
+  options: { missingLinkActions?: Record<string, string>; confirmOverwrite?: boolean } = {},
 ): Promise<KnowledgeWeaveApplyResponse> {
   return request<KnowledgeWeaveApplyResponse>("/knowledge-weaving/apply", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan_id: planId, apply_mode: applyMode }),
+    body: JSON.stringify({
+      plan_id: planId,
+      apply_mode: applyMode,
+      missing_link_actions: options.missingLinkActions ?? {},
+      confirm_overwrite: options.confirmOverwrite ?? false,
+    }),
   });
 }
 
 export function testKnowledgeWeavingSettings(): Promise<TestSettingsResponse> {
   return request<TestSettingsResponse>("/settings/test-knowledge-weaving", {
     method: "POST",
+  });
+}
+
+export function cleanupGeneratedObsidian(
+  dryRun = true,
+): Promise<ObsidianCleanupResponse> {
+  return request<ObsidianCleanupResponse>("/settings/obsidian/cleanup-generated", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dry_run: dryRun }),
   });
 }
 

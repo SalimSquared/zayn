@@ -794,6 +794,31 @@ export interface KnowledgeWeavePreviewResponse {
   warnings: string[];
   confidence: string;
   candidate_notes: KnowledgeWeaveCandidate[];
+  resolved_links: KnowledgeLinkResolution[];
+  missing_note_plans: KnowledgeMissingNotePlan[];
+}
+
+export interface KnowledgeLinkResolution {
+  raw_link: string;
+  canonical_title: string;
+  exists: boolean;
+  exists_via_alias: boolean;
+  existing_path: string;
+  likely_type: string;
+  scope: "global" | "document" | "unknown";
+  importance: "low" | "medium" | "high";
+  recommended_action: "use_existing" | "create_seed_note" | "queue" | "leave_unresolved" | "reject";
+  suggested_path: string;
+  reason: string;
+}
+
+export interface KnowledgeMissingNotePlan {
+  title: string;
+  note_type: string;
+  scope: "global" | "document";
+  path: string;
+  seed_markdown: string;
+  aliases: string[];
 }
 
 export type KnowledgeWeaveApplyMode = "create_note" | "create_note_and_update_maps" | "queue_only";
@@ -804,7 +829,9 @@ export interface KnowledgeWeaveApplyResponse {
   apply_mode: KnowledgeWeaveApplyMode;
   created_files: string[];
   updated_files: string[];
+  created_seed_notes: string[];
   queued: boolean;
+  already_applied: boolean;
   warnings: string[];
 }
 
@@ -1072,7 +1099,23 @@ export interface LocalSettings {
     obsidian_root_folder: string;
     write_to_obsidian: boolean;
     overwrite_existing: boolean;
+    mirror_internal_to_obsidian?: boolean;
+    mirror_conversations?: boolean;
+    mirror_workspace_memory?: boolean;
+    mirror_activity?: boolean;
+    mirror_tasks?: boolean;
+    mirror_learning_traces?: boolean;
+    mirror_weaving_queue?: boolean;
   };
+}
+
+export interface ObsidianCleanupResponse {
+  status: string;
+  dry_run?: boolean;
+  archive_root?: string;
+  candidates?: string[];
+  moved?: Array<{ from: string; to: string }>;
+  message?: string;
 }
 
 export interface TestSettingsResponse {
