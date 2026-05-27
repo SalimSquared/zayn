@@ -11,6 +11,13 @@ export type BackendStatus =
 /** PDF parser backend chosen at import time. */
 export type ParserChoice = "pymupdf" | "docling" | "mistral_ocr" | "auto";
 
+export interface OcrCropMargins {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface HealthResponse {
   status: string;
   app: string;
@@ -78,6 +85,7 @@ export interface DocumentSection {
   block_count: number;
   error_message?: string | null;
   extracted_json_path: string;
+  ocr_crop_margins?: OcrCropMargins;
   created_at: string;
   updated_at: string;
 }
@@ -700,6 +708,106 @@ export interface ObsidianSearchResponse {
   results: ObsidianSearchResult[];
 }
 
+export type KnowledgeWeaveNoteType =
+  | "auto"
+  | "source_note"
+  | "reading_map"
+  | "source_glossary"
+  | "concept_note"
+  | "claim_note"
+  | "question_note"
+  | "bridge_note"
+  | "term_note"
+  | "conversation_distillation"
+  | "highlight_note";
+
+export type KnowledgeWeaveDestinationHint =
+  | "auto"
+  | "document_notes"
+  | "document_glossary"
+  | "knowledge_concepts"
+  | "knowledge_claims"
+  | "knowledge_questions"
+  | "knowledge_bridges";
+
+export interface KnowledgeWeaveRequest {
+  document_id?: string | null;
+  conversation_id?: string | null;
+  message_id?: string | null;
+  selected_context?: ReaderSelection | null;
+  user_note?: string;
+  note_type_hint?: KnowledgeWeaveNoteType;
+  destination_hint?: KnowledgeWeaveDestinationHint;
+  include_vault_candidates?: boolean;
+  allow_new_link_suggestions?: boolean;
+}
+
+export interface KnowledgeWeaveLink {
+  title: string;
+  path: string;
+  reason?: string;
+}
+
+export interface KnowledgeWeaveSuggestion {
+  title: string;
+  suggested_type: string;
+  reason?: string;
+}
+
+export interface KnowledgeWeaveUpdate {
+  target: string;
+  managed_section: string;
+  operation: string;
+  content: string;
+}
+
+export interface KnowledgeWeaveValidation {
+  ok: boolean;
+  warnings: string[];
+  errors: string[];
+}
+
+export interface KnowledgeWeaveCandidate {
+  title: string;
+  path: string;
+  note_type?: string | null;
+  excerpt: string;
+  reason: string;
+  score: number;
+  exists: boolean;
+}
+
+export interface KnowledgeWeavePreviewResponse {
+  status: string;
+  plan_id: string;
+  document_id?: string | null;
+  conversation_id?: string | null;
+  message_id?: string | null;
+  note_type: string;
+  title: string;
+  destination_path: string;
+  markdown: string;
+  existing_links_used: KnowledgeWeaveLink[];
+  new_link_suggestions: KnowledgeWeaveSuggestion[];
+  proposed_updates: Record<string, KnowledgeWeaveUpdate[]>;
+  validation: KnowledgeWeaveValidation;
+  warnings: string[];
+  confidence: string;
+  candidate_notes: KnowledgeWeaveCandidate[];
+}
+
+export type KnowledgeWeaveApplyMode = "create_note" | "create_note_and_update_maps" | "queue_only";
+
+export interface KnowledgeWeaveApplyResponse {
+  status: string;
+  plan_id: string;
+  apply_mode: KnowledgeWeaveApplyMode;
+  created_files: string[];
+  updated_files: string[];
+  queued: boolean;
+  warnings: string[];
+}
+
 export interface ConversationMessage {
   id: string;
   conversation_id: string;
@@ -920,6 +1028,17 @@ export interface LocalSettings {
     api_key_configured?: boolean;
     enabled: boolean;
     model: string;
+  };
+  knowledge_weaving: {
+    enabled: boolean;
+    deepseek_api_key?: string;
+    deepseek_api_key_configured?: boolean;
+    deepseek_base_url: string;
+    deepseek_model: string;
+    temperature: number;
+    max_context_chars: number;
+    auto_global_notes: boolean;
+    require_preview: boolean;
   };
   learning_profiles: {
     default_learning_profile: LearningProfileId;

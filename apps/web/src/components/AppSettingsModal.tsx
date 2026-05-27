@@ -27,6 +27,7 @@ import {
   testLlmSettings,
   testDoclingSettings,
   testMistralOcrSettings,
+  testKnowledgeWeavingSettings,
   testExportPath,
 } from "../api/client";
 import { messageOf } from "../format";
@@ -164,6 +165,7 @@ export function AppSettingsModal({
   const [testMistralResult, setTestMistralResult] = useState<string | null>(
     null,
   );
+  const [testWeavingResult, setTestWeavingResult] = useState<string | null>(null);
   const [testTtsResult, setTestTtsResult] = useState<string | null>(null);
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
@@ -195,6 +197,7 @@ export function AppSettingsModal({
       setLlmErrorDetails(null);
       setTestDoclingResult(null);
       setTestMistralResult(null);
+      setTestWeavingResult(null);
       setTestTtsResult(null);
       setTestExportResult(null);
       setTtsStatus(null);
@@ -250,6 +253,12 @@ export function AppSettingsModal({
       delete payload.mistral_ocr.api_key_configured;
       if (!payload.mistral_ocr.api_key) {
         delete payload.mistral_ocr.api_key;
+      }
+    }
+    if (payload.knowledge_weaving) {
+      delete payload.knowledge_weaving.deepseek_api_key_configured;
+      if (!payload.knowledge_weaving.deepseek_api_key) {
+        delete payload.knowledge_weaving.deepseek_api_key;
       }
     }
 
@@ -323,6 +332,20 @@ export function AppSettingsModal({
       }
     } catch (err) {
       setTestMistralResult("❌ " + messageOf(err));
+    }
+  }
+
+  async function handleTestKnowledgeWeaving() {
+    try {
+      setTestWeavingResult("Testing…");
+      const res = await testKnowledgeWeavingSettings();
+      if (res.status === "ok") {
+        setTestWeavingResult("✅ DeepSeek Knowledge Weaving is ready.");
+      } else {
+        setTestWeavingResult("❌ " + (res.message ?? res.detail ?? "DeepSeek is not ready."));
+      }
+    } catch (err) {
+      setTestWeavingResult("❌ " + messageOf(err));
     }
   }
 
@@ -733,6 +756,141 @@ export function AppSettingsModal({
                   >
                     Copy error details
                   </button>
+                )}
+              </div>
+            </section>
+
+            {/* Knowledge Weaving */}
+            <section className="settings-section">
+              <h3 className="settings-section-title">
+                AI · Knowledge Weaving
+              </h3>
+              <p className="settings-help">
+                Knowledge Weaving uses DeepSeek as a structured synthesis
+                worker to turn selected passages and Zayn answers into clean,
+                connected Obsidian notes. Zayn always previews before writing.
+              </p>
+              <label className="settings-toggle">
+                <input
+                  type="checkbox"
+                  checked={settings.knowledge_weaving?.enabled ?? false}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      knowledge_weaving: {
+                        ...settings.knowledge_weaving,
+                        enabled: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Enable Knowledge Weaving</span>
+              </label>
+              <div className="settings-grid">
+                <label className="settings-field">
+                  <span className="field-label">
+                    DeepSeek API Key
+                    {settings.knowledge_weaving?.deepseek_api_key_configured && (
+                      <span className="field-badge">Configured</span>
+                    )}
+                  </span>
+                  <input
+                    type="password"
+                    className="field"
+                    placeholder={
+                      settings.knowledge_weaving?.deepseek_api_key_configured
+                        ? "•••••••• (leave blank to keep existing)"
+                        : "Enter DeepSeek API key"
+                    }
+                    value={settings.knowledge_weaving?.deepseek_api_key || ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        knowledge_weaving: {
+                          ...settings.knowledge_weaving,
+                          deepseek_api_key: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">DeepSeek model</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.knowledge_weaving?.deepseek_model ?? "deepseek-chat"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        knowledge_weaving: {
+                          ...settings.knowledge_weaving,
+                          deepseek_model: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">DeepSeek base URL</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.knowledge_weaving?.deepseek_base_url ?? "https://api.deepseek.com/v1"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        knowledge_weaving: {
+                          ...settings.knowledge_weaving,
+                          deepseek_base_url: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <label className="checkbox-line">
+                <input
+                  type="checkbox"
+                  checked={settings.knowledge_weaving?.require_preview ?? true}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      knowledge_weaving: {
+                        ...settings.knowledge_weaving,
+                        require_preview: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Require preview before writing</span>
+              </label>
+              <label className="checkbox-line">
+                <input
+                  type="checkbox"
+                  checked={settings.knowledge_weaving?.auto_global_notes ?? false}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      knowledge_weaving: {
+                        ...settings.knowledge_weaving,
+                        auto_global_notes: e.target.checked,
+                      },
+                    })
+                  }
+                />
+                <span>Allow automatic global knowledge notes</span>
+              </label>
+              <div className="test-line">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleTestKnowledgeWeaving}
+                >
+                  Test DeepSeek
+                </button>
+                {testWeavingResult && (
+                  <span className="test-result">{testWeavingResult}</span>
                 )}
               </div>
             </section>

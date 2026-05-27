@@ -48,6 +48,7 @@ def parse_pdf(
     parser: str = PARSER_PYMUPDF,
     page_start: int | None = None,
     page_end: int | None = None,
+    crop_margins: dict | None = None,
 ) -> dict:
     """Parse a PDF with the chosen backend.
 
@@ -81,6 +82,7 @@ def parse_pdf(
             pdf_path,
             page_start=page_start,
             page_end=page_end,
+            crop_margins=crop_margins,
         )
 
     # auto: fast PyMuPDF first; escalate to Docling only if the result looks

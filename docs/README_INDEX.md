@@ -36,6 +36,7 @@ Agents should read the documents in this order:
 9. `DEV_WORKFLOW.md`
 10. `MAC_PACKAGING.md`
 11. `TTS_PERFORMANCE.md`
+12. `KNOWLEDGE_WEAVING.md`
 
 ## Core build decision
 

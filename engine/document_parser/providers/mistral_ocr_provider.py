@@ -145,6 +145,7 @@ def create_page_range_pdf(
     *,
     page_start: int | None = None,
     page_end: int | None = None,
+    crop_margins: dict[str, Any] | None = None,
 ) -> tuple[Path, int, int, int]:
     """Create a temporary PDF containing only the requested 1-based page range."""
     pdf_path = Path(pdf_path)
@@ -155,6 +156,10 @@ def create_page_range_pdf(
         temp = pymupdf.open()
         try:
             temp.insert_pdf(source, from_page=start - 1, to_page=end - 1)
+            margins = normalize_crop_margins(crop_margins)
+            if any(margins.values()):
+                for page in temp:
+                    _apply_crop_margins(page, margins)
             handle = tempfile.NamedTemporaryFile(
                 suffix=f"__pages_{start}_{end}.pdf",
                 prefix="zayn_mistral_ocr_",
@@ -172,6 +177,42 @@ def create_page_range_pdf(
         raise
     finally:
         source.close()
+
+
+def normalize_crop_margins(crop_margins: dict[str, Any] | None) -> dict[str, float]:
+    """Return bounded top/bottom/left/right crop percentages."""
+    raw = crop_margins or {}
+    normalized: dict[str, float] = {}
+    for key in ("top", "bottom", "left", "right"):
+        try:
+            value = float(raw.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            value = 0.0
+        normalized[key] = min(45.0, max(0.0, value))
+
+    if normalized["top"] + normalized["bottom"] > 80:
+        scale = 80 / (normalized["top"] + normalized["bottom"])
+        normalized["top"] = round(normalized["top"] * scale, 2)
+        normalized["bottom"] = round(normalized["bottom"] * scale, 2)
+    if normalized["left"] + normalized["right"] > 80:
+        scale = 80 / (normalized["left"] + normalized["right"])
+        normalized["left"] = round(normalized["left"] * scale, 2)
+        normalized["right"] = round(normalized["right"] * scale, 2)
+    return normalized
+
+
+def _apply_crop_margins(page: Any, margins: dict[str, float]) -> None:
+    rect = page.rect
+    width = float(rect.width)
+    height = float(rect.height)
+    crop = pymupdf.Rect(
+        rect.x0 + width * margins["left"] / 100,
+        rect.y0 + height * margins["top"] / 100,
+        rect.x1 - width * margins["right"] / 100,
+        rect.y1 - height * margins["bottom"] / 100,
+    )
+    if crop.width > 24 and crop.height > 24:
+        page.set_cropbox(crop)
 
 
 def _ocr_pages(response: dict[str, Any]) -> list[dict[str, Any]]:
@@ -252,6 +293,7 @@ def mistral_response_to_zayn_json(
     original_page_end: int,
     original_page_count: int,
     model: str,
+    crop_margins: dict[str, float] | None = None,
 ) -> dict:
     """Convert Mistral OCR markdown pages into Zayn's canonical schema."""
     pages: list[Page] = []
@@ -318,6 +360,8 @@ def mistral_response_to_zayn_json(
     parsed["document"]["page_end"] = original_page_end
     parsed["document"]["pages_processed"] = processed_pages
     parsed["document"]["estimated_cost_usd"] = estimate_cost_usd(processed_pages)
+    if crop_margins:
+        parsed["document"]["ocr_crop_margins"] = crop_margins
     return parsed
 
 
@@ -325,6 +369,7 @@ def parse_pdf_to_document_json_mistral(
     pdf_path: str | Path,
     page_start: int | None = None,
     page_end: int | None = None,
+    crop_margins: dict[str, Any] | None = None,
 ) -> dict:
     """Run Mistral OCR on an explicit PDF page range and return Zayn JSON."""
     if not is_configured():
@@ -336,10 +381,12 @@ def parse_pdf_to_document_json_mistral(
         raise ParserUnavailableError("The mistralai Python package is not installed or is incomplete.") from exc
 
     pdf_path = Path(pdf_path)
+    normalized_margins = normalize_crop_margins(crop_margins)
     temp_pdf, start, end, original_page_count = create_page_range_pdf(
         pdf_path,
         page_start=page_start,
         page_end=page_end,
+        crop_margins=normalized_margins,
     )
     uploaded_id: str | None = None
     try:
@@ -367,6 +414,7 @@ def parse_pdf_to_document_json_mistral(
             original_page_end=end,
             original_page_count=original_page_count,
             model=model_name(),
+            crop_margins=normalized_margins,
         )
     except ParserUnavailableError:
         raise

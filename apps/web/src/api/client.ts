@@ -16,6 +16,7 @@ import type {
   HealthResponse,
   ImportDocumentResponse,
   ParserChoice,
+  OcrCropMargins,
   ParserStatusResponse,
   CloudParseEstimateResponse,
   DocumentAuditResponse,
@@ -75,6 +76,10 @@ import type {
   ZaynActionType,
   MorningBriefingResponse,
   ObsidianSearchResponse,
+  KnowledgeWeaveApplyMode,
+  KnowledgeWeaveApplyResponse,
+  KnowledgeWeavePreviewResponse,
+  KnowledgeWeaveRequest,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -192,6 +197,7 @@ export function parseDocumentSection(
   sectionId: string,
   parser?: ParserChoice,
   confirmCloudCost = false,
+  cropMargins?: OcrCropMargins,
 ): Promise<SectionParseResponse> {
   return request<SectionParseResponse>(
     `/documents/${encodeURIComponent(documentId)}/sections/${encodeURIComponent(sectionId)}/parse`,
@@ -201,9 +207,18 @@ export function parseDocumentSection(
       body: JSON.stringify({
         ...(parser ? { parser } : {}),
         ...(confirmCloudCost ? { confirm_cloud_cost: true } : {}),
+        ...(cropMargins ? { crop_margins: cropMargins } : {}),
       }),
     },
   );
+}
+
+export function documentPagePreviewUrl(
+  documentId: string,
+  pageNumber: number,
+  width = 1100,
+): string {
+  return `${API_BASE}/documents/${encodeURIComponent(documentId)}/preview/page/${pageNumber}?width=${width}`;
 }
 
 export function prepareFullDocument(
@@ -274,6 +289,33 @@ export function runTtsBenchmark(
       voice_profile: "zayn",
       ...payload,
     }),
+  });
+}
+
+export function previewKnowledgeWeave(
+  payload: KnowledgeWeaveRequest,
+): Promise<KnowledgeWeavePreviewResponse> {
+  return request<KnowledgeWeavePreviewResponse>("/knowledge-weaving/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function applyKnowledgeWeave(
+  planId: string,
+  applyMode: KnowledgeWeaveApplyMode,
+): Promise<KnowledgeWeaveApplyResponse> {
+  return request<KnowledgeWeaveApplyResponse>("/knowledge-weaving/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan_id: planId, apply_mode: applyMode }),
+  });
+}
+
+export function testKnowledgeWeavingSettings(): Promise<TestSettingsResponse> {
+  return request<TestSettingsResponse>("/settings/test-knowledge-weaving", {
+    method: "POST",
   });
 }
 

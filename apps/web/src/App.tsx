@@ -3,6 +3,7 @@ import {
   applyDocumentFilters,
   askDocument,
   deleteDocument,
+  documentPagePreviewUrl,
   estimateCloudParse,
   getDocumentAudit,
   getDocumentFilters,
@@ -35,6 +36,7 @@ import {
   type Highlight,
   type ParserChoice,
   type ParserStatusResponse,
+  type OcrCropMargins,
   type ReaderSelection,
   type Segment,
 } from "./types";
@@ -65,11 +67,20 @@ type CloudParseRequest = {
   scope: "section" | "full_document";
   estimate: CloudParseEstimateResponse;
   section?: DocumentSection | null;
+  cropMargins: OcrCropMargins;
+  previewPage: number;
 };
 
 const DOCUMENT_TOOL_TITLES: Record<DocumentTool, string> = {
   reading_setup: "Reading Setup",
   notebook: "Notebook",
+};
+
+const DEFAULT_OCR_CROP_MARGINS: OcrCropMargins = {
+  top: 0,
+  bottom: 0,
+  left: 0,
+  right: 0,
 };
 
 function skipReasonSummary(reasons: Record<string, number>): string {
@@ -347,6 +358,8 @@ export default function App() {
               scope: "section",
               estimate,
               section: firstSection,
+              cropMargins: DEFAULT_OCR_CROP_MARGINS,
+              previewPage: estimate.page_start,
             });
           }
         }
@@ -576,6 +589,8 @@ export default function App() {
         scope: "section",
         estimate,
         section: activeSection,
+        cropMargins: activeSection.ocr_crop_margins ?? DEFAULT_OCR_CROP_MARGINS,
+        previewPage: estimate.page_start,
       });
     } catch (error) {
       setErrorMessage(messageOf(error));
@@ -597,6 +612,8 @@ export default function App() {
         scope: "full_document",
         estimate,
         section: null,
+        cropMargins: DEFAULT_OCR_CROP_MARGINS,
+        previewPage: estimate.page_start,
       });
     } catch (error) {
       setErrorMessage(messageOf(error));
@@ -625,6 +642,7 @@ export default function App() {
           section.section_id,
           "mistral_ocr",
           true,
+          cloudParseRequest.cropMargins,
         );
       }
 
@@ -647,6 +665,30 @@ export default function App() {
       setIsCloudParsing(false);
     }
   }, [cloudParseRequest, sections]);
+
+  const updateCloudParseMargin = useCallback((key: keyof OcrCropMargins, value: number) => {
+    setCloudParseRequest((current) => {
+      if (!current) return current;
+      const nextValue = Number.isFinite(value) ? Math.min(45, Math.max(0, value)) : 0;
+      return {
+        ...current,
+        cropMargins: {
+          ...current.cropMargins,
+          [key]: nextValue,
+        },
+      };
+    });
+  }, []);
+
+  const moveCloudPreviewPage = useCallback((direction: -1 | 1) => {
+    setCloudParseRequest((current) => {
+      if (!current) return current;
+      const start = current.estimate.page_start;
+      const end = current.estimate.page_end;
+      const next = Math.min(end, Math.max(start, current.previewPage + direction));
+      return { ...current, previewPage: next };
+    });
+  }, []);
 
   const applyRecommendedCleanup = useCallback(async () => {
     if (!selectedDocumentId) return;
@@ -835,9 +877,9 @@ export default function App() {
           >
             <header className="modal-head">
               <div>
-                <div className="modal-title">Parse with Mistral OCR</div>
+                <div className="modal-title">Preview Mistral OCR margins</div>
                 <div className="document-tool-subtitle">
-                  Cloud Advanced sends only the selected PDF pages to Mistral.
+                  Crop headers, page numbers, and footer noise before cloud OCR.
                 </div>
               </div>
               <button
@@ -851,21 +893,85 @@ export default function App() {
               </button>
             </header>
             <div className="modal-body">
-              <div className="parser-note">
-                <strong>
-                  {cloudParseRequest.scope === "full_document"
-                    ? "Full document"
-                    : `Pages ${cloudParseRequest.estimate.page_start}-${cloudParseRequest.estimate.page_end}`}
-                </strong>
-                <span>
-                  {cloudParseRequest.estimate.pages} page
-                  {cloudParseRequest.estimate.pages === 1 ? "" : "s"} · estimated cost $
-                  {cloudParseRequest.estimate.estimated_cost_usd.toFixed(4)}
-                </span>
-                <span>
-                  Zayn asks before every paid cloud parse. The full document
-                  option processes section by section, never as one giant upload.
-                </span>
+              <div className="ocr-preview-layout">
+                <div className="ocr-preview-controls">
+                  <div className="parser-note">
+                    <strong>
+                      {cloudParseRequest.scope === "full_document"
+                        ? "Full document"
+                        : `Pages ${cloudParseRequest.estimate.page_start}-${cloudParseRequest.estimate.page_end}`}
+                    </strong>
+                    <span>
+                      {cloudParseRequest.estimate.pages} page
+                      {cloudParseRequest.estimate.pages === 1 ? "" : "s"} · estimated cost $
+                      {cloudParseRequest.estimate.estimated_cost_usd.toFixed(4)}
+                    </span>
+                    <span>
+                      Text outside the red margin box will be removed before
+                      Mistral OCR sees the page.
+                    </span>
+                  </div>
+                  <div className="ocr-margin-grid">
+                    {(["top", "bottom", "left", "right"] as Array<keyof OcrCropMargins>).map((key) => (
+                      <label className="ocr-margin-field" key={key}>
+                        <span>{key[0].toUpperCase() + key.slice(1)}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={45}
+                          step={1}
+                          value={cloudParseRequest.cropMargins[key]}
+                          onChange={(event) =>
+                            updateCloudParseMargin(key, Number(event.target.value))}
+                          disabled={isCloudParsing}
+                        />
+                        <small>%</small>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="ocr-page-preview">
+                  <div className="ocr-page-frame">
+                    <img
+                      src={documentPagePreviewUrl(
+                        cloudParseRequest.documentId,
+                        cloudParseRequest.previewPage,
+                      )}
+                      alt={`PDF page ${cloudParseRequest.previewPage}`}
+                    />
+                    <div
+                      className="ocr-margin-box"
+                      style={{
+                        top: `${cloudParseRequest.cropMargins.top}%`,
+                        bottom: `${cloudParseRequest.cropMargins.bottom}%`,
+                        left: `${cloudParseRequest.cropMargins.left}%`,
+                        right: `${cloudParseRequest.cropMargins.right}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="ocr-page-nav">
+                    <button
+                      type="button"
+                      className="reader-tool-btn"
+                      onClick={() => moveCloudPreviewPage(-1)}
+                      disabled={isCloudParsing || cloudParseRequest.previewPage <= cloudParseRequest.estimate.page_start}
+                    >
+                      Previous
+                    </button>
+                    <span>
+                      Page {cloudParseRequest.previewPage} / {cloudParseRequest.estimate.page_end}
+                    </span>
+                    <button
+                      type="button"
+                      className="reader-tool-btn"
+                      onClick={() => moveCloudPreviewPage(1)}
+                      disabled={isCloudParsing || cloudParseRequest.previewPage >= cloudParseRequest.estimate.page_end}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="modal-actions">
                 <button
@@ -882,7 +988,7 @@ export default function App() {
                   onClick={runConfirmedMistralParse}
                   disabled={isCloudParsing}
                 >
-                  {isCloudParsing ? "Parsing…" : "Parse with Mistral"}
+                  {isCloudParsing ? "Parsing…" : "Approve margins & OCR"}
                 </button>
               </div>
             </div>

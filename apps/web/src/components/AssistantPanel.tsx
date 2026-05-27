@@ -3,7 +3,7 @@
 // the Workspace panel; a document is always selected here.
 
 import { useState, useRef, useEffect } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type {
@@ -48,6 +48,7 @@ import {
 } from "../api/client";
 import { messageOf } from "../format";
 import { TaskComposerModal, type TaskComposerInitial } from "./TaskComposerModal";
+import { KnowledgeWeaveModal } from "./KnowledgeWeaveModal";
 
 interface AssistantPanelProps {
   documentId: string | null;
@@ -195,10 +196,13 @@ export function AssistantPanel({
   const [messageAudio, setMessageAudio] = useState<
     Record<string, { response?: MessageTtsResponse; loading?: boolean; error?: string; playing?: boolean }>
   >({});
-  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<Record<string, string>>({});
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [weaveMessage, setWeaveMessage] = useState<ConversationMessage | null>(null);
+  const [isWeavingSelection, setIsWeavingSelection] = useState(false);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageAudioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
   const detailsMenuRef = useRef<HTMLDetailsElement>(null);
@@ -260,6 +264,12 @@ export function AssistantPanel({
     }, 2200);
     return () => window.clearInterval(timer);
   }, [isAsking]);
+
+  useEffect(() => {
+    if (error && errorRef.current) {
+      errorRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [error]);
 
   // Auto-prepare TTS for the most recent assistant message once Zayn finishes responding.
   useEffect(() => {
@@ -460,6 +470,22 @@ export function AssistantPanel({
     }
   }
 
+  function setActionFeedbackFor(messageId: string, label: string) {
+    setActionFeedback((current) => ({ ...current, [messageId]: label }));
+    window.setTimeout(() => {
+      setActionFeedback((current) => {
+        const next = { ...current };
+        delete next[messageId];
+        return next;
+      });
+    }, 2500);
+  }
+
+  function closeMessageMenu(e: MouseEvent) {
+    const details = (e.currentTarget as HTMLElement).closest("details");
+    if (details) (details as HTMLDetailsElement).open = false;
+  }
+
   function artifactTitleFromMessage(message: ConversationMessage, fallback: string): string {
     const firstLine = message.content
       .split("\n")
@@ -472,7 +498,10 @@ export function AssistantPanel({
     message: ConversationMessage,
     type: ArtifactType,
   ) {
-    if (!documentId || !activeConversationId) return;
+    if (!documentId || !activeConversationId) {
+      setError("Open a document first to use this action.");
+      return;
+    }
     setError(null);
     try {
       const result = await createArtifactFromConversation(documentId, {
@@ -490,6 +519,7 @@ export function AssistantPanel({
         ...current,
         [message.id]: result.artifact,
       }));
+      setActionFeedbackFor(message.id, type === "note" ? "Saved as Note ✓" : "Saved as Artifact ✓");
     } catch (err) {
       setError(messageOf(err));
       if (err instanceof ApiError) {
@@ -499,7 +529,10 @@ export function AssistantPanel({
   }
 
   async function saveAssistantMessageAsWeakPoint(message: ConversationMessage) {
-    if (!documentId || !activeConversationId) return;
+    if (!documentId || !activeConversationId) {
+      setError("Open a document first to use this action.");
+      return;
+    }
     setError(null);
     try {
       const title = artifactTitleFromMessage(message, "Weak point");
@@ -516,6 +549,7 @@ export function AssistantPanel({
         ...current,
         [message.id]: result.weak_point,
       }));
+      setActionFeedbackFor(message.id, "Saved as Weak Point ✓");
     } catch (err) {
       setError(messageOf(err));
       if (err instanceof ApiError) {
@@ -525,7 +559,10 @@ export function AssistantPanel({
   }
 
   async function makeDrillFromAssistantMessage(message: ConversationMessage) {
-    if (!documentId) return;
+    if (!documentId) {
+      setError("Open a document first to use this action.");
+      return;
+    }
     setError(null);
     try {
       const title = artifactTitleFromMessage(message, "Zayn response");
@@ -537,6 +574,7 @@ export function AssistantPanel({
         ...current,
         [message.id]: result.drill_item,
       }));
+      setActionFeedbackFor(message.id, "Drill queued ✓");
     } catch (err) {
       setError(messageOf(err));
       if (err instanceof ApiError) {
@@ -550,7 +588,10 @@ export function AssistantPanel({
   }
 
   function createTaskFromMessage(message: ConversationMessage, kind: "task" | "follow_up") {
-    if (!documentId) return;
+    if (!documentId) {
+      setError("Open a document first to use this action.");
+      return;
+    }
     const title = titleFromMessage(
       message,
       kind === "follow_up" ? "Follow up from Zayn" : "Task from Zayn",
@@ -910,7 +951,7 @@ export function AssistantPanel({
       </div>
 
       {error && (
-        <div className="zayn-inline-error">
+        <div className="zayn-inline-error" ref={errorRef}>
           <div>{error}</div>
           <div className="ws-note">
             Check Settings → Assistant and use Test connection.
@@ -1111,13 +1152,13 @@ export function AssistantPanel({
                 <div className="zayn-menu-popover message-menu-popover">
                   <button
                     type="button"
-                    onClick={() => createTaskFromMessage(msg, "task")}
+                    onClick={(e) => { closeMessageMenu(e); createTaskFromMessage(msg, "task"); }}
                   >
                     Create task
                   </button>
                   <button
                     type="button"
-                    onClick={() => createTaskFromMessage(msg, "follow_up")}
+                    onClick={(e) => { closeMessageMenu(e); createTaskFromMessage(msg, "follow_up"); }}
                   >
                     Create follow-up
                   </button>
@@ -1125,33 +1166,40 @@ export function AssistantPanel({
                     <>
                       <button
                         type="button"
-                        onClick={() => saveAssistantMessageAsArtifact(msg, "note")}
+                        onClick={(e) => { closeMessageMenu(e); void saveAssistantMessageAsArtifact(msg, "note"); }}
                       >
                         Save as Note
                       </button>
                       <button
                         type="button"
-                        onClick={() => saveAssistantMessageAsArtifact(msg, "other")}
+                        onClick={(e) => { closeMessageMenu(e); void saveAssistantMessageAsArtifact(msg, "other"); }}
                       >
                         Save as Artifact
                       </button>
                       <button
                         type="button"
-                        onClick={() => saveAssistantMessageAsWeakPoint(msg)}
+                        onClick={(e) => { closeMessageMenu(e); void saveAssistantMessageAsWeakPoint(msg); }}
                       >
                         Save as Weak Point
                       </button>
                       <button
                         type="button"
-                        onClick={() => makeDrillFromAssistantMessage(msg)}
+                        onClick={(e) => { closeMessageMenu(e); void makeDrillFromAssistantMessage(msg); }}
                       >
                         Make Drill
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => { closeMessageMenu(e); setWeaveMessage(msg); }}
+                      >
+                        Distill to Obsidian
                       </button>
                     </>
                   )}
                   <button
                     type="button"
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      closeMessageMenu(e);
                       try {
                         await navigator.clipboard.writeText(msg.content);
                       } catch {
@@ -1164,14 +1212,16 @@ export function AssistantPanel({
                         document.execCommand("copy");
                         document.body.removeChild(ta);
                       }
-                      setCopiedMessageId(msg.id);
-                      setTimeout(() => setCopiedMessageId(null), 2000);
+                      setActionFeedbackFor(msg.id, "Copied ✓");
                     }}
                   >
-                    {copiedMessageId === msg.id ? "Copied ✓" : "Copy"}
+                    Copy
                   </button>
                 </div>
               </details>
+              {actionFeedback[msg.id] && (
+                <div className="action-feedback-chip">{actionFeedback[msg.id]}</div>
+              )}
               {createdTasksByMessage[msg.id] && (
                 <div className="artifact-chat-card action-result-card">
                   <div>
@@ -1330,6 +1380,13 @@ export function AssistantPanel({
             >
               ×
             </button>
+            <button
+              type="button"
+              className="reader-context-chip-action"
+              onClick={() => setIsWeavingSelection(true)}
+            >
+              Weave
+            </button>
           </div>
         )}
         <div className="zayn-composer-box">
@@ -1421,6 +1478,18 @@ export function AssistantPanel({
               metadata: {},
             };
           } : undefined}
+        />
+      )}
+      {documentId && (weaveMessage || isWeavingSelection) && (
+        <KnowledgeWeaveModal
+          documentId={documentId}
+          conversationId={activeConversationId}
+          message={weaveMessage}
+          selectedContext={selectedContext}
+          onClose={() => {
+            setWeaveMessage(null);
+            setIsWeavingSelection(false);
+          }}
         />
       )}
     </section>

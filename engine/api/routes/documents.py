@@ -16,7 +16,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Body, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Body, File, Form, HTTPException, Response, UploadFile
 
 from engine.document_parser.base import PARSER_MISTRAL_OCR, VALID_PARSERS, ParserUnavailableError
 from engine.document_parser.parser_registry import parse_pdf
@@ -30,6 +30,11 @@ from engine.db import repository
 logger = logging.getLogger("zayn.documents")
 
 router = APIRouter(prefix="/documents", tags=["documents"])
+
+try:
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
 
 
 def _new_document_id() -> str:
@@ -89,6 +94,7 @@ def _parse_section(
     section_id: str,
     parser: str | None = None,
     confirm_cloud_cost: bool = False,
+    crop_margins: dict | None = None,
 ) -> dict:
     entry = document_store.get_manifest_entry(document_id)
     manifest = document_store.load_section_manifest(document_id)
@@ -108,12 +114,14 @@ def _parse_section(
     document_store.save_section_manifest(document_id, manifest)
     stored_pdf_path = document_store.resolve_repo_path((entry or manifest)["stored_pdf_path"])
     try:
-        parsed = parse_pdf(
-            stored_pdf_path,
-            parser=selected_parser,
-            page_start=section["page_start"],
-            page_end=section["page_end"],
-        )
+        parse_kwargs = {
+            "parser": selected_parser,
+            "page_start": section["page_start"],
+            "page_end": section["page_end"],
+        }
+        if selected_parser == PARSER_MISTRAL_OCR and crop_margins:
+            parse_kwargs["crop_margins"] = crop_margins
+        parsed = parse_pdf(stored_pdf_path, **parse_kwargs)
     except ParserUnavailableError as exc:
         logger.warning(
             "Section parser unavailable for %s/%s parser=%s: %s",
@@ -153,6 +161,8 @@ def _parse_section(
 
     path = document_store.save_section_json(document_id, section, parsed)
     section["parser"] = parsed.get("document", {}).get("parser", selected_parser)
+    if selected_parser == PARSER_MISTRAL_OCR:
+        section["ocr_crop_margins"] = parsed.get("document", {}).get("ocr_crop_margins") or crop_margins or {}
     section["status"] = "ready"
     section["segment_count"] = len(parsed.get("segments", []))
     section["block_count"] = sum(len(page.get("blocks", [])) for page in parsed.get("pages", []))
@@ -372,18 +382,45 @@ def get_document_section(document_id: str, section_id: str) -> dict:
     return {"document_id": document_id, "section": section}
 
 
+@router.get("/{document_id}/preview/page/{page_number}")
+def preview_document_page(document_id: str, page_number: int, width: int = 900) -> Response:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    pdf_path = document_store.resolve_repo_path(entry["stored_pdf_path"])
+    if not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="Original PDF file is missing.")
+    doc = pymupdf.open(pdf_path)
+    try:
+        if page_number < 1 or page_number > doc.page_count:
+            raise HTTPException(status_code=404, detail="Page not found.")
+        page = doc[page_number - 1]
+        target_width = min(1600, max(320, int(width or 900)))
+        zoom = target_width / max(1, float(page.rect.width))
+        pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        return Response(
+            content=pix.tobytes("png"),
+            media_type="image/png",
+            headers={"Cache-Control": "private, max-age=600"},
+        )
+    finally:
+        doc.close()
+
+
 @router.post("/{document_id}/sections/{section_id}/parse")
 def parse_document_section(
     document_id: str,
     section_id: str,
     parser: str = Body(default=None, embed=True),
     confirm_cloud_cost: bool = Body(default=False, embed=True),
+    crop_margins: dict = Body(default=None, embed=True),
 ) -> dict:
     section = _parse_section(
         document_id,
         section_id,
         parser=parser,
         confirm_cloud_cost=confirm_cloud_cost,
+        crop_margins=crop_margins,
     )
     parsed = document_store.load_section_json(document_id, section_id) or {}
     return {

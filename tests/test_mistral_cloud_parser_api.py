@@ -73,14 +73,18 @@ def main() -> int:
         check("confirmation error includes estimated cost", detail.get("estimated_cost_usd") == 0.025)
 
         original_parse_pdf = document_routes.parse_pdf
+        seen_crop_margins = {}
 
         def fake_parse_pdf(
             pdf_path: Path,
             parser: str = "pymupdf",
             page_start: int | None = None,
             page_end: int | None = None,
+            crop_margins: dict | None = None,
         ) -> dict:
             page_start = page_start or 1
+            if crop_margins:
+                seen_crop_margins.update(crop_margins)
             return {
                 "document": {
                     "source_path": str(pdf_path),
@@ -88,6 +92,7 @@ def main() -> int:
                     "page_count": 80,
                     "parser": parser,
                     "provider": "mistral_ocr",
+                    "ocr_crop_margins": crop_margins or {},
                 },
                 "pages": [
                     {
@@ -127,7 +132,11 @@ def main() -> int:
             document_routes.parse_pdf = fake_parse_pdf
             resp = client.post(
                 f"/documents/{document_id}/sections/{section['section_id']}/parse",
-                json={"parser": "mistral_ocr", "confirm_cloud_cost": True},
+                json={
+                    "parser": "mistral_ocr",
+                    "confirm_cloud_cost": True,
+                    "crop_margins": {"top": 8, "bottom": 10, "left": 2, "right": 3},
+                },
             )
         finally:
             document_routes.parse_pdf = original_parse_pdf
@@ -135,6 +144,12 @@ def main() -> int:
         check("confirmed cloud parse returns 200", resp.status_code == 200)
         check("confirmed cloud parse saves parser", resp.json()["section"]["parser"] == "mistral_ocr")
         check("confirmed cloud parse returns segments", len(resp.json()["segments"]) == 1)
+        check("confirmed cloud parse forwards crop margins", seen_crop_margins.get("bottom") == 10)
+        check("section records OCR crop margins", resp.json()["section"]["ocr_crop_margins"]["top"] == 8)
+
+        resp = client.get(f"/documents/{document_id}/preview/page/1")
+        check("PDF page preview returns 200", resp.status_code == 200)
+        check("PDF page preview returns png", resp.headers.get("content-type") == "image/png")
 
         with pdf.open("rb") as handle:
             resp = client.post(

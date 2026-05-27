@@ -38,6 +38,16 @@ DEFAULT_SETTINGS = {
         "enabled": False,
         "model": "mistral-ocr-latest"
     },
+    "knowledge_weaving": {
+        "enabled": False,
+        "deepseek_api_key": "",
+        "deepseek_base_url": "https://api.deepseek.com/v1",
+        "deepseek_model": "deepseek-chat",
+        "temperature": 0.2,
+        "max_context_chars": 24000,
+        "auto_global_notes": False,
+        "require_preview": True
+    },
     "learning_profiles": {
         "default_learning_profile": "deep_learning",
         "deep_learning_path": "",
@@ -93,7 +103,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "mistral_ocr", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -119,6 +129,12 @@ def get_settings() -> Dict[str, Any]:
             "api_key": os.environ.get("ZAYN_MISTRAL_API_KEY") or os.environ.get("MISTRAL_API_KEY"),
             "enabled": os.environ.get("ZAYN_MISTRAL_OCR_ENABLED"),
             "model": os.environ.get("ZAYN_MISTRAL_OCR_MODEL"),
+        },
+        "knowledge_weaving": {
+            "enabled": os.environ.get("ZAYN_KNOWLEDGE_WEAVING_ENABLED"),
+            "deepseek_api_key": os.environ.get("ZAYN_DEEPSEEK_API_KEY") or os.environ.get("DEEPSEEK_API_KEY"),
+            "deepseek_base_url": os.environ.get("ZAYN_DEEPSEEK_BASE_URL"),
+            "deepseek_model": os.environ.get("ZAYN_DEEPSEEK_MODEL"),
         },
         "learning_profiles": {
             "default_learning_profile": os.environ.get("ZAYN_DEFAULT_LEARNING_PROFILE"),
@@ -155,6 +171,7 @@ def get_settings() -> Dict[str, Any]:
                 if (
                     (section == "personal_context" and k == "enabled")
                     or (section == "mistral_ocr" and k == "enabled")
+                    or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
                     or section == "apple_integrations"
                 ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
@@ -179,6 +196,12 @@ def get_public_settings() -> Dict[str, Any]:
     mistral["api_key_configured"] = bool(mistral_key and mistral_key.strip())
     if "api_key" in mistral:
         del mistral["api_key"]
+
+    weaving = settings.get("knowledge_weaving", {})
+    deepseek_key = weaving.get("deepseek_api_key", "")
+    weaving["deepseek_api_key_configured"] = bool(deepseek_key and deepseek_key.strip())
+    if "deepseek_api_key" in weaving:
+        del weaving["deepseek_api_key"]
 
     tts = settings.get("tts", {})
     azure = tts.get("azure_speech", {})
