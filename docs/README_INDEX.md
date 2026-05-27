@@ -37,6 +37,7 @@ Agents should read the documents in this order:
 10. `MAC_PACKAGING.md`
 11. `TTS_PERFORMANCE.md`
 12. `KNOWLEDGE_WEAVING.md`
+13. `OBSIDIAN_VAULT_HYGIENE.md`
 
 ## Core build decision
 

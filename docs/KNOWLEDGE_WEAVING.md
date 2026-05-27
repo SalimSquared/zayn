@@ -77,9 +77,9 @@ Source and Reading Map updates use managed sections so user writing is preserved
 
 ## Weaving Queue
 
-If a preview is useful but not ready, choose `Add to Weaving Queue`. Zayn stores the plan locally and mirrors a readable queue to:
-
-`Zayn System/Weaving Queue.md`
+If a preview is useful but not ready, choose `Add to Weaving Queue`. Zayn stores
+the plan locally under App Support. The queue is not mirrored into Obsidian by
+default because the vault should stay focused on notes, not app state.
 
 ## Glossary Example
 
