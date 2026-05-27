@@ -19,10 +19,17 @@ class DeepSeekGenerationError(Exception):
 
 
 def deepseek_settings() -> dict[str, Any]:
-    settings = get_settings().get("knowledge_weaving", {})
+    all_settings = get_settings()
+    settings = all_settings.get("knowledge_weaving", {})
+    llm = all_settings.get("llm", {})
+    # If no dedicated key is set, reuse the main LLM key when DeepSeek is the
+    # selected assistant provider — the user shouldn't have to enter it twice.
+    dedicated_key = settings.get("deepseek_api_key", "")
+    llm_fallback_key = llm.get("api_key", "") if llm.get("provider", "") == "deepseek" else ""
+    api_key = dedicated_key or llm_fallback_key
     return {
         "enabled": bool(settings.get("enabled", False)),
-        "api_key": settings.get("deepseek_api_key", ""),
+        "api_key": api_key,
         "base_url": (settings.get("deepseek_base_url") or "https://api.deepseek.com/v1").rstrip("/"),
         "model": settings.get("deepseek_model") or "deepseek-chat",
         "temperature": float(settings.get("temperature", 0.2)),

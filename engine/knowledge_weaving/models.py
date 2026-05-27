@@ -58,6 +58,39 @@ class CandidateVaultNote(BaseModel):
     exists: bool = True
 
 
+class WeaveLink(BaseModel):
+    raw_text: str
+    target_title: str
+    intended_type: str = "unknown"
+    scope: Literal["global", "document", "unknown"] = "unknown"
+    importance: Literal["low", "medium", "high"] = "medium"
+    should_exist: bool = False
+    reason: str = ""
+
+
+class WeaveMissingNotePlan(BaseModel):
+    title: str
+    note_type: str = "term"
+    scope: Literal["global", "document"] = "global"
+    path: str = ""
+    seed_markdown: str = ""
+    aliases: list[str] = Field(default_factory=list)
+
+
+class LinkResolutionResult(BaseModel):
+    raw_link: str
+    canonical_title: str = ""
+    exists: bool = False
+    exists_via_alias: bool = False
+    existing_path: str = ""
+    likely_type: str = "unknown"
+    scope: Literal["global", "document", "unknown"] = "unknown"
+    importance: Literal["low", "medium", "high"] = "medium"
+    recommended_action: Literal["use_existing", "create_seed_note", "queue", "leave_unresolved", "reject"] = "leave_unresolved"
+    suggested_path: str = ""
+    reason: str = ""
+
+
 class WeaveRequest(BaseModel):
     document_id: str | None = None
     conversation_id: str | None = None
@@ -112,6 +145,8 @@ class WeaveNotePlan(BaseModel):
     markdown: str
     source_note_updates: list[WeaveUpdate] = Field(default_factory=list)
     reading_map_updates: list[WeaveUpdate] = Field(default_factory=list)
+    links: list[WeaveLink] = Field(default_factory=list)
+    missing_note_plans: list[WeaveMissingNotePlan] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     confidence: Literal["low", "medium", "high"] = "medium"
     requires_user_review: bool = True
@@ -134,12 +169,15 @@ class WeavePreviewResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     confidence: str = "medium"
     candidate_notes: list[CandidateVaultNote] = Field(default_factory=list)
+    resolved_links: list[LinkResolutionResult] = Field(default_factory=list)
+    missing_note_plans: list[WeaveMissingNotePlan] = Field(default_factory=list)
 
 
 class ApplyWeaveRequest(BaseModel):
     plan_id: str
     apply_mode: ApplyMode = "create_note"
     confirm_overwrite: bool = False
+    missing_link_actions: dict[str, str] = Field(default_factory=dict)
 
 
 class ApplyWeaveResponse(BaseModel):
@@ -150,4 +188,5 @@ class ApplyWeaveResponse(BaseModel):
     updated_files: list[str] = Field(default_factory=list)
     queued: bool = False
     warnings: list[str] = Field(default_factory=list)
-
+    already_applied: bool = False
+    created_seed_notes: list[str] = Field(default_factory=list)

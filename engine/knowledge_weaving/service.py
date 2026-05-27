@@ -17,23 +17,28 @@ from engine.knowledge_weaving.models import (
 )
 from engine.knowledge_weaving.note_templates import (
     build_fallback_markdown,
+    build_seed_note,
     default_title,
     infer_note_type,
     plan_from_deepseek_json,
+    SEED_NOTE_FOLDERS,
 )
 from engine.knowledge_weaving.obsidian_writer import (
     add_to_queue,
     apply_managed_updates,
+    append_managed_section,
     load_plan,
     plan_id,
     save_plan,
+    update_plan_status,
     write_note,
 )
+from engine.knowledge_weaving.link_resolver import resolve_all_links, parse_wikilinks
 from engine.knowledge_weaving.prompt_builder import SYSTEM_PROMPT, build_user_prompt
 from engine.knowledge_weaving.validation import validate_plan
 from engine.knowledge_weaving.vault_index import document_folder_title, search_candidate_notes, vault_root
 from engine.storage import conversation_store, document_store
-from engine.storage.obsidian_workspace import safe_filename
+from engine.storage.obsidian_workspace import safe_filename, source_note_path as get_source_note_path
 
 
 def _message_context(document_id: str | None, conversation_id: str | None, message_id: str | None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -51,11 +56,21 @@ def _source_note_excerpts(document: dict[str, Any] | None) -> tuple[str, str]:
     root = vault_root()
     if root is None or not document:
         return "", ""
-    base = root / "Documents" / document_folder_title(document)
-    source = base / "Source.md"
-    reading_map = base / "Reading Map.md"
+    folder_title = document_folder_title(document)
+    # New structure
+    source_note = root / "01 Sources" / f"{folder_title}.md"
+    reading_map = root / "01 Sources" / folder_title / "Reading Map.md"
+    # Old structure fallback
+    if not source_note.exists():
+        old = root / "Documents" / folder_title / "Source.md"
+        if old.exists():
+            source_note = old
+    if not reading_map.exists():
+        old_rm = root / "Documents" / folder_title / "Reading Map.md"
+        if old_rm.exists():
+            reading_map = old_rm
     return (
-        source.read_text(encoding="utf-8", errors="ignore")[:3000] if source.exists() else "",
+        source_note.read_text(encoding="utf-8", errors="ignore")[:3000] if source_note.exists() else "",
         reading_map.read_text(encoding="utf-8", errors="ignore")[:3000] if reading_map.exists() else "",
     )
 
@@ -71,16 +86,16 @@ def _destination_for(
     document_folder = document_folder_title(document or {})
     hint = request.destination_hint
     if hint == "document_glossary" or note_type == "source_glossary":
-        return WeaveDestination(scope="document", folder="Glossaries", path=f"Documents/{document_folder}/Glossaries/{safe_title}.md")
+        return WeaveDestination(scope="document", folder="Glossaries", path=f"01 Sources/{document_folder}/Glossaries/{safe_title}.md")
     if hint == "knowledge_concepts" or note_type == "concept_note":
-        return WeaveDestination(scope="knowledge", folder="Concepts", path=f"Knowledge/Concepts/{safe_title}.md")
+        return WeaveDestination(scope="knowledge", folder="Concepts", path=f"02 Knowledge/Concepts/{safe_title}.md")
     if hint == "knowledge_claims" or note_type == "claim_note":
-        return WeaveDestination(scope="knowledge", folder="Claims", path=f"Knowledge/Claims/{safe_title}.md")
+        return WeaveDestination(scope="knowledge", folder="Claims", path=f"02 Knowledge/Claims/{safe_title}.md")
     if hint == "knowledge_questions" or note_type == "question_note":
-        return WeaveDestination(scope="knowledge", folder="Questions", path=f"Knowledge/Questions/{safe_title}.md")
+        return WeaveDestination(scope="knowledge", folder="Questions", path=f"02 Knowledge/Questions/{safe_title}.md")
     if hint == "knowledge_bridges" or note_type == "bridge_note":
-        return WeaveDestination(scope="knowledge", folder="Bridges", path=f"Knowledge/Bridges/{safe_title}.md")
-    return WeaveDestination(scope="document", folder="Notes", path=f"Documents/{document_folder}/Notes/{safe_title}.md")
+        return WeaveDestination(scope="knowledge", folder="Bridges", path=f"02 Knowledge/Bridges/{safe_title}.md")
+    return WeaveDestination(scope="document", folder="Notes", path=f"01 Sources/{document_folder}/Notes/{safe_title}.md")
 
 
 def _fallback_plan(request: WeaveRequest, document: dict[str, Any] | None, messages: list[dict[str, Any]], target: dict[str, Any] | None, candidates: list[Any]) -> WeaveNotePlan:
@@ -125,7 +140,7 @@ def _fallback_plan(request: WeaveRequest, document: dict[str, Any] | None, messa
         markdown=markdown,
         source_note_updates=[
             {
-                "target": "Source.md",
+                "target": f"01 Sources/{document_folder_title(document or {})}.md",
                 "managed_section": "Notes Created From This Source",
                 "operation": "append_link",
                 "content": f"- [[{title}]]",
@@ -177,6 +192,20 @@ async def preview_weave_note(request: WeaveRequest) -> WeavePreviewResponse:
     existing_paths = {item.path for item in candidates}
     validation = validate_plan(plan, existing_paths)
     pid = plan_id()
+
+    # Run link resolution on the proposed markdown
+    from engine.knowledge_weaving.vault_index import build_vault_index
+    vault_entries = build_vault_index() if request.include_vault_candidates else []
+    resolved = resolve_all_links(plan.markdown, index_entries=vault_entries)
+
+    # Populate missing_note_plans from plan if DeepSeek provided them
+    missing_plans = []
+    for mp in plan.missing_note_plans:
+        if not mp.path:
+            folder = SEED_NOTE_FOLDERS.get(mp.note_type, "02 Knowledge/Concepts")
+            mp = mp.model_copy(update={"path": f"{folder}/{safe_filename(mp.title, 'Note')}.md"})
+        missing_plans.append(mp)
+
     payload = {
         "plan_id": pid,
         "request": request.model_dump(),
@@ -205,6 +234,8 @@ async def preview_weave_note(request: WeaveRequest) -> WeavePreviewResponse:
         warnings=[*warnings, *validation.warnings],
         confidence=plan.confidence,
         candidate_notes=candidates,
+        resolved_links=resolved,
+        missing_note_plans=missing_plans,
     )
 
 
@@ -213,13 +244,30 @@ def _document_dir_from_plan(payload: dict[str, Any]) -> Path | None:
     document = payload.get("document") or {}
     if root is None or not document:
         return None
-    return root / "Documents" / document_folder_title(document)
+    folder_title = document_folder_title(document)
+    return root / "01 Sources" / folder_title
 
 
 def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
+    from engine.knowledge_weaving.validation import absolute_destination
+    from engine.knowledge_weaving.knowledge_registry import register_note, get_canonical
+    from engine.storage.obsidian_workspace import ensure_document_workspace
+
     payload = load_plan(request.plan_id)
     if not payload:
         raise ValueError("Knowledge Weaving plan not found.")
+
+    # Idempotency: return early if already applied
+    if payload.get("status") == "applied" and request.apply_mode != "queue_only":
+        return ApplyWeaveResponse(
+            status="already_applied",
+            plan_id=request.plan_id,
+            apply_mode=request.apply_mode,
+            created_files=payload.get("created_files", []),
+            updated_files=payload.get("updated_files", []),
+            already_applied=True,
+        )
+
     plan = WeaveNotePlan(**payload["plan"])
     validation = validate_plan(plan, {item.get("path", "") for item in payload.get("candidate_notes", [])})
     if not validation.ok and request.apply_mode != "queue_only":
@@ -231,18 +279,87 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
         )
     if request.apply_mode == "queue_only":
         add_to_queue(request.plan_id, plan, payload)
+        update_plan_status(request.plan_id, "queued")
         return ApplyWeaveResponse(plan_id=request.plan_id, apply_mode=request.apply_mode, queued=True, warnings=validation.warnings)
+
+    # Ensure source note and companion folder exist before writing the note
+    document = payload.get("document") or {}
+    if document:
+        try:
+            ensure_document_workspace(document)
+        except Exception:
+            pass
+
     created = [write_note(plan, confirm_overwrite=request.confirm_overwrite)]
     updated: list[str] = []
     if request.apply_mode == "create_note_and_update_maps":
         document_dir = _document_dir_from_plan(payload)
         if document_dir:
             updated = apply_managed_updates(document_dir, plan)
+
+    # Handle seed note creation for missing links
+    created_seed_notes: list[str] = []
+    missing_actions = request.missing_link_actions or {}
+    document_title = (document or {}).get("original_filename") or (document or {}).get("title") or "Untitled"
+    for missing_plan in plan.missing_note_plans:
+        action = missing_actions.get(missing_plan.title, "")
+        if action != "create_seed_note" and missing_plan.note_type != "term":
+            continue
+        if action in ("leave_unresolved", "queue", "reject"):
+            continue
+        resolved_path = missing_plan.path
+        if not resolved_path:
+            folder = SEED_NOTE_FOLDERS.get(missing_plan.note_type, "02 Knowledge/Concepts")
+            resolved_path = f"{folder}/{safe_filename(missing_plan.title, 'Note')}.md"
+        try:
+            seed_path = absolute_destination(resolved_path)
+            if not seed_path.exists():
+                seed_path.parent.mkdir(parents=True, exist_ok=True)
+                seed_md = build_seed_note(
+                    title=missing_plan.title,
+                    note_type=missing_plan.note_type,
+                    source_title=document_title,
+                    aliases=missing_plan.aliases,
+                )
+                seed_path.write_text(seed_md, encoding="utf-8")
+                created_seed_notes.append(str(seed_path))
+                register_note(
+                    title=missing_plan.title,
+                    path=resolved_path,
+                    note_type=missing_plan.note_type,
+                    aliases=missing_plan.aliases,
+                )
+        except Exception:
+            pass
+
+    # Update existing universal notes that are referenced in this note (Stage 15)
+    for raw_link in parse_wikilinks(plan.markdown):
+        reg = get_canonical(raw_link)
+        if not reg or not reg.get("path"):
+            continue
+        try:
+            vr = vault_root()
+            if vr is None:
+                continue
+            existing_note = vr / reg["path"]
+            if not existing_note.exists():
+                continue
+            seen_content = f"- [[{document_title}]]"
+            existing_text = existing_note.read_text(encoding="utf-8", errors="ignore")
+            if document_title in existing_text:
+                continue  # Already listed
+            append_managed_section(existing_note, "Seen in Sources", seen_content)
+        except Exception:
+            pass
+
+    update_plan_status(request.plan_id, "applied", created_files=created)
+
     return ApplyWeaveResponse(
         plan_id=request.plan_id,
         apply_mode=request.apply_mode,
         created_files=created,
         updated_files=updated,
+        created_seed_notes=created_seed_notes,
         warnings=validation.warnings,
     )
 

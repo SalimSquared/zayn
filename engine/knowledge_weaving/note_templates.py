@@ -57,7 +57,8 @@ def frontmatter(note_type: str, document_title: str, document_id: str | None, co
         "---",
         f"type: {tag_type}",
         "created_by: Zayn",
-        f'source: "[[{document_title}]]"',
+        f'source: {document_title}',
+        f'source_note: {document_title}',
         "status: developing",
     ]
     if document_id:
@@ -139,6 +140,8 @@ def plan_from_deepseek_json(data: dict[str, Any]) -> dict[str, Any]:
     data.setdefault("title", "Distilled note")
     data.setdefault("existing_links_used", [])
     data.setdefault("new_link_suggestions", [])
+    data.setdefault("links", [])
+    data.setdefault("missing_note_plans", [])
     data.setdefault("source_note_updates", [])
     data.setdefault("reading_map_updates", [])
     data.setdefault("warnings", [])
@@ -147,3 +150,93 @@ def plan_from_deepseek_json(data: dict[str, Any]) -> dict[str, Any]:
     if "markdown" in data:
         data["markdown"] = clean_chat_residue(str(data.get("markdown") or ""))
     return data
+
+
+SEED_NOTE_FOLDERS: dict[str, str] = {
+    "term": "02 Knowledge/Terms",
+    "concept": "02 Knowledge/Concepts",
+    "claim": "02 Knowledge/Claims",
+    "question": "02 Knowledge/Questions",
+    "person": "02 Knowledge/People",
+    "framework": "02 Knowledge/Frameworks",
+    "bridge": "02 Knowledge/Bridges",
+}
+
+
+def build_seed_term_note(*, title: str, source_title: str, context_excerpt: str = "", aliases: list[str] | None = None) -> str:
+    alias_lines = "\n".join(f"  - {a}" for a in (aliases or [title.lower()]))
+    context_block = f"- [[{source_title}]] — {context_excerpt[:300]}" if context_excerpt else f"- [[{source_title}]]"
+    return "\n".join([
+        "---",
+        "type: term",
+        "status: seed",
+        "created_by: Zayn",
+        "aliases:",
+        alias_lines,
+        "tags:",
+        "  - knowledge/term",
+        "  - zayn/weaved",
+        "---",
+        "",
+        f"# {title}",
+        "",
+        "## Plain Meaning",
+        "",
+        f"{title} — definition to be expanded.",
+        "",
+        "## Current Grounding",
+        "",
+        f"This seed note was created from [[{source_title}]].",
+        "",
+        "## Seen in Sources",
+        "",
+        "<!-- ZAYN:SEEN_IN_SOURCES_START -->",
+        context_block,
+        "<!-- ZAYN:SEEN_IN_SOURCES_END -->",
+        "",
+        "## Related",
+        "",
+        "<!-- ZAYN:RELATED_START -->",
+        "<!-- ZAYN:RELATED_END -->",
+    ])
+
+
+def build_seed_concept_note(*, title: str, source_title: str, context_excerpt: str = "") -> str:
+    context_block = f"- [[{source_title}]] — {context_excerpt[:300]}" if context_excerpt else f"- [[{source_title}]]"
+    return "\n".join([
+        "---",
+        "type: concept",
+        "status: seed",
+        "created_by: Zayn",
+        "tags:",
+        "  - knowledge/concept",
+        "  - zayn/weaved",
+        "---",
+        "",
+        f"# {title}",
+        "",
+        "## Core Idea",
+        "",
+        "...",
+        "",
+        "## Current Grounding",
+        "",
+        f"Created from [[{source_title}]].",
+        "",
+        "## Seen in Sources",
+        "",
+        "<!-- ZAYN:SEEN_IN_SOURCES_START -->",
+        context_block,
+        "<!-- ZAYN:SEEN_IN_SOURCES_END -->",
+        "",
+        "## Related",
+        "",
+        "<!-- ZAYN:RELATED_START -->",
+        "<!-- ZAYN:RELATED_END -->",
+    ])
+
+
+def build_seed_note(*, title: str, note_type: str, source_title: str, context_excerpt: str = "", aliases: list[str] | None = None) -> str:
+    if note_type in ("term", "term_note"):
+        return build_seed_term_note(title=title, source_title=source_title, context_excerpt=context_excerpt, aliases=aliases)
+    return build_seed_concept_note(title=title, source_title=source_title, context_excerpt=context_excerpt)

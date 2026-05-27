@@ -13,6 +13,7 @@ from engine.knowledge_weaving.models import WeaveNotePlan
 from engine.knowledge_weaving.validation import absolute_destination
 from engine.knowledge_weaving.vault_index import vault_root
 from engine.paths import DATA_DIR
+from engine.settings.local_settings import get_settings
 
 
 WEAVING_DIR = DATA_DIR / "knowledge_weaving"
@@ -47,6 +48,17 @@ def load_plan(plan_id_value: str) -> dict[str, Any] | None:
         return None
 
 
+def update_plan_status(plan_id_value: str, status: str, *, created_files: list[str] | None = None) -> None:
+    payload = load_plan(plan_id_value)
+    if payload is None:
+        return
+    payload["status"] = status
+    payload["applied_at"] = utc_now_iso()
+    if created_files is not None:
+        payload["created_files"] = created_files
+    save_plan(plan_id_value, payload)
+
+
 def _read_queue() -> list[dict[str, Any]]:
     if not QUEUE_PATH.exists():
         return []
@@ -74,7 +86,8 @@ def add_to_queue(plan_id_value: str, plan: WeaveNotePlan, payload: dict[str, Any
     queue.insert(0, item)
     WEAVING_DIR.mkdir(parents=True, exist_ok=True)
     QUEUE_PATH.write_text(json.dumps(queue, ensure_ascii=False, indent=2), encoding="utf-8")
-    mirror_queue_markdown(queue)
+    if get_settings().get("exports", {}).get("mirror_weaving_queue"):
+        mirror_queue_markdown(queue)
     return item
 
 
@@ -82,7 +95,7 @@ def mirror_queue_markdown(queue: list[dict[str, Any]]) -> str | None:
     root = vault_root()
     if root is None:
         return None
-    out_dir = root / "Zayn System"
+    out_dir = root / "Assistant" / "Internal"
     out_dir.mkdir(parents=True, exist_ok=True)
     lines = [
         "---",
@@ -150,13 +163,23 @@ def append_managed_section(path: Path, section_name: str, content: str) -> bool:
 
 
 def apply_managed_updates(document_dir: Path, plan: WeaveNotePlan) -> list[str]:
+    # Source note is the .md sibling of the companion folder
+    source_note = document_dir.parent / f"{document_dir.name}.md"
     updated: list[str] = []
     for update in [*plan.source_note_updates, *plan.reading_map_updates]:
-        target = "Source.md" if update.target.lower().endswith("source.md") else update.target
-        if target not in {"Source.md", "Reading Map.md"}:
+        target = update.target
+        target_lower = target.lower()
+        # Resolve target path
+        if target == "Source.md" or ("source" in target_lower and target_lower.endswith(".md") and "/" not in target):
+            path = source_note
+        elif target == "Reading Map.md" or ("reading map" in target_lower and "/" not in target):
+            path = document_dir / "Reading Map.md"
+        elif target.startswith("01 Sources/") or target.startswith("02 Knowledge/"):
+            # Absolute-style paths from new DeepSeek schema
+            from engine.knowledge_weaving.validation import absolute_destination
+            path = absolute_destination(target)
+        else:
             continue
-        path = document_dir / target
         append_managed_section(path, update.managed_section, update.content)
         updated.append(str(path))
     return updated
-
