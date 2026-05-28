@@ -48,7 +48,7 @@ def run_tests() -> None:
     check("seed term note links back to source", "[[The Flogged Imam]]" in md)
     check("seed term note has Seen in Sources managed section", "<!-- ZAYN:SEEN_IN_SOURCES_START -->" in md)
     check("seed term note has context in Seen in Sources", "Fiqh appears as a legal" in md)
-    check("seed term note has Related managed section", "<!-- ZAYN:RELATED_START -->" in md)
+    check("seed term note has NO empty Related section", "<!-- ZAYN:RELATED_START -->" not in md)
     check("seed term note created_by Zayn", "created_by: Zayn" in md)
     check("seed term note frontmatter has no [[brackets]]", "[[" not in md.split("---")[1])
 

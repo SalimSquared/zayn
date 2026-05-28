@@ -1,4 +1,4 @@
-"""Tests for canonical source note architecture (Stage 2)."""
+"""Tests for canonical source pack architecture (source note inside folder, lazy subfolders)."""
 
 from __future__ import annotations
 
@@ -59,43 +59,58 @@ def run_tests() -> None:
         check("companion folder exists", companion.exists())  # type: ignore[union-attr]
         check("companion folder is under 01 Sources", companion.parent == vault / "01 Sources")  # type: ignore[union-attr]
 
-        # Source note
-        source_note = companion.parent / f"{companion.name}.md"  # type: ignore[union-attr]
-        check("canonical source note exists at 01 Sources/{title}.md", source_note.exists())
+        # Title should be clean (no .pdf)
+        check("companion folder name has no .pdf", not companion.name.endswith(".pdf"))  # type: ignore[union-attr]
+        check("companion folder uses clean title", companion.name == "The Flogged Imam")  # type: ignore[union-attr]
+
+        # Source hub note lives INSIDE the companion folder
+        source_note = companion / f"{companion.name}.md"  # type: ignore[union-attr]
+        check("canonical source note exists inside companion folder", source_note.exists())
         content = source_note.read_text(encoding="utf-8")
-        check("source note has correct heading", "# The Flogged Imam.pdf" in content)
+        check("source note heading uses clean title (no .pdf)", "# The Flogged Imam" in content)
+        check("source note heading has NO .pdf extension", "# The Flogged Imam.pdf" not in content)
         check("source note type is source", "type: source" in content)
         check("source note has zayn_document_id", "zayn_document_id: doc_test_123" in content)
-        check("source note has ZAYN managed markers", "<!-- ZAYN:NOTES_CREATED_START -->" in content)
-        check("source note has Summary section", "## Summary" in content)
-        check("source note has Key Concepts section", "## Key Concepts" in content)
+        check("source note has ZAYN:NOTES_CREATED markers", "<!-- ZAYN:NOTES_CREATED_START -->" in content)
+        check("source note has ZAYN:KNOWLEDGE_LINKS markers", "<!-- ZAYN:KNOWLEDGE_LINKS_START -->" in content)
+        check("source note has useful placeholder text", "Zayn has not written a source overview yet" in content)
         check("source note has NO generic Source.md name", not content.startswith("# Source"))
+        check("source note has NO reading map link by default", "Reading Map" not in content)
 
-        # NO generic Source.md in companion folder
-        old_source = companion / "Source.md"  # type: ignore[union-attr]
-        check("no generic Source.md in companion folder", not old_source.exists())
+        # Sibling source note should NOT exist (old pattern)
+        old_sibling = companion.parent / f"{companion.name}.md"  # type: ignore[union-attr]
+        check("no sibling source note outside folder", not old_sibling.exists())
 
-        # Subfolders
-        for sub in ("Notes", "Glossaries", "Conversations", "PDF"):
-            check(f"{sub}/ subfolder created", (companion / sub).exists())  # type: ignore[union-attr]
+        # Subfolders should NOT be created eagerly
+        check("Notes/ NOT created by default", not (companion / "Notes").exists())  # type: ignore[union-attr]
+        check("Glossaries/ NOT created by default", not (companion / "Glossaries").exists())  # type: ignore[union-attr]
+        check("Conversations/ NOT created by default", not (companion / "Conversations").exists())  # type: ignore[union-attr]
+        check("PDF/ NOT created by default", not (companion / "PDF").exists())  # type: ignore[union-attr]
 
-        # Reading Map in companion folder
+        # Reading Map should NOT be created by default
         reading_map = companion / "Reading Map.md"  # type: ignore[union-attr]
-        check("Reading Map.md created in companion folder", reading_map.exists())
-        rm_content = reading_map.read_text(encoding="utf-8")
-        check("Reading Map links back to source note", "[[" in rm_content)
+        check("Reading Map NOT created by default", not reading_map.exists())
 
-        # Idempotency — calling again does not overwrite
+        # ensure_source_subfolder creates lazily
+        with mock.patch(
+            "engine.storage.obsidian_workspace.get_settings",
+            return_value=_settings(vault),
+        ):
+            notes_dir = obsidian_workspace.ensure_source_subfolder(companion, "Notes")
+        check("ensure_source_subfolder creates Notes/ on demand", notes_dir.exists())
+        check("ensure_source_subfolder returns correct path", notes_dir == companion / "Notes")
+
+        # Idempotency — calling again does not overwrite existing note
         source_note.write_text("User edited content\n", encoding="utf-8")
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault),
         ):
             obsidian_workspace.ensure_document_workspace(document)
-        check("ensure_document_workspace is idempotent (does not overwrite existing note)",
+        check("ensure_document_workspace is idempotent",
               source_note.read_text(encoding="utf-8") == "User edited content\n")
 
-        # Delete removes both companion folder and source note
+        # Delete removes the companion folder (which contains source note)
         with mock.patch(
             "engine.storage.obsidian_workspace.get_settings",
             return_value=_settings(vault),
@@ -103,7 +118,7 @@ def run_tests() -> None:
             deleted = obsidian_workspace.delete_document_workspace(document)
         check("delete returns True when something was removed", deleted)
         check("companion folder removed", not companion.exists())
-        check("source note removed", not source_note.exists())
+        check("source note removed (was inside companion)", not source_note.exists())
 
         # Delete is safe when nothing exists
         with mock.patch(

@@ -91,9 +91,9 @@ def main() -> int:
         check("markdown records learning profile",
               "learning_profile: deep_learning" in content)
         check("markdown includes assistant answer", "It helps structure your reading." in content)
-        # Canonical source note lives at 01 Sources/{title}.md (sibling of companion folder)
+        # Canonical source note lives INSIDE the companion folder: 01 Sources/{title}/{title}.md
         companion = out.parent.parent
-        canonical_note = companion.parent / f"{companion.name}.md"
+        canonical_note = companion / f"{companion.name}.md"
         check("source note was written", canonical_note.exists())
         check("metadata clutter is not written",
               not (out.parent.parent / "Metadata.md").exists())
