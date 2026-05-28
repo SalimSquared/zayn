@@ -15,23 +15,25 @@ The old system created a generic `Source.md` file inside a `Documents/{title}/` 
 
 ---
 
-## Canonical Source Note Architecture
+## Canonical Source Note Architecture (Source Pack Model)
 
-When a PDF is imported, Zayn now creates:
+When a PDF is imported, Zayn creates a **source pack**. See `docs/OBSIDIAN_SOURCE_PACKS.md` for full details.
 
 ```
-{vault}/01 Sources/{Document Title}.md       ← canonical source note
-{vault}/01 Sources/{Document Title}/         ← companion folder
-{vault}/01 Sources/{Document Title}/Notes/
-{vault}/01 Sources/{Document Title}/Glossaries/
-{vault}/01 Sources/{Document Title}/Conversations/
-{vault}/01 Sources/{Document Title}/PDF/
-{vault}/01 Sources/{Document Title}/Reading Map.md
+{vault}/01 Sources/{Clean Title}/                       ← companion folder (no .pdf)
+{vault}/01 Sources/{Clean Title}/{Clean Title}.md       ← source hub INSIDE folder
+{vault}/01 Sources/{Clean Title}/Notes/                 ← lazy
+{vault}/01 Sources/{Clean Title}/Glossaries/            ← lazy
+{vault}/01 Sources/{Clean Title}/Conversations/         ← lazy
+{vault}/01 Sources/{Clean Title}/PDF/                   ← lazy
+{vault}/01 Sources/{Clean Title}/Reading Map.md         ← lazy, only with content
 ```
 
-### Source Note Template
+`{Clean Title}` strips the `.pdf` extension and normalizes underscores via `clean_source_title()`.
 
-```yaml
+### Source Hub Template (Current)
+
+```markdown
 ---
 type: source
 source_type: pdf
@@ -39,7 +41,7 @@ status: reading
 created_by: Zayn
 zayn_document_id: doc_...
 original_file_name: Document Title.pdf
-page_count: 70
+source_file: PDF/Document Title.pdf
 tags:
   - source/pdf
   - zayn/source
@@ -47,29 +49,38 @@ tags:
 
 # Document Title
 
-## Summary
-<!-- ZAYN:SUMMARY_START -->
-<!-- ZAYN:SUMMARY_END -->
+Original PDF: [[Document Title.pdf]]
 
-## Reading Map
-- [[Reading Map - Document Title]]
+## Why This Source Matters
+Zayn has not written a source overview yet.
 
-## Key Concepts
-<!-- ZAYN:KEY_CONCEPTS_START -->
-<!-- ZAYN:KEY_CONCEPTS_END -->
+## Main Argument
+Zayn has not generated a full source summary yet.
 
-## Notes Created From This Source
+## Notes From This Source
 <!-- ZAYN:NOTES_CREATED_START -->
 <!-- ZAYN:NOTES_CREATED_END -->
-...
+
+## Glossaries From This Source
+<!-- ZAYN:GLOSSARIES_START -->
+<!-- ZAYN:GLOSSARIES_END -->
+
+## Knowledge Links
+<!-- ZAYN:KNOWLEDGE_LINKS_START -->
+<!-- ZAYN:KNOWLEDGE_LINKS_END -->
+
+## Open Questions
+<!-- ZAYN:QUESTIONS_START -->
+<!-- ZAYN:QUESTIONS_END -->
 ```
 
 ### Why This Works
 
-- `[[Document Title]]` resolves to a real Obsidian note — the PDF is a true graph node
-- Notes created from this source link back cleanly: `Source: [[Document Title]]`
-- The companion folder holds all document-scoped output (conversations, notes, glossaries)
-- User edits to the source note are preserved (only ZAYN-managed sections are updated)
+- Source hub lives inside its own folder — clean vault structure, no hanging sibling notes
+- `[[Document Title]]` resolves correctly — Obsidian matches by filename regardless of depth
+- Human-readable placeholders instead of empty managed sections
+- Lazy subfolders — vault stays clean until content exists
+- Managed sections updated without overwriting user edits
 
 ---
 
