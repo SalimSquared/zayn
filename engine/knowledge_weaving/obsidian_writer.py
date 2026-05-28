@@ -162,9 +162,43 @@ def append_managed_section(path: Path, section_name: str, content: str) -> bool:
     return True
 
 
+def append_link_to_managed_section(path: Path, section_name: str, new_line: str) -> bool:
+    """Add a line to a managed section without losing existing entries.
+
+    Unlike append_managed_section (which replaces), this appends a single line
+    to the existing block content if not already present.
+    """
+    marker = re.sub(r"[^A-Z0-9]+", "_", section_name.upper()).strip("_")
+    start_tag = f"<!-- ZAYN:{marker}_START -->"
+    end_tag = f"<!-- ZAYN:{marker}_END -->"
+
+    if not path.exists():
+        return append_managed_section(path, section_name, new_line)
+
+    current = path.read_text(encoding="utf-8")
+    if start_tag not in current or end_tag not in current:
+        return append_managed_section(path, section_name, new_line)
+
+    pattern = re.compile(re.escape(start_tag) + r"(.*?)" + re.escape(end_tag), re.S)
+    match = pattern.search(current)
+    if not match:
+        return False
+
+    existing_block = match.group(1)
+    if new_line.strip() in existing_block:
+        return False  # Already present
+
+    updated_block = existing_block.rstrip() + "\n" + new_line.rstrip() + "\n"
+    new_section = f"{start_tag}{updated_block}{end_tag}"
+    current = pattern.sub(new_section, current)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(current, encoding="utf-8")
+    return True
+
+
 def apply_managed_updates(document_dir: Path, plan: WeaveNotePlan) -> list[str]:
-    # Source note is the .md sibling of the companion folder
-    source_note = document_dir.parent / f"{document_dir.name}.md"
+    # Source note lives INSIDE the companion folder (document_dir / name.md)
+    source_note = document_dir / f"{document_dir.name}.md"
     updated: list[str] = []
     for update in [*plan.source_note_updates, *plan.reading_map_updates]:
         target = update.target

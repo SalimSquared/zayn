@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from engine.knowledge_weaving.note_templates import (
 from engine.knowledge_weaving.obsidian_writer import (
     add_to_queue,
     apply_managed_updates,
+    append_link_to_managed_section,
     append_managed_section,
     load_plan,
     plan_id,
@@ -38,7 +40,7 @@ from engine.knowledge_weaving.prompt_builder import SYSTEM_PROMPT, build_user_pr
 from engine.knowledge_weaving.validation import validate_plan
 from engine.knowledge_weaving.vault_index import document_folder_title, search_candidate_notes, vault_root
 from engine.storage import conversation_store, document_store
-from engine.storage.obsidian_workspace import safe_filename, source_note_path as get_source_note_path
+from engine.storage.obsidian_workspace import safe_filename, clean_source_title, source_note_path as get_source_note_path
 
 
 def _message_context(document_id: str | None, conversation_id: str | None, message_id: str | None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
@@ -57,10 +59,14 @@ def _source_note_excerpts(document: dict[str, Any] | None) -> tuple[str, str]:
     if root is None or not document:
         return "", ""
     folder_title = document_folder_title(document)
-    # New structure
-    source_note = root / "01 Sources" / f"{folder_title}.md"
+    # New structure: source note INSIDE companion folder
+    source_note = root / "01 Sources" / folder_title / f"{folder_title}.md"
     reading_map = root / "01 Sources" / folder_title / "Reading Map.md"
-    # Old structure fallback
+    # Old structure fallbacks (sibling note, then Documents/)
+    if not source_note.exists():
+        old_sibling = root / "01 Sources" / f"{folder_title}.md"
+        if old_sibling.exists():
+            source_note = old_sibling
     if not source_note.exists():
         old = root / "Documents" / folder_title / "Source.md"
         if old.exists():
@@ -73,6 +79,26 @@ def _source_note_excerpts(document: dict[str, Any] | None) -> tuple[str, str]:
         source_note.read_text(encoding="utf-8", errors="ignore")[:3000] if source_note.exists() else "",
         reading_map.read_text(encoding="utf-8", errors="ignore")[:3000] if reading_map.exists() else "",
     )
+
+
+def _extract_link_context(markdown: str, term: str, max_len: int = 200) -> str:
+    """Extract a short context snippet around where a term/wikilink appears in markdown."""
+    text = markdown
+    # Try wikilink form first, then plain term
+    for needle in (f"[[{term}", term):
+        idx = text.lower().find(needle.lower())
+        if idx != -1:
+            start = max(0, idx - 80)
+            end = min(len(text), idx + len(needle) + 200)
+            snippet = text[start:end]
+            snippet = re.sub(r"\s+", " ", snippet).strip()
+            # Skip if we landed in frontmatter
+            if snippet.startswith("---") or "created_by:" in snippet[:40]:
+                continue
+            # Strip leading/trailing wikilink noise
+            snippet = re.sub(r"^[\[\]#\-\s]+", "", snippet).strip()
+            return snippet[:max_len]
+    return ""
 
 
 def _destination_for(
@@ -140,8 +166,8 @@ def _fallback_plan(request: WeaveRequest, document: dict[str, Any] | None, messa
         markdown=markdown,
         source_note_updates=[
             {
-                "target": f"01 Sources/{document_folder_title(document or {})}.md",
-                "managed_section": "Notes Created From This Source",
+                "target": f"01 Sources/{document_folder_title(document or {})}/{document_folder_title(document or {})}.md",
+                "managed_section": "Notes From This Source",
                 "operation": "append_link",
                 "content": f"- [[{title}]]",
             }
@@ -297,10 +323,14 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
         if document_dir:
             updated = apply_managed_updates(document_dir, plan)
 
+    # Clean document title (strips .pdf, normalizes) for use in links and Seen in Sources
+    raw_doc_title = (document or {}).get("original_filename") or (document or {}).get("title") or "Untitled"
+    clean_doc_title = clean_source_title(raw_doc_title)
+    folder_title = document_folder_title(document or {})
+
     # Handle seed note creation for missing links
     created_seed_notes: list[str] = []
     missing_actions = request.missing_link_actions or {}
-    document_title = (document or {}).get("original_filename") or (document or {}).get("title") or "Untitled"
     for missing_plan in plan.missing_note_plans:
         action = missing_actions.get(missing_plan.title, "")
         if action != "create_seed_note" and missing_plan.note_type != "term":
@@ -315,10 +345,12 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
             seed_path = absolute_destination(resolved_path)
             if not seed_path.exists():
                 seed_path.parent.mkdir(parents=True, exist_ok=True)
+                context_excerpt = _extract_link_context(plan.markdown, missing_plan.title)
                 seed_md = build_seed_note(
                     title=missing_plan.title,
                     note_type=missing_plan.note_type,
-                    source_title=document_title,
+                    source_title=clean_doc_title,
+                    context_excerpt=context_excerpt,
                     aliases=missing_plan.aliases,
                 )
                 seed_path.write_text(seed_md, encoding="utf-8")
@@ -329,10 +361,16 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
                     note_type=missing_plan.note_type,
                     aliases=missing_plan.aliases,
                 )
+            # Update source hub Knowledge Links section
+            document_dir = _document_dir_from_plan(payload)
+            if document_dir is not None:
+                source_hub = document_dir / f"{document_dir.name}.md"
+                if source_hub.exists():
+                    append_link_to_managed_section(source_hub, "Knowledge Links", f"- [[{missing_plan.title}]]")
         except Exception:
             pass
 
-    # Update existing universal notes that are referenced in this note (Stage 15)
+    # Update existing universal notes' "Seen in Sources" with descriptive context
     for raw_link in parse_wikilinks(plan.markdown):
         reg = get_canonical(raw_link)
         if not reg or not reg.get("path"):
@@ -344,11 +382,16 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
             existing_note = vr / reg["path"]
             if not existing_note.exists():
                 continue
-            seen_content = f"- [[{document_title}]]"
             existing_text = existing_note.read_text(encoding="utf-8", errors="ignore")
-            if document_title in existing_text:
-                continue  # Already listed
-            append_managed_section(existing_note, "Seen in Sources", seen_content)
+            # Use clean title for link; skip if already referenced
+            if f"[[{clean_doc_title}]]" in existing_text:
+                continue
+            context = _extract_link_context(plan.markdown, raw_link)
+            if context:
+                seen_content = f"- [[{clean_doc_title}]] — {context}"
+            else:
+                seen_content = f"- [[{clean_doc_title}]]"
+            append_link_to_managed_section(existing_note, "Seen in Sources", seen_content)
         except Exception:
             pass
 

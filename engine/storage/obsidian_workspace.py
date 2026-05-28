@@ -19,6 +19,31 @@ def safe_filename(value: str, fallback: str = "Untitled") -> str:
     return (safe or fallback)[:90]
 
 
+def clean_source_title(raw: str) -> str:
+    """Strip file extension and normalize for use as Obsidian source note/folder title.
+
+    Examples:
+        "The Foundation_ Why a Divorce Ruling Could Get You Killed.pdf"
+        → "The Foundation - Why a Divorce Ruling Could Get You Killed"
+
+        "Al Tawhid.pdf" → "Al Tawhid"
+        "some_file_name_v2.pdf" → "some file name v2"
+    """
+    title = re.sub(
+        r"\.(?:pdf|epub|docx?|pptx?|xlsx?|txt|md|rtf|odt|mobi|azw|djvu|chm|cbr|cbz|fb2|html?)$",
+        "",
+        raw.strip(),
+        flags=re.I,
+    )
+    # "word_ next" (underscore-space) → " - " (common PDF filename convention)
+    title = re.sub(r"_\s+", " - ", title)
+    # Remaining underscores → spaces
+    title = title.replace("_", " ")
+    # Normalize whitespace
+    title = re.sub(r"\s+", " ", title).strip()
+    return title or "Untitled"
+
+
 def obsidian_enabled() -> bool:
     exports = get_settings().get("exports", {})
     return bool(exports.get("write_to_obsidian") and exports.get("obsidian_vault_path"))
@@ -38,63 +63,71 @@ def workspace_root() -> Path | None:
 
 
 def document_workspace_dir(document: dict[str, Any]) -> Path | None:
+    """Return the source pack companion folder: 01 Sources/{Clean Title}/"""
     exports = get_settings().get("exports", {})
     vault = exports.get("obsidian_vault_path")
     if not exports.get("write_to_obsidian") or not vault:
         return None
-    title = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
-    return Path(vault).expanduser() / "01 Sources" / safe_filename(title, "Document")
+    raw = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
+    folder_name = safe_filename(clean_source_title(raw), "Document")
+    return Path(vault).expanduser() / "01 Sources" / folder_name
 
 
 def source_note_path(document: dict[str, Any]) -> Path | None:
-    exports = get_settings().get("exports", {})
-    vault = exports.get("obsidian_vault_path")
-    if not exports.get("write_to_obsidian") or not vault:
+    """Return the source hub note path: 01 Sources/{Clean Title}/{Clean Title}.md (inside folder)."""
+    companion = document_workspace_dir(document)
+    if companion is None:
         return None
-    title = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
-    return Path(vault).expanduser() / "01 Sources" / f"{safe_filename(title, 'Document')}.md"
+    return companion / f"{companion.name}.md"
+
+
+def ensure_source_subfolder(companion_dir: Path, name: str) -> Path:
+    """Create a source pack subfolder lazily (only when content is being written)."""
+    subfolder = companion_dir / name
+    subfolder.mkdir(parents=True, exist_ok=True)
+    return subfolder
 
 
 def delete_document_workspace(document: dict[str, Any]) -> bool:
-    """Remove the Obsidian workspace folder and source note for a document.
+    """Remove the Obsidian source pack for a document.
 
-    Returns True if anything was found and deleted, False otherwise.
-    Errors are logged, not raised.
+    The source note lives inside the companion folder, so deleting the companion
+    folder removes everything. Also cleans up old pre-migration structures.
+    Returns True if anything was deleted, False otherwise. Errors are logged, not raised.
     """
     import logging
     logger = logging.getLogger("zayn.obsidian_workspace")
     deleted = False
 
-    # Delete companion folder (01 Sources/{title}/)
+    # New structure: companion folder contains source note and all subfolders
     workspace = document_workspace_dir(document)
     if workspace is not None and workspace.exists():
         try:
             shutil.rmtree(workspace)
-            logger.info("Deleted Obsidian companion folder: %s", workspace)
+            logger.info("Deleted Obsidian source pack: %s", workspace)
             deleted = True
         except Exception:
-            logger.exception("Failed to delete Obsidian companion folder: %s", workspace)
+            logger.exception("Failed to delete Obsidian source pack: %s", workspace)
 
-    # Delete source note (01 Sources/{title}.md)
-    note = source_note_path(document)
-    if note is not None and note.exists():
-        try:
-            note.unlink()
-            logger.info("Deleted Obsidian source note: %s", note)
-            deleted = True
-        except Exception:
-            logger.exception("Failed to delete Obsidian source note: %s", note)
-
-    # Also clean up old Documents/{title}/ structure for backward compat
+    # Legacy: old sibling source note outside folder (from previous mission structure)
     exports = get_settings().get("exports", {})
     vault_str = exports.get("obsidian_vault_path")
-    if vault_str and exports.get("write_to_obsidian"):
-        title = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
-        old_dir = Path(vault_str).expanduser() / "Documents" / safe_filename(title, "Document")
+    if vault_str and exports.get("write_to_obsidian") and workspace is not None:
+        old_sibling = workspace.parent / f"{workspace.name}.md"
+        if old_sibling.exists():
+            try:
+                old_sibling.unlink()
+                logger.info("Deleted old sibling source note: %s", old_sibling)
+                deleted = True
+            except Exception:
+                pass
+        # Legacy: old Documents/{title}/ structure
+        raw = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
+        old_dir = Path(vault_str).expanduser() / "Documents" / safe_filename(raw, "Document")
         if old_dir.exists():
             try:
                 shutil.rmtree(old_dir)
-                logger.info("Deleted old Obsidian workspace: %s", old_dir)
+                logger.info("Deleted old Documents/ workspace: %s", old_dir)
                 deleted = True
             except Exception:
                 pass
@@ -102,109 +135,83 @@ def delete_document_workspace(document: dict[str, Any]) -> bool:
 
 
 def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
+    """Create the source pack folder and source hub note for a document.
+
+    New structure:
+        01 Sources/{Clean Title}/                   ← companion folder (returned)
+            {Clean Title}.md                        ← source hub note (inside folder)
+            Notes/                                  ← lazy: created when first note written
+            Glossaries/                             ← lazy: created when first glossary written
+            Conversations/                          ← lazy: created when conversation mirrored
+            PDF/                                    ← lazy: created when PDF is stored
+
+    The source hub note is NOT overwritten if it already exists (idempotent).
+    """
     companion_dir = document_workspace_dir(document)
     if companion_dir is None:
         return None
 
-    title = document.get("original_filename") or document.get("title") or "Document"
+    raw_title = document.get("original_filename") or document.get("title") or "Document"
+    clean_title = clean_source_title(raw_title)
+    display_title = safe_filename(clean_title, "Document")
     document_id = document.get("document_id") or document.get("id") or ""
     page_count = document.get("page_count") or ""
-    parser = document.get("parser") or "pdf"
 
-    # Create companion folder and subfolders
-    for subfolder in ("Notes", "Glossaries", "Conversations", "PDF"):
-        (companion_dir / subfolder).mkdir(parents=True, exist_ok=True)
+    # Create companion folder (do NOT create subfolders eagerly)
+    companion_dir.mkdir(parents=True, exist_ok=True)
 
-    # Create source note at 01 Sources/{title}.md (sibling of companion folder)
-    note = companion_dir.parent / f"{companion_dir.name}.md"
+    # Source hub note lives INSIDE the companion folder
+    note = companion_dir / f"{companion_dir.name}.md"
     if not note.exists():
-        source_md = "\n".join([
+        page_line = f"page_count: {page_count}\n" if page_count else ""
+        source_md = "\n".join(filter(None, [
             "---",
             "type: source",
             "source_type: pdf",
             "status: reading",
             "created_by: Zayn",
             f"zayn_document_id: {document_id}",
-            f"original_file_name: {title}",
-            *(([f"page_count: {page_count}"]) if page_count else []),
+            f"original_file_name: {raw_title}",
+            f"source_file: PDF/{display_title}.pdf",
+            page_line.rstrip() if page_count else None,
             "tags:",
             "  - source/pdf",
             "  - zayn/source",
             "---",
             "",
-            f"# {title}",
+            f"# {display_title}",
             "",
-            "## Summary",
+            f"Original PDF: [[{display_title}.pdf]]",
             "",
-            "<!-- ZAYN:SUMMARY_START -->",
-            "<!-- ZAYN:SUMMARY_END -->",
+            "## Why This Source Matters",
             "",
-            "## Reading Map",
+            "Zayn has not written a source overview yet.",
             "",
-            f"- [[Reading Map - {safe_filename(title, 'Document')}]]",
+            "## Main Argument",
             "",
-            "## Key Concepts",
+            "Zayn has not generated a full source summary yet.",
             "",
-            "<!-- ZAYN:KEY_CONCEPTS_START -->",
-            "<!-- ZAYN:KEY_CONCEPTS_END -->",
-            "",
-            "## Notes Created From This Source",
+            "## Notes From This Source",
             "",
             "<!-- ZAYN:NOTES_CREATED_START -->",
             "<!-- ZAYN:NOTES_CREATED_END -->",
             "",
-            "## Glossaries",
+            "## Glossaries From This Source",
             "",
             "<!-- ZAYN:GLOSSARIES_START -->",
             "<!-- ZAYN:GLOSSARIES_END -->",
             "",
-            "## Conversations",
+            "## Knowledge Links",
             "",
-            "<!-- ZAYN:CONVERSATIONS_START -->",
-            "<!-- ZAYN:CONVERSATIONS_END -->",
+            "<!-- ZAYN:KNOWLEDGE_LINKS_START -->",
+            "<!-- ZAYN:KNOWLEDGE_LINKS_END -->",
             "",
-            "## Questions",
+            "## Open Questions",
             "",
             "<!-- ZAYN:QUESTIONS_START -->",
             "<!-- ZAYN:QUESTIONS_END -->",
-        ])
+        ]))
         note.write_text(source_md, encoding="utf-8")
-
-    # Create Reading Map in companion folder
-    reading_map = companion_dir / "Reading Map.md"
-    if not reading_map.exists():
-        rm_title = f"Reading Map - {safe_filename(title, 'Document')}"
-        reading_map_md = "\n".join([
-            f"# {rm_title}",
-            "",
-            f"Source: [[{safe_filename(title, 'Document')}]]",
-            "",
-            "## Structure",
-            "",
-            "<!-- ZAYN:STRUCTURE_START -->",
-            "<!-- ZAYN:STRUCTURE_END -->",
-            "",
-            "## Key Concepts",
-            "",
-            "<!-- ZAYN:KEY_CONCEPTS_START -->",
-            "<!-- ZAYN:KEY_CONCEPTS_END -->",
-            "",
-            "## Notes",
-            "",
-            "<!-- ZAYN:NOTES_START -->",
-            "<!-- ZAYN:NOTES_END -->",
-            "",
-            "## Glossaries",
-            "",
-            "<!-- ZAYN:GLOSSARIES_START -->",
-            "<!-- ZAYN:GLOSSARIES_END -->",
-            "",
-            "## Questions",
-            "",
-            "<!-- ZAYN:QUESTIONS_START -->",
-            "<!-- ZAYN:QUESTIONS_END -->",
-        ])
-        reading_map.write_text(reading_map_md, encoding="utf-8")
 
     return companion_dir
 
@@ -470,8 +477,7 @@ def mirror_conversation(document: dict[str, Any], conversation: dict[str, Any]) 
     base = ensure_document_workspace(document)
     if base is None:
         return None
-    conv_dir = base / "Conversations"
-    conv_dir.mkdir(parents=True, exist_ok=True)
+    conv_dir = ensure_source_subfolder(base, "Conversations")
     current_name = conversation_filename(conversation)
 
     # Remove stale title variants for this stable conversation id.

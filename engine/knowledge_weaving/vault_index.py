@@ -305,8 +305,8 @@ def search_candidate_notes(query_text: str, *, limit: int = 20) -> list[Candidat
 
 
 def document_folder_title(document: dict[str, Any]) -> str:
-    return safe_filename(
-        document.get("original_filename") or document.get("title") or document.get("document_id") or "Document",
-        "Document",
-    )
+    """Return the clean folder/note name for a document (strips .pdf, normalizes)."""
+    from engine.storage.obsidian_workspace import clean_source_title
+    raw = document.get("original_filename") or document.get("title") or document.get("document_id") or "Document"
+    return safe_filename(clean_source_title(raw), "Document")
 
