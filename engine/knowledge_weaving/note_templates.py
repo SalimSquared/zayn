@@ -165,7 +165,10 @@ SEED_NOTE_FOLDERS: dict[str, str] = {
 
 def build_seed_term_note(*, title: str, source_title: str, context_excerpt: str = "", aliases: list[str] | None = None) -> str:
     alias_lines = "\n".join(f"  - {a}" for a in (aliases or [title.lower()]))
-    context_block = f"- [[{source_title}]] — {context_excerpt[:300]}" if context_excerpt else f"- [[{source_title}]]"
+    if context_excerpt:
+        context_block = f"- [[{source_title}]] — {context_excerpt[:300]}"
+    else:
+        context_block = f"- [[{source_title}]]"
     return "\n".join([
         "---",
         "type: term",
@@ -193,16 +196,14 @@ def build_seed_term_note(*, title: str, source_title: str, context_excerpt: str 
         "<!-- ZAYN:SEEN_IN_SOURCES_START -->",
         context_block,
         "<!-- ZAYN:SEEN_IN_SOURCES_END -->",
-        "",
-        "## Related",
-        "",
-        "<!-- ZAYN:RELATED_START -->",
-        "<!-- ZAYN:RELATED_END -->",
     ])
 
 
 def build_seed_concept_note(*, title: str, source_title: str, context_excerpt: str = "") -> str:
-    context_block = f"- [[{source_title}]] — {context_excerpt[:300]}" if context_excerpt else f"- [[{source_title}]]"
+    if context_excerpt:
+        context_block = f"- [[{source_title}]] — {context_excerpt[:300]}"
+    else:
+        context_block = f"- [[{source_title}]]"
     return "\n".join([
         "---",
         "type: concept",
@@ -228,11 +229,6 @@ def build_seed_concept_note(*, title: str, source_title: str, context_excerpt: s
         "<!-- ZAYN:SEEN_IN_SOURCES_START -->",
         context_block,
         "<!-- ZAYN:SEEN_IN_SOURCES_END -->",
-        "",
-        "## Related",
-        "",
-        "<!-- ZAYN:RELATED_START -->",
-        "<!-- ZAYN:RELATED_END -->",
     ])
 
 
