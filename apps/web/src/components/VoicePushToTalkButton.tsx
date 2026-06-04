@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getVoiceStatus, transcribeVoiceAudio } from "../api/client";
+import { getSettings, getVoiceStatus, transcribeVoiceAudio } from "../api/client";
 import { messageOf } from "../format";
 import type { ActiveSurface, ContextSnapshot } from "../assistant/actionTypes";
 import type { VoiceStatusResponse, VoiceTranscript } from "../voice/voiceTypes";
@@ -48,7 +48,14 @@ export function VoicePushToTalkButton({
   onTranscriptSubmit,
   onOpenVoiceSettings,
 }: VoicePushToTalkButtonProps) {
-  const recorder = usePushToTalkRecorder();
+  const [preferredDeviceId, setPreferredDeviceId] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    getSettings().then(s => {
+      setPreferredDeviceId(s.voice_presence?.preferred_input_device_id || undefined);
+    }).catch(console.error);
+  }, []);
+  const recorder = usePushToTalkRecorder({ deviceId: preferredDeviceId });
   const {
     audioBlob,
     elapsedMs,

@@ -43,6 +43,7 @@ import {
   testExportPath,
 } from "../api/client";
 import { messageOf } from "../format";
+import { useAudioInputDevices } from "../voice/useAudioInputDevices";
 
 interface AppSettingsModalProps {
   isOpen: boolean;
@@ -208,6 +209,8 @@ export function AppSettingsModal({
   const [benchmarkDiagnostic, setBenchmarkDiagnostic] =
     useState<TtsDiagnosticEntry | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
+
+  const { devices, permissionState, requestMicPermission, refreshDevices } = useAudioInputDevices();
 
   useEffect(() => {
     if (isOpen) {
@@ -971,6 +974,178 @@ export function AppSettingsModal({
                   )}
                 </div>
               </details>
+            </section>
+
+            <section className="settings-section" data-settings-section="voice presence microphone">
+              <h3 className="settings-section-title">
+                Voice Presence (Preview)
+              </h3>
+              <p className="settings-help">
+                Configure Zayn's upcoming voice presence. Currently, only Push-to-Talk is active.
+                In-app wake word and background listening are planned for future updates.
+              </p>
+              
+              <div className="settings-grid">
+                <label className="settings-field">
+                  <span className="field-label">Active Voice Mode</span>
+                  <select
+                    className="field"
+                    value={settings.voice_presence?.mode || "push_to_talk"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {
+                            enabled: false,
+                            wake_phrase: "Hey Zayn",
+                            greeting_style: "casual",
+                            spoken_acknowledgements_enabled: true,
+                            spoken_progress_enabled: true,
+                            followup_listening_enabled: true,
+                            transcript_preview_required: true,
+                            store_audio: false,
+                            store_transcript_previews: true,
+                            store_full_voice_transcripts: false,
+                            local_wake_detection_enabled: false,
+                            global_wake_enabled: false,
+                          } as any),
+                          mode: e.target.value as any,
+                        },
+                      })
+                    }
+                  >
+                    <option value="push_to_talk">Push-to-Talk (Active)</option>
+                    <option value="conversation" disabled>Conversation Mode (Planned)</option>
+                    <option value="in_app_wake" disabled>In-App "Hey Zayn" (Planned)</option>
+                    <option value="global" disabled>Global Background Wake (Future)</option>
+                  </select>
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Input Microphone</span>
+                  <div className="field-group-row">
+                    <select
+                      className="field"
+                      value={settings.voice_presence?.preferred_input_device_id || ""}
+                      onChange={(e) => {
+                        const deviceId = e.target.value;
+                        const deviceLabel = devices.find(d => d.deviceId === deviceId)?.label || "";
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...(settings.voice_presence || {} as any),
+                            preferred_input_device_id: deviceId,
+                            preferred_input_device_label: deviceLabel,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">System Default</option>
+                      {devices.map((device) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" className="btn btn-sm" onClick={refreshDevices}>
+                      Refresh
+                    </button>
+                    {permissionState !== "granted" && (
+                      <button type="button" className="btn btn-sm" onClick={requestMicPermission}>
+                        Grant Access
+                      </button>
+                    )}
+                  </div>
+                  <div className="field-hint">
+                    Choose the microphone Zayn should listen through. A dedicated desk mic usually gives the best wake-word accuracy.
+                    {permissionState !== "granted" && " Device names are hidden until permission is granted."}
+                  </div>
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Wake Phrase</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.voice_presence?.wake_phrase || "Hey Zayn"}
+                    disabled
+                  />
+                  <div className="field-hint">
+                    Wake phrase support is planned for the next phase. This setting prepares the phrase Zayn will listen for.
+                  </div>
+                </label>
+              </div>
+
+              <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                <strong>Spoken Responses (Preview)</strong>
+                <p className="settings-help">
+                  These settings will govern Zayn's verbal feedback once voice presence is fully active.
+                </p>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.spoken_acknowledgements_enabled ?? true}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {} as any),
+                          spoken_acknowledgements_enabled: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Short wake greetings and acknowledgements (e.g. "I'm here", "Got it")</span>
+                </label>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.spoken_progress_enabled ?? true}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {} as any),
+                          spoken_progress_enabled: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Spoken progress updates during long tasks (e.g. "Reading 3 sources...")</span>
+                </label>
+              </div>
+
+              <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                <strong>Voice Privacy & Retention</strong>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={true} disabled />
+                  <span>Transcript preview required before execution (Locked ON for safety)</span>
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={true} disabled />
+                  <span>Cloud transcription only after explicit wake (Locked ON)</span>
+                </label>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={false} disabled />
+                  <span>Always-streaming cloud mic (Unavailable by design)</span>
+                </label>
+                <label className="settings-checkbox" style={{ marginTop: "0.5rem" }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.store_audio ?? false}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {} as any),
+                          store_audio: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Store raw audio recordings locally (Default OFF)</span>
+                </label>
+              </div>
             </section>
 
             <section className="settings-section" data-settings-section="advanced privacy actions permissions">

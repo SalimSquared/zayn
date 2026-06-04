@@ -1415,6 +1415,23 @@ export interface LocalSettings {
     voice_transcription_store_audio: boolean;
     voice_transcription_show_provider_badge: boolean;
   };
+  voice_presence?: {
+    enabled: boolean;
+    mode: "push_to_talk" | "conversation" | "in_app_wake" | "global";
+    preferred_input_device_id?: string;
+    preferred_input_device_label?: string;
+    wake_phrase: string;
+    greeting_style: "casual" | "minimal" | "warm" | "focused";
+    spoken_acknowledgements_enabled: boolean;
+    spoken_progress_enabled: boolean;
+    followup_listening_enabled: boolean;
+    transcript_preview_required: boolean;
+    store_audio: boolean;
+    store_transcript_previews: boolean;
+    store_full_voice_transcripts: boolean;
+    local_wake_detection_enabled: boolean;
+    global_wake_enabled: boolean;
+  };
   exports: {
     markdown_export_dir: string;
     obsidian_vault_path: string;

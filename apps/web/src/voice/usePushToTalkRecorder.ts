@@ -26,7 +26,11 @@ function errorMessageFor(error: unknown): string {
   return "Push-to-talk could not start.";
 }
 
-export function usePushToTalkRecorder() {
+export interface UsePushToTalkRecorderOptions {
+  deviceId?: string;
+}
+
+export function usePushToTalkRecorder(options?: UsePushToTalkRecorderOptions) {
   const [state, setState] = useState<VoiceState>("idle");
   const [permissionStatus, setPermissionStatus] =
     useState<VoicePermissionStatus>("unknown");
@@ -98,7 +102,20 @@ export function usePushToTalkRecorder() {
     setElapsedMs(0);
     setState("requesting_permission");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const constraints: MediaStreamConstraints = {
+        audio: options?.deviceId ? { deviceId: { exact: options.deviceId } } : true,
+      };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        if (options?.deviceId) {
+          console.warn("Requested device unavailable, falling back to default", err);
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw err;
+        }
+      }
       const selectedMime = chooseMimeType();
       const recorder = selectedMime
         ? new MediaRecorder(stream, { mimeType: selectedMime })

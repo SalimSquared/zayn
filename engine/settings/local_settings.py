@@ -109,6 +109,23 @@ DEFAULT_SETTINGS = {
         "voice_transcription_store_audio": False,
         "voice_transcription_show_provider_badge": True
     },
+    "voice_presence": {
+        "enabled": False,
+        "mode": "push_to_talk",
+        "preferred_input_device_id": "",
+        "preferred_input_device_label": "",
+        "wake_phrase": "Hey Zayn",
+        "greeting_style": "casual",
+        "spoken_acknowledgements_enabled": True,
+        "spoken_progress_enabled": True,
+        "followup_listening_enabled": True,
+        "transcript_preview_required": True,
+        "store_audio": False,
+        "store_transcript_previews": True,
+        "store_full_voice_transcripts": False,
+        "local_wake_detection_enabled": False,
+        "global_wake_enabled": False
+    },
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
         "obsidian_vault_path": "/Users/salim/Zayn Vault",
@@ -146,7 +163,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "voice_input", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "voice_input", "voice_presence", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -235,6 +252,23 @@ def get_settings() -> Dict[str, Any]:
             "voice_transcription_max_duration_seconds": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_MAX_DURATION_SECONDS"),
             "voice_transcription_store_audio": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_STORE_AUDIO"),
             "voice_transcription_show_provider_badge": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_SHOW_PROVIDER_BADGE"),
+        },
+        "voice_presence": {
+            "enabled": os.environ.get("ZAYN_VOICE_PRESENCE_ENABLED"),
+            "mode": os.environ.get("ZAYN_VOICE_PRESENCE_MODE"),
+            "preferred_input_device_id": os.environ.get("ZAYN_VOICE_PRESENCE_DEVICE_ID"),
+            "preferred_input_device_label": os.environ.get("ZAYN_VOICE_PRESENCE_DEVICE_LABEL"),
+            "wake_phrase": os.environ.get("ZAYN_VOICE_PRESENCE_WAKE_PHRASE"),
+            "greeting_style": os.environ.get("ZAYN_VOICE_PRESENCE_GREETING_STYLE"),
+            "spoken_acknowledgements_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_SPOKEN_ACKS"),
+            "spoken_progress_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_SPOKEN_PROGRESS"),
+            "followup_listening_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_FOLLOWUP_LISTENING"),
+            "transcript_preview_required": os.environ.get("ZAYN_VOICE_PRESENCE_TRANSCRIPT_PREVIEW_REQUIRED"),
+            "store_audio": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_AUDIO"),
+            "store_transcript_previews": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_TRANSCRIPT_PREVIEWS"),
+            "store_full_voice_transcripts": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_FULL_TRANSCRIPTS"),
+            "local_wake_detection_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_LOCAL_WAKE_ENABLED"),
+            "global_wake_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_GLOBAL_WAKE_ENABLED"),
         }
     }
     
@@ -259,6 +293,7 @@ def get_settings() -> Dict[str, Any]:
                     or (section == "mistral_ocr" and k == "enabled")
                     or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
                     or (section == "voice_input" and k in {"openai_transcription_prompt_enabled", "voice_transcription_store_audio", "voice_transcription_show_provider_badge"})
+                    or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled", "global_wake_enabled"})
                     or section == "apple_integrations"
                 ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
