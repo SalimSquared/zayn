@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   askGeneralAssistant,
   clearCompletedTasks,
@@ -7,7 +7,9 @@ import {
   createTask,
   findProjectTensions,
   getTaskSummary,
+  getActionPermissions,
   listTasks,
+  recordActionHistory,
   reopenTask,
   runTtsBenchmark,
   summarizeProjectState,
@@ -20,6 +22,9 @@ import {
   createActionPlan,
   createBlockedResult,
   createCancelledResult,
+  createHistoryRecordFromAction,
+  createHistoryRecordFromPlan,
+  historyStatusForPlan,
   type ZaynActionExecutionResult,
   type ZaynActionPlan,
 } from "./actionExecution";
@@ -35,6 +40,11 @@ import type {
   ZaynCommandAction,
 } from "./actionTypes";
 import type { KnowledgeCaptureSource } from "../types";
+import type {
+  ZaynActionHistoryRecord,
+  ZaynActionHistoryStatus,
+  ZaynActionPermissionSettings,
+} from "../types";
 
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
@@ -56,8 +66,25 @@ function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | u
   return typeof target === "string" ? target as SettingsTarget : undefined;
 }
 
-function isAutoAction(action: ZaynCommandAction): boolean {
+function isNavigationLikeAction(action: ZaynCommandAction): boolean {
+  return (
+    action.id.startsWith("nav.") ||
+    action.id.startsWith("settings.") ||
+    action.id === "document.import_pdf_prompt" ||
+    action.id === "document.import_text_prompt" ||
+    action.id === "project.open" ||
+    action.id === "project.open_active_chat" ||
+    action.id === "task.list" ||
+    action.id === "task.show_today" ||
+    action.id === "task.show_overdue" ||
+    action.id === "obsidian.open_preview_center"
+  );
+}
+
+function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissionSettings | null): boolean {
   if (action.executionDecision && action.executionDecision !== "execute_now") return false;
+  if (permissions?.navigationAutoRun === false && isNavigationLikeAction(action)) return false;
+  if (permissions?.readOnlyAutoRun === false && action.safetyClass === "read_only") return false;
   return [
     "nav.home",
     "nav.reader",
@@ -92,6 +119,16 @@ function isAutoAction(action: ZaynCommandAction): boolean {
 
 function actionKey(action: ZaynCommandAction): string {
   return `${action.id}:${JSON.stringify(action.payload)}`;
+}
+
+function historyStatusFromPatch(patch: Partial<ZaynCommandAction>): ZaynActionHistoryStatus | null {
+  if (patch.executionStatus === "cancelled") return "cancelled";
+  if (patch.executionStatus === "future") return "future";
+  if (patch.executionStatus === "blocked") return "blocked";
+  if (patch.executionStatus === "failed" || patch.status === "failed") return "failed";
+  if (patch.executionStatus === "succeeded" || patch.status === "completed") return "succeeded";
+  if (patch.status === "unavailable" || patch.status === "missing_context") return "blocked";
+  return null;
 }
 
 function preferredObsidianDestination(action: ZaynCommandAction): KnowledgeCaptureSource["preferredDestinationId"] {
@@ -141,6 +178,8 @@ export function useZaynCommandController({
   const [isRunning, setIsRunning] = useState(false);
   const [recentActionPlans, setRecentActionPlans] = useState<ZaynActionPlan[]>([]);
   const [recentActionResults, setRecentActionResults] = useState<ZaynActionExecutionResult[]>([]);
+  const [actionPermissions, setActionPermissions] =
+    useState<ZaynActionPermissionSettings | null>(null);
   const lastCommandRef = useRef("");
   const lastSourceLabelRef = useRef<ZaynCommandControllerOptions["sourceLabel"]>(sourceLabel);
   const lastCaptureSourceRef = useRef<KnowledgeCaptureSource | null>(null);
@@ -153,7 +192,35 @@ export function useZaynCommandController({
     setRecentActionResults((current) => [executionResult, ...current].slice(0, 20));
   }, []);
 
+  const persistHistoryRecord = useCallback((record: ZaynActionHistoryRecord) => {
+    void recordActionHistory(record).catch(() => {
+      // History is helpful but should never interrupt command execution.
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getActionPermissions()
+      .then((response) => {
+        if (!cancelled) setActionPermissions(response.permissions);
+      })
+      .catch(() => {
+        if (!cancelled) setActionPermissions(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const updateAction = useCallback((target: ZaynCommandAction, patch: Partial<ZaynCommandAction>) => {
+    const historyStatus = historyStatusFromPatch(patch);
+    if (historyStatus) {
+      persistHistoryRecord(createHistoryRecordFromAction(
+        { ...target, ...patch },
+        historyStatus,
+        lastCommandRef.current,
+      ));
+    }
     setResult((current) =>
       current
         ? {
@@ -164,7 +231,7 @@ export function useZaynCommandController({
           }
         : current,
     );
-  }, []);
+  }, [persistHistoryRecord]);
 
   const executeAction = useCallback(async (action: ZaynCommandAction) => {
     if (!action.canExecute || !["ready", "needs_confirmation"].includes(action.status)) return;
@@ -177,6 +244,7 @@ export function useZaynCommandController({
       const plan = createActionPlan(action, lastCommandRef.current, lastSourceLabelRef.current);
       const blocked = createBlockedResult(plan);
       rememberResult(blocked);
+      persistHistoryRecord(createHistoryRecordFromPlan(plan, action, blocked.status === "future" ? "future" : "blocked", blocked.message));
       updateAction(action, {
         status: plan.decision === "missing_context" ? "missing_context" : "unavailable",
         canExecute: false,
@@ -520,15 +588,17 @@ export function useZaynCommandController({
       };
       const plan = createActionPlan(sourcedAction, trimmed, effectiveSourceLabel);
       rememberPlan(plan);
-      return applyPlanToAction(sourcedAction, plan);
+      const plannedAction = applyPlanToAction(sourcedAction, plan);
+      persistHistoryRecord(createHistoryRecordFromPlan(plan, plannedAction, historyStatusForPlan(plan)));
+      return plannedAction;
     });
     setResult(routed);
-    const autoAction = routed.actions.find(isAutoAction);
+    const autoAction = routed.actions.find((action) => isAutoAction(action, actionPermissions));
     if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
       window.setTimeout(() => void executeAction(autoAction), 0);
     }
     return routed;
-  }, [buildContextSnapshot, executeAction, rememberPlan, sourceLabel]);
+  }, [actionPermissions, buildContextSnapshot, executeAction, persistHistoryRecord, rememberPlan, sourceLabel]);
 
   const cancelAction = useCallback((action: ZaynCommandAction) => {
     const plan = createActionPlan(action, lastCommandRef.current, lastSourceLabelRef.current);

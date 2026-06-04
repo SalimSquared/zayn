@@ -4,6 +4,7 @@ import type {
   ContextSnapshot,
   ZaynCommandAction,
 } from "./actionTypes";
+import type { ZaynActionHistoryRecord, ZaynActionHistoryStatus } from "../types";
 import {
   evaluateActionAvailability,
   getActionById,
@@ -84,6 +85,24 @@ const MUTATION_SAFETY = new Set<ActionSafetyClass>([
   "obsidian_preview_apply",
   "project_memory_requires_confirmation",
 ]);
+
+const SECRET_PATTERNS = [
+  /sk-[A-Za-z0-9_\-]{12,}/g,
+  /bearer\s+[A-Za-z0-9_\-\.]{12,}/gi,
+  /(api[_-]?key|token|secret)\s*[:=]\s*['"]?[^'"\s]{8,}/gi,
+];
+
+export function sanitizeActionPreview(value: unknown, limit = 180): string {
+  if (value === null || value === undefined) return "";
+  let text = String(value).trim();
+  for (const pattern of SECRET_PATTERNS) {
+    text = text.replace(pattern, "[redacted]");
+  }
+  if (text.length > limit) {
+    return `${text.slice(0, limit).trim()}...`;
+  }
+  return text;
+}
 
 function createPlanId(action: ZaynCommandAction): string {
   const randomPart = Math.random().toString(36).slice(2, 8);
@@ -353,3 +372,64 @@ export function createCancelledResult(plan: ZaynActionPlan): ZaynActionExecution
   };
 }
 
+export function historyStatusForPlan(plan: ZaynActionPlan): ZaynActionHistoryStatus {
+  if (plan.decision === "blocked_future") return "future";
+  if (plan.decision === "blocked_forbidden" || plan.decision === "missing_context" || plan.decision === "missing_settings") {
+    return "blocked";
+  }
+  if (plan.decision === "requires_confirmation") return "previewed";
+  if (plan.decision === "preview_only") return "previewed";
+  return "planned";
+}
+
+export function createHistoryRecordFromPlan(
+  plan: ZaynActionPlan,
+  action: ZaynCommandAction,
+  status: ZaynActionHistoryStatus = historyStatusForPlan(plan),
+  summary?: string,
+): ZaynActionHistoryRecord {
+  return {
+    planId: plan.planId,
+    actionId: plan.actionId,
+    actionTitle: sanitizeActionPreview(plan.title, 120),
+    source: plan.source,
+    surface: action.sourceSurface,
+    safety: plan.safety,
+    decision: plan.decision,
+    status,
+    summary: sanitizeActionPreview(summary ?? plan.previewTitle ?? plan.description, 160),
+    userInputPreview: sanitizeActionPreview(plan.input, 160),
+    resultPreview: "",
+    createdAt: plan.createdAt,
+    completedAt: ["succeeded", "failed", "cancelled", "blocked", "future"].includes(status)
+      ? new Date().toISOString()
+      : "",
+    requiresConfirmation: plan.requiresConfirmation,
+    blockedReason: sanitizeActionPreview(plan.blockedReason, 160),
+  };
+}
+
+export function createHistoryRecordFromAction(
+  action: ZaynCommandAction,
+  status: ZaynActionHistoryStatus,
+  fallbackInput = "",
+): ZaynActionHistoryRecord {
+  const now = new Date().toISOString();
+  return {
+    planId: action.planId ?? `${now}-${action.id}`,
+    actionId: action.registryActionId ?? action.id,
+    actionTitle: sanitizeActionPreview(action.label, 120),
+    source: action.executionSource ?? "system",
+    surface: action.sourceSurface,
+    safety: action.safetyClass,
+    decision: action.executionDecision ?? "execute_now",
+    status,
+    summary: sanitizeActionPreview(action.resultSummary ?? action.disabledReason ?? action.errorMessage ?? action.description, 160),
+    userInputPreview: sanitizeActionPreview(fallbackInput, 160),
+    resultPreview: sanitizeActionPreview(action.resultMarkdown ?? action.resultSummary ?? action.errorMessage, 180),
+    createdAt: now,
+    completedAt: now,
+    requiresConfirmation: action.confirmationRequired,
+    blockedReason: sanitizeActionPreview(action.blockedReason ?? action.disabledReason, 160),
+  };
+}

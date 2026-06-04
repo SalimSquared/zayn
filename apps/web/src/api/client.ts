@@ -71,11 +71,17 @@ import type {
   WeakPointResponse,
   WeakPointStatus,
   ActionResponse,
+  ActionHistoryAppendResponse,
+  ActionHistoryClearResponse,
+  ActionHistoryResponse,
+  ActionPermissionsResponse,
   ActivityResponse,
   AppleStatusResponse,
   AppleCalendarEvent,
   AppleReminder,
   ActionsResponse,
+  ZaynActionHistoryRecord,
+  ZaynActionPermissionSettings,
   LocalTaskKind,
   LocalTaskPriority,
   LocalTaskStatus,
@@ -1213,6 +1219,40 @@ export function listActions(params: { status?: string; document_id?: string } = 
   if (params.status) url.searchParams.append("status", params.status);
   if (params.document_id) url.searchParams.append("document_id", params.document_id);
   return request<ActionsResponse>(`${url.pathname}${url.search}`);
+}
+
+export function getActionHistory(limit = 50): Promise<ActionHistoryResponse> {
+  return request<ActionHistoryResponse>(`/actions/history?limit=${encodeURIComponent(String(limit))}`);
+}
+
+export function recordActionHistory(
+  payload: ZaynActionHistoryRecord,
+): Promise<ActionHistoryAppendResponse> {
+  return request<ActionHistoryAppendResponse>("/actions/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function clearActionHistory(): Promise<ActionHistoryClearResponse> {
+  return request<ActionHistoryClearResponse>("/actions/history", {
+    method: "DELETE",
+  });
+}
+
+export function getActionPermissions(): Promise<ActionPermissionsResponse> {
+  return request<ActionPermissionsResponse>("/actions/permissions");
+}
+
+export function updateActionPermissions(
+  payload: Partial<ZaynActionPermissionSettings>,
+): Promise<ActionPermissionsResponse> {
+  return request<ActionPermissionsResponse>("/actions/permissions", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function confirmAction(actionId: string): Promise<ActionResponse> {

@@ -241,6 +241,32 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     return route(input, describeFutureLimitations(), [], "high");
   }
 
+  if (/\b(what did you just do|what actions did you take|action history|recent actions)\b/.test(clean)) {
+    return route(
+      input,
+      "I keep a local action history if it is enabled. Open Settings → Actions & Permissions to review planned, completed, cancelled, blocked, and future actions.",
+      [
+        action(input, "settings.open_advanced", "Open Actions & Permissions", "Open Settings to review local action history and locked permission rules.", {
+          payload: { target: "advanced" },
+        }),
+      ],
+      "high",
+    );
+  }
+
+  if (/\b(what is blocked|what requires confirmation|permissions|can you write to obsidian automatically|can you send emails|do you store my voice transcripts)\b/.test(clean)) {
+    return route(
+      input,
+      "Task creation, Obsidian writes, project memory changes, and voice transcripts stay permissioned. Obsidian uses preview/apply, voice transcripts require preview before sending, and email/calendar/browser actions are not active yet. Full voice transcript storage is off by default.",
+      [
+        action(input, "settings.open_advanced", "Open permission settings", "Open Settings to inspect action permissions, locked safety rules, and recent local action history.", {
+          payload: { target: "advanced" },
+        }),
+      ],
+      "high",
+    );
+  }
+
   if (/\b(what can you do|what can you do here|what can you do with this|what can zayn do|help here|capabilities)\b/.test(clean)) {
     const targetSurface = capabilitySurfaceFor(clean, context.activeSurface);
     return route(input, describeSurfaceCapabilities(targetSurface, context), [], "high");

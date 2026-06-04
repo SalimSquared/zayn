@@ -765,6 +765,81 @@ export interface ActionResponse {
   result?: Record<string, unknown> | null;
 }
 
+export type ZaynActionHistoryStatus =
+  | "planned"
+  | "previewed"
+  | "confirmed"
+  | "executing"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "blocked"
+  | "future";
+
+export interface ZaynActionHistoryRecord {
+  id?: string;
+  planId: string;
+  actionId: string;
+  actionTitle: string;
+  source: string;
+  surface: string;
+  safety: string;
+  decision: string;
+  status: ZaynActionHistoryStatus;
+  summary: string;
+  userInputPreview?: string;
+  resultPreview?: string;
+  createdAt: string;
+  completedAt?: string;
+  requiresConfirmation: boolean;
+  blockedReason?: string;
+}
+
+export interface ZaynActionPermissionSettings {
+  readOnlyAutoRun: boolean;
+  navigationAutoRun: boolean;
+  ttsRequiresConfirmation: boolean;
+  localTaskWritesRequireConfirmation: boolean;
+  obsidianWritesRequireApply: boolean;
+  projectMemoryRequiresConfirmation: boolean;
+  externalActionsEnabled: boolean;
+  voiceTranscriptRequiresPreview: boolean;
+  storeActionHistory: boolean;
+  storeCommandTextPreview: boolean;
+  storeFullVoiceTranscript: boolean;
+}
+
+export interface ZaynLockedActionRule {
+  key: keyof ZaynActionPermissionSettings | string;
+  label: string;
+  value: boolean;
+  locked: boolean;
+}
+
+export interface ActionHistoryResponse {
+  status: string;
+  records: ZaynActionHistoryRecord[];
+  permissions: ZaynActionPermissionSettings;
+  locked_rules: ZaynLockedActionRule[];
+}
+
+export interface ActionHistoryAppendResponse {
+  status: string;
+  stored: boolean;
+  record: ZaynActionHistoryRecord | null;
+}
+
+export interface ActionHistoryClearResponse {
+  status: string;
+  cleared: number;
+}
+
+export interface ActionPermissionsResponse {
+  status: string;
+  permissions: ZaynActionPermissionSettings;
+  locked_rules: ZaynLockedActionRule[];
+}
+
 export interface ActivityEvent {
   id: string;
   type: string;

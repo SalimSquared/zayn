@@ -4328,6 +4328,113 @@ textarea.field {
   margin-top: 2px;
 }
 
+.action-permission-summary {
+  padding: 10px 12px;
+  border: 1px solid rgba(184, 145, 85, 0.2);
+  border-radius: 10px;
+  background: rgba(184, 145, 85, 0.06);
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.action-permission-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.locked-action-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.locked-action-rules span {
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid rgba(233, 226, 212, 0.11);
+  border-radius: 999px;
+  background: rgba(233, 226, 212, 0.045);
+  color: var(--text-soft);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.action-history-panel {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(12, 20, 18, 0.32);
+  min-width: 0;
+}
+
+.action-history-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.action-history-head strong {
+  display: block;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.action-history-head small {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.action-history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.action-history-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.action-history-item {
+  display: grid;
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid rgba(233, 226, 212, 0.08);
+  border-radius: 10px;
+  background: rgba(233, 226, 212, 0.03);
+  min-width: 0;
+}
+
+.action-history-item div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.action-history-item strong,
+.action-history-item span,
+.action-history-item small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.action-history-item strong {
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.action-history-item span,
+.action-history-item small {
+  color: var(--text-soft);
+  font-size: 11.5px;
+}
+
 /* ============================================================
    WORKSPACE — form layouts & sub-panel details
    ============================================================ */

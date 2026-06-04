@@ -14,6 +14,9 @@ import type {
   ModelRolesStatusResponse,
   TtsStatusResponse,
   VoiceStatusResponse,
+  ZaynActionHistoryRecord,
+  ZaynActionPermissionSettings,
+  ZaynLockedActionRule,
 } from "../types";
 import type { SettingsTarget } from "../assistant/actionTypes";
 import {
@@ -25,6 +28,9 @@ import {
   getModelRolesStatus,
   getTtsStatus,
   getVoiceStatus,
+  getActionHistory,
+  updateActionPermissions,
+  clearActionHistory,
   runTtsBenchmark,
   updateSettings,
   updateLearningProfilesSettings,
@@ -187,6 +193,11 @@ export function AppSettingsModal({
   const [personalContextStatus, setPersonalContextStatus] =
     useState<PersonalContextStatusResponse | null>(null);
   const [appleStatus, setAppleStatus] = useState<AppleStatusResponse | null>(null);
+  const [actionHistory, setActionHistory] = useState<ZaynActionHistoryRecord[]>([]);
+  const [actionPermissions, setActionPermissions] =
+    useState<ZaynActionPermissionSettings | null>(null);
+  const [lockedActionRules, setLockedActionRules] = useState<ZaynLockedActionRule[]>([]);
+  const [actionSettingsMessage, setActionSettingsMessage] = useState<string | null>(null);
   const [learningProfileMessage, setLearningProfileMessage] =
     useState<string | null>(null);
   const [personalContextMessage, setPersonalContextMessage] =
@@ -207,6 +218,7 @@ export function AppSettingsModal({
       void handleRefreshTtsStatus();
       void handleRefreshVoiceInputStatus();
       void handleRefreshModelRoles();
+      void handleRefreshActionHistory();
     } else {
       setTestLlmResult(null);
       setLlmErrorDetails(null);
@@ -222,6 +234,10 @@ export function AppSettingsModal({
       setLearningProfileStatus(null);
       setPersonalContextStatus(null);
       setAppleStatus(null);
+      setActionHistory([]);
+      setActionPermissions(null);
+      setLockedActionRules([]);
+      setActionSettingsMessage(null);
       setLearningProfileMessage(null);
       setPersonalContextMessage(null);
       setTtsStatusMessage(null);
@@ -267,6 +283,45 @@ export function AppSettingsModal({
       setVoiceInputStatus(await getVoiceStatus());
     } catch (err) {
       setTtsStatusMessage("Failed to load voice input status: " + messageOf(err));
+    }
+  }
+
+  async function handleRefreshActionHistory() {
+    try {
+      const response = await getActionHistory(30);
+      setActionHistory(response.records);
+      setActionPermissions(response.permissions);
+      setLockedActionRules(response.locked_rules);
+      setActionSettingsMessage(null);
+    } catch (err) {
+      setActionSettingsMessage("Failed to load action history: " + messageOf(err));
+    }
+  }
+
+  async function handleUpdateActionPermission(
+    key: keyof ZaynActionPermissionSettings,
+    value: boolean,
+  ) {
+    try {
+      const response = await updateActionPermissions({ [key]: value });
+      setActionPermissions(response.permissions);
+      setLockedActionRules(response.locked_rules);
+      setActionSettingsMessage("Action permissions saved.");
+    } catch (err) {
+      setActionSettingsMessage("Failed to save action permissions: " + messageOf(err));
+    }
+  }
+
+  async function handleClearActionHistory() {
+    if (!window.confirm("Clear local Zayn action history? Documents, tasks, notes, and settings are not affected.")) {
+      return;
+    }
+    try {
+      const response = await clearActionHistory();
+      setActionHistory([]);
+      setActionSettingsMessage(`Cleared ${response.cleared} action history record${response.cleared === 1 ? "" : "s"}.`);
+    } catch (err) {
+      setActionSettingsMessage("Failed to clear action history: " + messageOf(err));
     }
   }
 
@@ -573,6 +628,13 @@ export function AppSettingsModal({
     voiceInput.openai_transcription_api_key_configured
       || voiceInput.openai_transcription_api_key,
   );
+  const permissionSummary = actionPermissions
+    ? [
+        actionPermissions.readOnlyAutoRun ? "Read-only actions can run directly" : "Read-only actions wait for review",
+        actionPermissions.navigationAutoRun ? "Navigation can run directly" : "Navigation waits for review",
+        actionPermissions.storeActionHistory ? "Local action history on" : "Local action history off",
+      ].join(" · ")
+    : "Loading local action permissions...";
 
   return (
     <div
@@ -909,6 +971,123 @@ export function AppSettingsModal({
                   )}
                 </div>
               </details>
+            </section>
+
+            <section className="settings-section" data-settings-section="advanced privacy actions permissions">
+              <h3 className="settings-section-title">
+                Actions &amp; Permissions
+              </h3>
+              <p className="settings-help">
+                Zayn can run read-only and navigation actions smoothly. Anything
+                that writes to tasks, Obsidian, project memory, or external
+                systems remains confirmation-first or unavailable.
+              </p>
+
+              <div className="action-permission-summary">
+                {permissionSummary}
+              </div>
+
+              {actionPermissions && (
+                <div className="settings-grid action-permission-grid">
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={actionPermissions.readOnlyAutoRun}
+                      onChange={(e) =>
+                        void handleUpdateActionPermission("readOnlyAutoRun", e.target.checked)
+                      }
+                    />
+                    <span>Run read-only actions without confirmation.</span>
+                  </label>
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={actionPermissions.navigationAutoRun}
+                      onChange={(e) =>
+                        void handleUpdateActionPermission("navigationAutoRun", e.target.checked)
+                      }
+                    />
+                    <span>Run navigation actions without confirmation.</span>
+                  </label>
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={actionPermissions.storeActionHistory}
+                      onChange={(e) =>
+                        void handleUpdateActionPermission("storeActionHistory", e.target.checked)
+                      }
+                    />
+                    <span>Keep local action history.</span>
+                  </label>
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={actionPermissions.storeCommandTextPreview}
+                      onChange={(e) =>
+                        void handleUpdateActionPermission("storeCommandTextPreview", e.target.checked)
+                      }
+                    />
+                    <span>Store short command previews in history.</span>
+                  </label>
+                </div>
+              )}
+
+              <div className="locked-action-rules" aria-label="Locked action safety rules">
+                {lockedActionRules.map((rule) => (
+                  <span key={rule.key}>
+                    {rule.label}
+                  </span>
+                ))}
+              </div>
+
+              <div className="action-history-panel">
+                <div className="action-history-head">
+                  <div>
+                    <strong>Recent Zayn activity</strong>
+                    <small>Stored locally, truncated, and redacted.</small>
+                  </div>
+                  <div className="action-history-actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={handleRefreshActionHistory}
+                    >
+                      Refresh
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={handleClearActionHistory}
+                      disabled={!actionHistory.length}
+                    >
+                      Clear history
+                    </button>
+                  </div>
+                </div>
+                {actionHistory.length ? (
+                  <div className="action-history-list">
+                    {actionHistory.slice(0, 8).map((record) => (
+                      <div className="action-history-item" key={record.id ?? record.planId}>
+                        <div>
+                          <strong>{record.actionTitle || record.actionId}</strong>
+                          <span>{record.summary}</span>
+                        </div>
+                        <small>
+                          {record.status} · {record.decision.replace(/_/g, " ")} · {record.source}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="settings-help">
+                    No action history yet. Ask Zayn a question or run a quick
+                    action to see local audit entries here.
+                  </p>
+                )}
+              </div>
+              {actionSettingsMessage && (
+                <p className="test-result">{actionSettingsMessage}</p>
+              )}
             </section>
 
             {/* LLM provider */}

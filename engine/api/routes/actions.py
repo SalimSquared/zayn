@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from engine.actions.executor import execute_action
 from engine.actions.registry import list_action_definitions
-from engine.storage import activity_store, action_store, document_store, obsidian_workspace, task_store
+from engine.storage import activity_store, action_history_store, action_store, document_store, obsidian_workspace, task_store
 
 logger = logging.getLogger("zayn.actions")
 
@@ -63,6 +63,38 @@ class ActionPatchRequest(BaseModel):
     description: Optional[str] = None
     payload: Optional[dict[str, Any]] = None
     source: Optional[dict[str, Any]] = None
+
+
+class ActionHistoryRecordRequest(BaseModel):
+    planId: str = ""
+    actionId: str = ""
+    actionTitle: str = ""
+    source: str = "system"
+    surface: str = ""
+    safety: str = ""
+    decision: str = ""
+    status: str = "planned"
+    summary: str = ""
+    userInputPreview: str = ""
+    resultPreview: str = ""
+    createdAt: str = ""
+    completedAt: str = ""
+    requiresConfirmation: bool = False
+    blockedReason: str = ""
+
+
+class ActionPermissionSettingsRequest(BaseModel):
+    readOnlyAutoRun: Optional[bool] = None
+    navigationAutoRun: Optional[bool] = None
+    ttsRequiresConfirmation: Optional[bool] = None
+    localTaskWritesRequireConfirmation: Optional[bool] = None
+    obsidianWritesRequireApply: Optional[bool] = None
+    projectMemoryRequiresConfirmation: Optional[bool] = None
+    externalActionsEnabled: Optional[bool] = None
+    voiceTranscriptRequiresPreview: Optional[bool] = None
+    storeActionHistory: Optional[bool] = None
+    storeCommandTextPreview: Optional[bool] = None
+    storeFullVoiceTranscript: Optional[bool] = None
 
 
 def _mirror_tasks(tasks: list[dict[str, Any]], document_id: str | None = None) -> None:
@@ -218,6 +250,50 @@ def list_actions(status: Optional[str] = None, document_id: Optional[str] = None
         "status": "ok",
         "definitions": list_action_definitions(),
         "actions": action_store.list_actions(status=status, document_id=document_id),
+    }
+
+
+@router.get("/actions/history")
+def list_action_history(limit: int = 50) -> dict:
+    return {
+        "status": "ok",
+        "records": action_history_store.list_history(limit=limit),
+        "permissions": action_history_store.get_permission_settings(),
+        "locked_rules": action_history_store.locked_rules(),
+    }
+
+
+@router.post("/actions/history")
+def append_action_history(payload: ActionHistoryRecordRequest) -> dict:
+    return {
+        "status": "ok",
+        **action_history_store.append_history(payload.model_dump()),
+    }
+
+
+@router.delete("/actions/history")
+def clear_action_history() -> dict:
+    return {
+        "status": "ok",
+        **action_history_store.clear_history(),
+    }
+
+
+@router.get("/actions/permissions")
+def get_action_permissions() -> dict:
+    return {
+        "status": "ok",
+        "permissions": action_history_store.get_permission_settings(),
+        "locked_rules": action_history_store.locked_rules(),
+    }
+
+
+@router.put("/actions/permissions")
+def update_action_permissions(payload: ActionPermissionSettingsRequest) -> dict:
+    return {
+        "status": "ok",
+        "permissions": action_history_store.save_permission_settings(payload.model_dump(exclude_unset=True)),
+        "locked_rules": action_history_store.locked_rules(),
     }
 
 
