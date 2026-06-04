@@ -12,12 +12,15 @@ import {
   getHealth,
   getParserStatus,
   getAssistantStatus,
+  getTextDocumentSource,
   importDocument,
+  importTextDocument,
   listDocuments,
   parseDocumentSection,
   prepareFullDocument,
   reprocessDocument,
   setupDoclingWorker,
+  updateTextDocumentSource,
 } from "./api/client";
 import { messageOf } from "./format";
 import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
@@ -39,10 +42,13 @@ import {
   type OcrCropMargins,
   type ReaderSelection,
   type Segment,
+  type KnowledgeCaptureSource,
 } from "./types";
+import type { ActiveSurface, SettingsTarget } from "./assistant/actionTypes";
 import type { Bookmark } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
+import { ReaderWorkspace } from "./components/ReaderWorkspace";
 import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
@@ -52,6 +58,13 @@ import { BriefingModal } from "./components/BriefingModal";
 import { CommandModal } from "./components/CommandModal";
 import { BookmarkSaveModal } from "./components/BookmarkSaveModal";
 import { BookmarkLibrary } from "./components/BookmarkLibrary";
+import { TextDocumentModal } from "./components/TextDocumentModal";
+import { ProjectsWorkspace } from "./components/ProjectsWorkspace";
+import { NotesWorkspace } from "./components/NotesWorkspace";
+import { TasksWorkspace } from "./components/TasksWorkspace";
+import { CompanionShell } from "./components/CompanionShell";
+import { HomeCommandCenter } from "./components/HomeCommandCenter";
+import type { ZaynProject } from "./types";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -61,6 +74,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
 };
 
 type DocumentTool = "reading_setup" | "notebook";
+type AppSurface = Exclude<ActiveSurface, "companion" | "unknown">;
 
 type CloudParseRequest = {
   documentId: string;
@@ -123,6 +137,38 @@ function isRecommendedCleanupActive(settings: FilterSettings): boolean {
   return sameSettings(settings, recommendedCleanupSettings(settings));
 }
 
+function shouldShowPlaybackBar(
+  surface: AppSurface,
+  playback: ReturnType<typeof usePlayback>,
+): boolean {
+  if (surface === "reader") return true;
+  return Boolean(
+    playback.activeSegmentId ||
+      playback.isPlaying ||
+      playback.isPaused ||
+      playback.isGeneratingAudio ||
+      playback.playbackError,
+  );
+}
+
+function shouldShowCompanion(
+  surface: AppSurface,
+  context: {
+    hasDocument: boolean;
+    hasSelection: boolean;
+    hasProject: boolean;
+  },
+): boolean {
+  if (surface === "reader") return context.hasDocument || context.hasSelection;
+  if (surface === "projects") return context.hasProject;
+  if (surface === "tasks" || surface === "notes") return true;
+  return false;
+}
+
+function shouldShowAssistantDrawer(surface: AppSurface): boolean {
+  return surface === "reader";
+}
+
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
@@ -147,6 +193,7 @@ export default function App() {
   const [isSettingUpDocling, setIsSettingUpDocling] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget | null>(null);
   const [openDocumentTool, setOpenDocumentTool] =
     useState<DocumentTool | null>(null);
   const [notebookTab, setNotebookTab] = useState<NotebookTab>("search");
@@ -169,9 +216,27 @@ export default function App() {
   const [selectedReaderContext, setSelectedReaderContext] = useState<ReaderSelection | null>(null);
   const [isBookmarkLibraryOpen, setIsBookmarkLibraryOpen] = useState(false);
   const [bookmarkSaveTarget, setBookmarkSaveTarget] = useState<{ segment: Segment; document: DocumentSummary } | null>(null);
+  const [textDocumentModal, setTextDocumentModal] = useState<{
+    mode: "create" | "edit";
+    documentId?: string;
+    title?: string;
+    text?: string;
+  } | null>(null);
+  const [isSavingTextDocument, setIsSavingTextDocument] = useState(false);
+  const [textDocumentError, setTextDocumentError] = useState<string | null>(null);
+  // Phase 1 companion context: project is active only while the Projects surface is open.
+  const [activeProject, setActiveProject] = useState<ZaynProject | null>(null);
+  const [pendingKnowledgeCapture, setPendingKnowledgeCapture] =
+    useState<KnowledgeCaptureSource | null>(null);
+  const [activeView, setActiveView] = useState<Extract<AppSurface, "home" | "reader" | "projects" | "notes" | "tasks">>("home");
   const pendingNavigationRef = useRef<string | null>(null);
 
   const playback = usePlayback(selectedDocumentId, segments);
+
+  const refreshDocuments = useCallback(async () => {
+    const docs = await listDocuments();
+    setDocuments(docs);
+  }, []);
 
   // After navigating to a bookmarked document, jump to the target segment once segments load.
   useEffect(() => {
@@ -274,6 +339,7 @@ export default function App() {
   }, []);
 
   const openDocument = useCallback(async (documentId: string) => {
+    setActiveView("reader");
     setSelectedDocumentId(documentId);
     setSegments([]);
     setSections([]);
@@ -370,6 +436,61 @@ export default function App() {
       }
     },
     [openDocument],
+  );
+
+  const handleOpenTextImport = useCallback(() => {
+    setTextDocumentError(null);
+    setTextDocumentModal({ mode: "create", title: "", text: "" });
+  }, []);
+
+  const handleOpenTextEdit = useCallback(async () => {
+    if (!selectedDocumentId) return;
+    setTextDocumentError(null);
+    setErrorMessage(null);
+    setIsSavingTextDocument(true);
+    try {
+      const source = await getTextDocumentSource(selectedDocumentId);
+      setTextDocumentModal({
+        mode: "edit",
+        documentId: selectedDocumentId,
+        title: source.title,
+        text: source.text,
+      });
+    } catch (error) {
+      setErrorMessage(messageOf(error));
+    } finally {
+      setIsSavingTextDocument(false);
+    }
+  }, [selectedDocumentId]);
+
+  const handleConfirmTextDocument = useCallback(
+    async (payload: { title?: string; text: string }) => {
+      if (!textDocumentModal) return;
+      setIsSavingTextDocument(true);
+      setTextDocumentError(null);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      try {
+        const saved =
+          textDocumentModal.mode === "edit" && textDocumentModal.documentId
+            ? await updateTextDocumentSource(textDocumentModal.documentId, payload)
+            : await importTextDocument(payload);
+        const docs = await listDocuments();
+        setDocuments(docs);
+        setTextDocumentModal(null);
+        setSuccessMessage(
+          textDocumentModal.mode === "edit"
+            ? `Updated "${saved.original_filename}".`
+            : `Imported "${saved.original_filename}" as pasted text.`,
+        );
+        await openDocument(saved.document_id);
+      } catch (error) {
+        setTextDocumentError(messageOf(error));
+      } finally {
+        setIsSavingTextDocument(false);
+      }
+    },
+    [openDocument, textDocumentModal],
   );
 
   const handleDeleteDocument = useCallback(async (documentId: string) => {
@@ -737,9 +858,9 @@ export default function App() {
 
   const closeDocumentTool = () => setOpenDocumentTool(null);
 
-  const openTasksNotebook = () => {
-    setNotebookTab("tasks");
-    setOpenDocumentTool("notebook");
+  const openTasksSurface = () => {
+    setOpenDocumentTool(null);
+    setActiveView("tasks");
   };
 
   const openMissListNotebook = () => {
@@ -747,62 +868,190 @@ export default function App() {
     setOpenDocumentTool("notebook");
   };
 
+  const openSettingsTarget = (target?: SettingsTarget) => {
+    setSettingsTarget(target ?? null);
+    setIsSettingsOpen(true);
+  };
+
+  const handleAskZaynDocumentAction = async (question: string): Promise<string> => {
+    if (!selectedDocumentId) {
+      throw new Error("Open a document before asking Zayn to use document context.");
+    }
+    const result = await askDocument(selectedDocumentId, {
+      mode: "ask",
+      question,
+      active_segment_id: playback.activeSegmentId ?? undefined,
+      selected_context: selectedReaderContext ?? undefined,
+    });
+    return result.answer;
+  };
+
+  const activeSurface: AppSurface = isSettingsOpen
+    ? "settings"
+    : isBookmarkLibraryOpen
+      ? "bookmarks"
+      : isCommandOpen
+        ? "command"
+        : openDocumentTool === "notebook" && notebookTab === "tasks"
+          ? "tasks"
+          : openDocumentTool === "notebook" && notebookTab === "notes"
+            ? "notes"
+            : activeView;
+  const showPlaybackBar = shouldShowPlaybackBar(activeSurface, playback);
+  const showCompanion = shouldShowCompanion(activeSurface, {
+    hasDocument: selectedDocument !== null,
+    hasSelection: selectedReaderContext !== null,
+    hasProject: activeProject !== null,
+  });
+  const showAssistantDrawer = shouldShowAssistantDrawer(activeSurface);
+
   return (
     <div className="app-shell">
       <Sidebar
+        activeSurface={activeSurface}
         backendStatus={backendStatus}
-        documents={documents}
-        selectedDocumentId={selectedDocumentId}
-        isUploading={isUploading}
-        parserStatus={parserStatus}
-        onSelectDocument={openDocument}
-        onUpload={handleUpload}
-        onDeleteDocument={handleDeleteDocument}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenBriefing={() => setIsBriefingOpen(true)}
-        onOpenCommand={() => setIsCommandOpen(true)}
-        onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
+        onOpenHome={() => setActiveView("home")}
+        onOpenReader={() => setActiveView("reader")}
+        onOpenSettings={() => openSettingsTarget()}
+        onOpenProjects={() => setActiveView("projects")}
+        onOpenNotes={() => setActiveView("notes")}
+        onOpenTasks={openTasksSurface}
       />
-      <ReaderView
-        document={selectedDocument}
-        segments={segments}
-        sections={sections}
-        activeSection={activeSection}
-        activeSegmentId={playback.activeSegmentId}
-        isPlaying={playback.isPlaying}
-        isLoadingSegments={isLoadingSegments}
-        backendStatus={backendStatus}
-        onSelectSegment={playback.selectSegment}
-        highlights={highlights}
-        onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
-        onOpenNotebook={() => {
-          setNotebookTab("search");
-          setOpenDocumentTool("notebook");
-        }}
-        onOpenZayn={() => setIsZaynOpen(true)}
-        onLoadSection={loadSection}
-        onPrepareSection={prepareSection}
-        onPrepareFull={prepareFull}
-        onSelectionChange={setSelectedReaderContext}
-        onBookmarkSegment={(seg) => {
-          if (!selectedDocument) return;
-          setBookmarkSaveTarget({ segment: seg, document: selectedDocument });
-        }}
-      />
-      <WorkspacePanel
-        documentSelected={selectedDocumentId !== null}
-        documentId={selectedDocumentId}
-        activeSegmentId={playback.activeSegmentId}
-        assistantStatus={assistantStatus}
-        isOpen={isZaynOpen}
-        onOpen={() => setIsZaynOpen(true)}
-        onClose={() => setIsZaynOpen(false)}
-        onAsk={handleAsk}
-        onAssistantAudioPlay={playback.pause}
-        selectedContext={selectedReaderContext}
-        onClearSelection={() => setSelectedReaderContext(null)}
-      />
-      <PlaybackBar playback={playback} />
+      {activeView === "home" ? (
+        <HomeCommandCenter
+          backendStatus={backendStatus}
+          documents={documents}
+          segments={segments}
+          selectedDocument={selectedDocument}
+          selectedReaderContext={selectedReaderContext}
+          activeProject={activeProject}
+          playback={playback}
+          assistantStatus={assistantStatus}
+          onOpenReader={() => setActiveView("reader")}
+          onOpenDocument={openDocument}
+          onOpenProjects={() => setActiveView("projects")}
+          onOpenNotes={() => setActiveView("notes")}
+          onOpenTasks={openTasksSurface}
+          onOpenSettings={openSettingsTarget}
+          onOpenCommand={() => setIsCommandOpen(true)}
+          onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
+          onOpenBriefing={() => setIsBriefingOpen(true)}
+          onOpenZayn={() => setIsZaynOpen(true)}
+          onImportText={handleOpenTextImport}
+          onAskDocumentAction={handleAskZaynDocumentAction}
+          onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
+        />
+      ) : activeView === "projects" ? (
+        <ProjectsWorkspace
+          parserStatus={parserStatus}
+          onDocumentsChanged={refreshDocuments}
+          onActiveProjectChange={setActiveProject}
+          onProjectSaved={(project: ZaynProject) => {
+            setActiveProject(project.status === "active" ? project : null);
+            setSuccessMessage(`Project saved: ${project.title}.`);
+          }}
+        />
+      ) : activeView === "notes" ? (
+        <NotesWorkspace
+          pendingCapture={pendingKnowledgeCapture}
+          onClearPendingCapture={() => setPendingKnowledgeCapture(null)}
+          onOpenReader={() => setActiveView("reader")}
+          onOpenProjects={() => setActiveView("projects")}
+          onOpenSettings={() => openSettingsTarget("obsidian")}
+        />
+      ) : activeView === "tasks" ? (
+        <TasksWorkspace
+          backendStatus={backendStatus}
+          onOpenBriefing={() => setIsBriefingOpen(true)}
+        />
+      ) : (
+        <ReaderWorkspace
+          backendStatus={backendStatus}
+          documents={documents}
+          selectedDocument={selectedDocument}
+          selectedDocumentId={selectedDocumentId}
+          selectedReaderContext={selectedReaderContext}
+          isUploading={isUploading}
+          parserStatus={parserStatus}
+          playback={playback}
+          onUpload={handleUpload}
+          onImportText={handleOpenTextImport}
+          onSelectDocument={openDocument}
+          onDeleteDocument={handleDeleteDocument}
+          onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
+          onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
+          onAskZaynDocumentAction={(question) => handleAskZaynDocumentAction(question)}
+        >
+          <ReaderView
+            document={selectedDocument}
+            segments={segments}
+            sections={sections}
+            activeSection={activeSection}
+            activeSegmentId={playback.activeSegmentId}
+            isPlaying={playback.isPlaying}
+            isLoadingSegments={isLoadingSegments}
+            backendStatus={backendStatus}
+            onSelectSegment={playback.selectSegment}
+            highlights={highlights}
+            onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
+            onOpenNotebook={() => {
+              setNotebookTab("search");
+              setOpenDocumentTool("notebook");
+            }}
+            onOpenZayn={() => setIsZaynOpen(true)}
+            onEditTextDocument={handleOpenTextEdit}
+            onLoadSection={loadSection}
+            onPrepareSection={prepareSection}
+            onPrepareFull={prepareFull}
+            onSelectionChange={setSelectedReaderContext}
+            onBookmarkSegment={(seg) => {
+              if (!selectedDocument) return;
+              setBookmarkSaveTarget({ segment: seg, document: selectedDocument });
+            }}
+          />
+        </ReaderWorkspace>
+      )}
+      {showAssistantDrawer && (
+        <WorkspacePanel
+          documentSelected={selectedDocumentId !== null}
+          documentId={selectedDocumentId}
+          activeSegmentId={playback.activeSegmentId}
+          assistantStatus={assistantStatus}
+          isOpen={isZaynOpen}
+          onOpen={() => setIsZaynOpen(true)}
+          onClose={() => setIsZaynOpen(false)}
+          onAsk={handleAsk}
+          onAssistantAudioPlay={playback.pause}
+          selectedContext={selectedReaderContext}
+          onClearSelection={() => setSelectedReaderContext(null)}
+        />
+      )}
+      {showCompanion && (
+        <CompanionShell
+          activeSurface={activeSurface}
+          document={selectedDocument}
+          selectedContext={selectedReaderContext}
+          activeProject={activeProject}
+          activeSegmentId={playback.activeSegmentId}
+          segments={segments}
+          playback={playback}
+          assistantStatus={assistantStatus}
+          workspaceOpen={showAssistantDrawer && isZaynOpen}
+          navigateToSurface={(surface) => {
+            if (surface === "home") setActiveView("home");
+            if (surface === "reader") setActiveView("reader");
+            if (surface === "projects") setActiveView("projects");
+            if (surface === "notes") setActiveView("notes");
+            if (surface === "tasks") openTasksSurface();
+          }}
+          openSettingsSection={openSettingsTarget}
+          openTextImport={handleOpenTextImport}
+          openBriefing={() => setIsBriefingOpen(true)}
+          askDocumentAction={handleAskZaynDocumentAction}
+          onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
+        />
+      )}
+      {showPlaybackBar && <PlaybackBar playback={playback} />}
 
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status">
@@ -818,13 +1067,32 @@ export default function App() {
         </div>
       )}
 
+      {textDocumentModal && (
+        <TextDocumentModal
+          mode={textDocumentModal.mode}
+          initialTitle={textDocumentModal.title}
+          initialText={textDocumentModal.text}
+          isSaving={isSavingTextDocument}
+          error={textDocumentError}
+          onCancel={() => {
+            if (!isSavingTextDocument) {
+              setTextDocumentModal(null);
+              setTextDocumentError(null);
+            }
+          }}
+          onConfirm={handleConfirmTextDocument}
+        />
+      )}
+
       {isSettingsOpen && (
         <AppSettingsModal
           isOpen={isSettingsOpen}
+          targetSection={settingsTarget}
           latestTtsDiagnostic={playback.latestTtsDiagnostic}
           ttsDiagnosticsHistory={playback.ttsDiagnosticsHistory}
           onClose={() => {
             setIsSettingsOpen(false);
+            setSettingsTarget(null);
             getParserStatus().then(setParserStatus).catch(() => {});
             getAssistantStatus().then(setAssistantStatus).catch(() => {});
           }}
@@ -845,7 +1113,7 @@ export default function App() {
           }}
           onOpenTasks={() => {
             setIsCommandOpen(false);
-            openTasksNotebook();
+            openTasksSurface();
           }}
           onOpenMissList={() => {
             setIsCommandOpen(false);
@@ -862,7 +1130,7 @@ export default function App() {
           }}
           onOpenSettings={() => {
             setIsCommandOpen(false);
-            setIsSettingsOpen(true);
+            openSettingsTarget();
           }}
         />
       )}

@@ -22,6 +22,8 @@ interface KnowledgeWeaveModalProps {
   conversationId: string | null;
   message: ConversationMessage | null;
   selectedContext?: ReaderSelection | null;
+  projectId?: string | null;
+  activeDocumentId?: string | null;
   onClose: () => void;
 }
 
@@ -40,6 +42,12 @@ const DESTINATIONS: Array<{ value: KnowledgeWeaveDestinationHint; label: string 
   { value: "auto", label: "Auto" },
   { value: "document_notes", label: "Document Notes" },
   { value: "document_glossary", label: "Document Glossary" },
+  { value: "project_source_note", label: "Project Source Note" },
+  { value: "project_source_glossary", label: "Project Source Glossary" },
+  { value: "project_synthesis", label: "Project Synthesis" },
+  { value: "project_question", label: "Project Question" },
+  { value: "project_output", label: "Project Output" },
+  { value: "universal_knowledge", label: "Universal Knowledge" },
   { value: "knowledge_concepts", label: "Knowledge Concepts" },
   { value: "knowledge_claims", label: "Knowledge Claims" },
   { value: "knowledge_questions", label: "Knowledge Questions" },
@@ -66,6 +74,8 @@ export function KnowledgeWeaveModal({
   conversationId,
   message,
   selectedContext,
+  projectId = null,
+  activeDocumentId = null,
   onClose,
 }: KnowledgeWeaveModalProps) {
   const [userNote, setUserNote] = useState("");
@@ -95,7 +105,9 @@ export function KnowledgeWeaveModal({
     setLinkActions({});
     try {
       const response = await previewKnowledgeWeave({
-        document_id: documentId,
+        project_id: projectId,
+        active_document_id: activeDocumentId,
+        document_id: documentId || activeDocumentId || null,
         conversation_id: conversationId,
         message_id: message?.id ?? null,
         selected_context: selectedContext ?? null,
@@ -366,7 +378,7 @@ export function KnowledgeWeaveModal({
                   onClick={() => void applyNote("create_note_and_update_maps")}
                   disabled={isApplying || applied || !preview.validation.ok}
                 >
-                  Create + Update Maps
+                  Create + Update Managed Links
                 </button>
                 <button
                   type="button"

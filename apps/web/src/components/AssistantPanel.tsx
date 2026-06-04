@@ -487,11 +487,20 @@ export function AssistantPanel({
   }
 
   function artifactTitleFromMessage(message: ConversationMessage, fallback: string): string {
-    const firstLine = message.content
+    const lines = message.content
       .split("\n")
       .map((line) => line.replace(/^#+\s*/, "").trim())
-      .find(Boolean);
-    return (firstLine || fallback).slice(0, 70);
+      .filter(Boolean);
+    const residue = /^(sure|okay|alright|great question|here'?s|let'?s|let’s|hope this helps)/i;
+    const heading = lines.find((line) =>
+      !residue.test(line)
+      && line.length > 8
+      && !line.endsWith("?")
+      && !line.startsWith("**")
+    );
+    const boldTerms = message.content.match(/^\*\*([^*\n]{2,80})\*\*/gm) ?? [];
+    if (boldTerms.length >= 3) return "Glossary of Key Terms";
+    return (heading || fallback).slice(0, 70);
   }
 
   async function saveAssistantMessageAsArtifact(
@@ -613,11 +622,8 @@ export function AssistantPanel({
   }
 
   async function handleConfirmAction(action: ZaynAction) {
-    if (
-      action.type === "create_calendar_event"
-      && (!action.payload.start_datetime || !action.payload.end_datetime)
-    ) {
-      await handleEditAction(action);
+    if (action.type === "create_calendar_event" || action.type === "create_apple_reminder") {
+      setError("Calendar and Apple Reminders are future permissioned integrations. Create a local Zayn task instead.");
       return;
     }
     setError(null);
@@ -648,23 +654,12 @@ export function AssistantPanel({
 
   async function handleEditAction(action: ZaynAction) {
     const payload = action.payload ?? {};
-    if (action.type === "create_calendar_event") {
-      const start = window.prompt("Start date/time (ISO, e.g. 2026-05-22T10:00:00)", String(payload.start_datetime ?? ""));
-      if (!start) return;
-      const end = window.prompt("End date/time (ISO, e.g. 2026-05-22T11:00:00)", String(payload.end_datetime ?? ""));
-      if (!end) return;
-      const updated = await updateAction(action.id, {
-        title: String(payload.title ?? action.title ?? ""),
-        description: action.description,
-        payload: { ...payload, start_datetime: start, end_datetime: end },
-      });
-      setProposedActions((current) => current.map((item) => item.id === action.id ? updated.action : item));
+    if (action.type === "create_calendar_event" || action.type === "create_apple_reminder") {
+      setError("External calendar/reminder actions are not editable in this local task phase.");
       return;
     }
     setTaskComposer({
-      title: action.type === "create_apple_reminder"
-        ? "Edit Apple Reminder"
-        : action.type === "create_follow_up"
+      title: action.type === "create_follow_up"
           ? "Edit Follow-up"
           : "Edit Task",
       action,
@@ -1309,6 +1304,12 @@ export function AssistantPanel({
                 )}
                 {action.status === "proposed" ? (
                   <div className="action-card-actions">
+                    {(action.type === "create_calendar_event" || action.type === "create_apple_reminder") ? (
+                      <button type="button" className="btn btn-sm btn-ghost" disabled>
+                        Future permissioned action
+                      </button>
+                    ) : (
+                      <>
                     <button
                       type="button"
                       className="btn btn-sm btn-accent"
@@ -1323,6 +1324,8 @@ export function AssistantPanel({
                     >
                       Edit
                     </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"

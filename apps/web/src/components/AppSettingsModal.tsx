@@ -11,14 +11,17 @@ import type {
   PersonalContextStatusResponse,
   AppleStatusResponse,
   TtsDiagnosticEntry,
+  ModelRolesStatusResponse,
   TtsStatusResponse,
 } from "../types";
+import type { SettingsTarget } from "../assistant/actionTypes";
 import {
   ApiError,
   getSettings,
   getLearningProfilesStatus,
   getPersonalContextStatus,
   getAppleStatus,
+  getModelRolesStatus,
   getTtsStatus,
   runTtsBenchmark,
   updateSettings,
@@ -28,12 +31,14 @@ import {
   testDoclingSettings,
   testMistralOcrSettings,
   testKnowledgeWeavingSettings,
+  cleanupGeneratedObsidian,
   testExportPath,
 } from "../api/client";
 import { messageOf } from "../format";
 
 interface AppSettingsModalProps {
   isOpen: boolean;
+  targetSection?: SettingsTarget | null;
   onClose: () => void;
   latestTtsDiagnostic: TtsDiagnosticEntry | null;
   ttsDiagnosticsHistory: TtsDiagnosticEntry[];
@@ -148,6 +153,7 @@ function diagnosticToText(entry: TtsDiagnosticEntry): string {
 
 export function AppSettingsModal({
   isOpen,
+  targetSection,
   onClose,
   latestTtsDiagnostic,
   ttsDiagnosticsHistory,
@@ -168,7 +174,10 @@ export function AppSettingsModal({
   const [testWeavingResult, setTestWeavingResult] = useState<string | null>(null);
   const [testTtsResult, setTestTtsResult] = useState<string | null>(null);
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
+  const [obsidianCleanupResult, setObsidianCleanupResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
+  const [modelRolesStatus, setModelRolesStatus] =
+    useState<ModelRolesStatusResponse | null>(null);
   const [learningProfileStatus, setLearningProfileStatus] =
     useState<LearningProfilesStatusResponse | null>(null);
   const [personalContextStatus, setPersonalContextStatus] =
@@ -192,6 +201,7 @@ export function AppSettingsModal({
       void handleRefreshPersonalContext();
       void handleRefreshAppleStatus();
       void handleRefreshTtsStatus();
+      void handleRefreshModelRoles();
     } else {
       setTestLlmResult(null);
       setLlmErrorDetails(null);
@@ -200,7 +210,9 @@ export function AppSettingsModal({
       setTestWeavingResult(null);
       setTestTtsResult(null);
       setTestExportResult(null);
+      setObsidianCleanupResult(null);
       setTtsStatus(null);
+      setModelRolesStatus(null);
       setLearningProfileStatus(null);
       setPersonalContextStatus(null);
       setAppleStatus(null);
@@ -214,6 +226,17 @@ export function AppSettingsModal({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || !targetSection || !settings) return;
+    const timer = window.setTimeout(() => {
+      const target = document.querySelector(
+        `[data-settings-section~="${targetSection}"]`,
+      );
+      target?.scrollIntoView({ block: "start", behavior: "smooth" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, targetSection, settings]);
+
   async function loadSettings() {
     try {
       const data = await getSettings();
@@ -222,6 +245,14 @@ export function AppSettingsModal({
       setSettings(data);
     } catch (err) {
       setError("Failed to load settings: " + messageOf(err));
+    }
+  }
+
+  async function handleRefreshModelRoles() {
+    try {
+      setModelRolesStatus(await getModelRolesStatus());
+    } catch (err) {
+      setError("Failed to load model roles: " + messageOf(err));
     }
   }
 
@@ -361,6 +392,36 @@ export function AppSettingsModal({
     }
   }
 
+  async function handlePreviewObsidianCleanup() {
+    try {
+      setObsidianCleanupResult("Scanning…");
+      const res = await cleanupGeneratedObsidian(true);
+      const count = res.candidates?.length ?? 0;
+      setObsidianCleanupResult(
+        count
+          ? `${count} generated item(s) can be archived outside Obsidian.`
+          : "No generated clutter found.",
+      );
+    } catch (err) {
+      setObsidianCleanupResult("Cleanup scan failed: " + messageOf(err));
+    }
+  }
+
+  async function handleRunObsidianCleanup() {
+    if (!window.confirm("Archive generated Zayn clutter outside the vault? User notes are not deleted.")) {
+      return;
+    }
+    try {
+      setObsidianCleanupResult("Archiving…");
+      const res = await cleanupGeneratedObsidian(false);
+      setObsidianCleanupResult(
+        `Archived ${res.moved?.length ?? 0} item(s) to ${res.archive_root ?? "App Support"}.`,
+      );
+    } catch (err) {
+      setObsidianCleanupResult("Cleanup failed: " + messageOf(err));
+    }
+  }
+
   async function handleRefreshTtsStatus() {
     setIsRefreshingTtsStatus(true);
     setTtsStatusMessage(null);
@@ -492,7 +553,14 @@ export function AppSettingsModal({
     >
       <div className="modal" role="dialog" aria-modal="true">
         <div className="modal-head">
-          <h2 className="modal-title">Zayn Settings</h2>
+          <div>
+            <h2 className="modal-title">Zayn Settings</h2>
+            {targetSection && (
+              <p className="settings-target-note">
+                Opened from Ask Zayn: {targetSection} settings
+              </p>
+            )}
+          </div>
           <button
             type="button"
             className="modal-close"
@@ -506,14 +574,15 @@ export function AppSettingsModal({
         <form onSubmit={handleSave}>
           <div className="modal-body">
             {/* Zayn voice */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="voice tts">
               <h3 className="settings-section-title">
-                Zayn Voice · Text-to-Speech
+                Voice · Microsoft TTS
               </h3>
               <p className="settings-help">
-                Azure Ollie is now the recommended Zayn voice for fast live
-                reading. Generated audio is cached locally, so replaying
-                already generated chunks does not cost again.
+                Microsoft TTS is Zayn's primary spoken voice. Azure Ollie is
+                the current Microsoft voice configuration for fast live reading.
+                Generated audio is cached locally, so replaying already
+                generated chunks does not cost again.
               </p>
               <div className="settings-grid">
                 <label className="settings-field">
@@ -534,7 +603,7 @@ export function AppSettingsModal({
                     }
                   >
                     <option value="azure_speech">
-                      Azure Speech — Ollie Multilingual (recommended)
+                      Microsoft TTS — Ollie Multilingual (recommended)
                     </option>
                     <option value="chatterbox">
                       Experimental Local Chatterbox
@@ -544,7 +613,7 @@ export function AppSettingsModal({
 
                 <label className="settings-field">
                   <span className="field-label">
-                    Azure Speech Key
+                    Microsoft TTS Key
                     {azureConfigured && (
                       <span className="field-badge">Configured</span>
                     )}
@@ -627,26 +696,60 @@ export function AppSettingsModal({
                 </p>
               )}
 
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleRunBenchmark}
-                  disabled={isBenchmarking}
-                >
-                  {isBenchmarking ? "Testing voice..." : "Test voice"}
-                </button>
-                {testTtsResult && (
-                  <span className="test-result">{testTtsResult}</span>
-                )}
-              </div>
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced voice test
+                </summary>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleRunBenchmark}
+                    disabled={isBenchmarking}
+                  >
+                    {isBenchmarking ? "Testing voice..." : "Test voice"}
+                  </button>
+                  {testTtsResult && (
+                    <span className="test-result">{testTtsResult}</span>
+                  )}
+                </div>
+              </details>
             </section>
 
             {/* LLM provider */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="models">
               <h3 className="settings-section-title">
-                Assistant · LLM Provider
+                Brain · Models
               </h3>
+              <p className="settings-help">
+                Zayn uses DeepSeek Pro for serious reasoning and DeepSeek Flash
+                for fast routing, extraction, and short summaries. Deterministic
+                routing remains available even when model keys are missing.
+              </p>
+              {modelRolesStatus && (
+                <div className="brain-role-grid">
+                  {modelRolesStatus.roles
+                    .filter((role) => [
+                      "serious_reasoning",
+                      "fast_routing",
+                      "document_explanation",
+                      "project_synthesis",
+                      "fallback_deterministic",
+                    ].includes(role.role))
+                    .map((role) => (
+                      <div className="brain-role-card" key={role.role}>
+                        <div>
+                          <strong>{role.display_label}</strong>
+                          <span>{role.preferred_label}</span>
+                        </div>
+                        <small className={`brain-role-status brain-role-${role.status}`}>
+                          {role.status === "configured" ? "Configured" : role.status}
+                        </small>
+                        <p>{role.user_message}</p>
+                      </div>
+                    ))}
+                </div>
+              )}
               <div className="settings-grid">
                 <label className="settings-field">
                   <span className="field-label">Provider</span>
@@ -737,31 +840,36 @@ export function AppSettingsModal({
                 />
               </label>
 
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleTestLlm}
-                >
-                  Test assistant
-                </button>
-                {testLlmResult && (
-                  <span className="test-result">{testLlmResult}</span>
-                )}
-                {llmErrorDetails && (
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced provider test
+                </summary>
+                <div className="test-line">
                   <button
                     type="button"
                     className="btn btn-sm"
-                    onClick={handleCopyLlmError}
+                    onClick={handleTestLlm}
                   >
-                    Copy error details
+                    Test assistant
                   </button>
-                )}
-              </div>
+                  {testLlmResult && (
+                    <span className="test-result">{testLlmResult}</span>
+                  )}
+                  {llmErrorDetails && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={handleCopyLlmError}
+                    >
+                      Copy error details
+                    </button>
+                  )}
+                </div>
+              </details>
             </section>
 
             {/* Knowledge Weaving */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="models obsidian">
               <h3 className="settings-section-title">
                 AI · Knowledge Weaving
               </h3>
@@ -793,6 +901,12 @@ export function AppSettingsModal({
                     {settings.knowledge_weaving?.deepseek_api_key_configured && (
                       <span className="field-badge">Configured</span>
                     )}
+                    {!settings.knowledge_weaving?.deepseek_api_key_configured
+                      && !settings.knowledge_weaving?.deepseek_api_key
+                      && settings.llm?.provider === "deepseek"
+                      && settings.llm?.api_key_configured && (
+                      <span className="field-badge">Using Assistant key</span>
+                    )}
                   </span>
                   <input
                     type="password"
@@ -800,7 +914,9 @@ export function AppSettingsModal({
                     placeholder={
                       settings.knowledge_weaving?.deepseek_api_key_configured
                         ? "•••••••• (leave blank to keep existing)"
-                        : "Enter DeepSeek API key"
+                        : settings.llm?.provider === "deepseek" && settings.llm?.api_key_configured
+                          ? "Auto: reusing your Assistant DeepSeek key"
+                          : "Enter DeepSeek API key (sk-...)"
                     }
                     value={settings.knowledge_weaving?.deepseek_api_key || ""}
                     onChange={(e) =>
@@ -881,22 +997,27 @@ export function AppSettingsModal({
                 />
                 <span>Allow automatic global knowledge notes</span>
               </label>
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleTestKnowledgeWeaving}
-                >
-                  Test DeepSeek
-                </button>
-                {testWeavingResult && (
-                  <span className="test-result">{testWeavingResult}</span>
-                )}
-              </div>
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced DeepSeek test
+                </summary>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleTestKnowledgeWeaving}
+                  >
+                    Test DeepSeek
+                  </button>
+                  {testWeavingResult && (
+                    <span className="test-result">{testWeavingResult}</span>
+                  )}
+                </div>
+              </details>
             </section>
 
             {/* Learning profiles */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="privacy advanced">
               <h3 className="settings-section-title">
                 Zayn · Learning Profiles
               </h3>
@@ -931,7 +1052,7 @@ export function AppSettingsModal({
                   <input
                     type="text"
                     className="field"
-                    placeholder="Auto: ~/Zayn Vault/Zayn System/Learning Profiles/deeplearning.md"
+                    placeholder="Auto: ~/Library/Application Support/com.zayn/data/learning_profiles/deeplearning.md"
                     value={settings.learning_profiles.deep_learning_path}
                     onChange={(e) =>
                       setSettings({
@@ -949,7 +1070,7 @@ export function AppSettingsModal({
                   <input
                     type="text"
                     className="field"
-                    placeholder="Auto: ~/Zayn Vault/Zayn System/Learning Profiles/academicstudy.md"
+                    placeholder="Auto: ~/Library/Application Support/com.zayn/data/learning_profiles/academicstudy.md"
                     value={settings.learning_profiles.academic_study_path}
                     onChange={(e) =>
                       setSettings({
@@ -1003,7 +1124,7 @@ export function AppSettingsModal({
             </section>
 
             {/* Global personal context */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="privacy">
               <h3 className="settings-section-title">
                 Zayn · Personal Context
               </h3>
@@ -1033,7 +1154,7 @@ export function AppSettingsModal({
                 <input
                   type="text"
                   className="field"
-                  placeholder="Auto: ~/Zayn Vault/working_with_salim.md"
+                  placeholder="Auto: ~/Library/Application Support/com.zayn/data/personal_context/working_with_salim.md"
                   value={settings.personal_context.working_with_salim_path}
                   onChange={(e) =>
                     setSettings({
@@ -1085,7 +1206,7 @@ export function AppSettingsModal({
               </div>
             </section>
 
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="privacy advanced">
               <h3 className="settings-section-title">Apple Integrations</h3>
               <p className="settings-help">
                 Zayn can read local Apple Calendar and Reminders context for
@@ -1136,18 +1257,23 @@ export function AppSettingsModal({
                   </div>
                 </div>
               )}
-              <div className="test-line">
-                <button type="button" className="btn btn-sm" onClick={handleRefreshAppleStatus}>
-                  Test Apple access
-                </button>
-                <span className="settings-help">
-                  macOS may ask for permission. Enable access in System Settings → Privacy &amp; Security if needed.
-                </span>
-              </div>
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced Apple access check
+                </summary>
+                <div className="test-line">
+                  <button type="button" className="btn btn-sm" onClick={handleRefreshAppleStatus}>
+                    Test Apple access
+                  </button>
+                  <span className="settings-help">
+                    macOS may ask for permission. Enable access in System Settings → Privacy &amp; Security if needed.
+                  </span>
+                </div>
+              </details>
             </section>
 
             {/* Docling */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="parsing advanced">
               <h3 className="settings-section-title">
                 Advanced Layout Parser · Docling
               </h3>
@@ -1177,22 +1303,27 @@ export function AppSettingsModal({
                   }
                 />
               </label>
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleTestDocling}
-                >
-                  Test worker path
-                </button>
-                {testDoclingResult && (
-                  <span className="test-result">{testDoclingResult}</span>
-                )}
-              </div>
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced worker test
+                </summary>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleTestDocling}
+                  >
+                    Test worker path
+                  </button>
+                  {testDoclingResult && (
+                    <span className="test-result">{testDoclingResult}</span>
+                  )}
+                </div>
+              </details>
             </section>
 
             {/* Mistral OCR */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="parsing advanced">
               <h3 className="settings-section-title">
                 OCR / Cloud · Mistral
               </h3>
@@ -1265,22 +1396,27 @@ export function AppSettingsModal({
                   }
                 />
               </label>
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleTestMistralOcr}
-                >
-                  Test Mistral connection
-                </button>
-                {testMistralResult && (
-                  <span className="test-result">{testMistralResult}</span>
-                )}
-              </div>
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced OCR connection test
+                </summary>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleTestMistralOcr}
+                  >
+                    Test Mistral connection
+                  </button>
+                  {testMistralResult && (
+                    <span className="test-result">{testMistralResult}</span>
+                  )}
+                </div>
+              </details>
             </section>
 
             {/* TTS diagnostics */}
-            <details className="settings-section diagnostics-section">
+            <details className="settings-section diagnostics-section" data-settings-section="tts voice advanced">
               <summary className="settings-section-title diagnostics-summary">
                 TTS Diagnostics
               </summary>
@@ -1438,7 +1574,7 @@ export function AppSettingsModal({
             </details>
 
             {/* Export / Obsidian */}
-            <section className="settings-section">
+            <section className="settings-section" data-settings-section="obsidian">
               <h3 className="settings-section-title">Export &amp; Obsidian</h3>
               <label className="settings-field">
                 <span className="field-label">
@@ -1501,10 +1637,11 @@ export function AppSettingsModal({
                   />
                 </label>
                 <label className="settings-field">
-                  <span className="field-label">Root folder</span>
+                  <span className="field-label">Legacy root folder (optional)</span>
                   <input
                     type="text"
                     className="field"
+                    placeholder="Leave blank for a clean vault"
                     disabled={!settings.exports.write_to_obsidian}
                     value={settings.exports.obsidian_root_folder}
                     onChange={(e) =>
@@ -1540,18 +1677,83 @@ export function AppSettingsModal({
                 </span>
               </label>
 
-              <div className="test-line">
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={handleTestExport}
-                >
-                  Test export path
-                </button>
-                {testExportResult && (
-                  <span className="test-result">{testExportResult}</span>
-                )}
-              </div>
+              <p className="settings-help">
+                Obsidian is kept as a learning vault, not an internal app
+                database. Zayn writes source notes, woven notes, and artifacts
+                when you deliberately create them. Conversations, memory,
+                activity, task ledgers, and queue JSON stay in App Support by
+                default.
+              </p>
+
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced mirror options
+                </summary>
+                <div className="settings-grid">
+                  {[
+                    ["mirror_conversations", "Mirror raw conversations"],
+                    ["mirror_workspace_memory", "Mirror workspace memory"],
+                    ["mirror_activity", "Mirror activity history"],
+                    ["mirror_tasks", "Mirror tasks"],
+                    ["mirror_learning_traces", "Mirror miss lists / drills"],
+                    ["mirror_weaving_queue", "Mirror weaving queue"],
+                  ].map(([key, label]) => (
+                    <label className="checkbox-line" key={key}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings.exports[key as keyof typeof settings.exports])}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            exports: {
+                              ...settings.exports,
+                              [key]: e.target.checked,
+                            },
+                          })
+                        }
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+
+              <details className="diagnostics-section">
+                <summary className="diagnostics-summary">
+                  Advanced vault checks
+                </summary>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handleTestExport}
+                  >
+                    Test export path
+                  </button>
+                  {testExportResult && (
+                    <span className="test-result">{testExportResult}</span>
+                  )}
+                </div>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={handlePreviewObsidianCleanup}
+                  >
+                    Scan generated clutter
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={handleRunObsidianCleanup}
+                  >
+                    Archive generated clutter
+                  </button>
+                  {obsidianCleanupResult && (
+                    <span className="test-result">{obsidianCleanupResult}</span>
+                  )}
+                </div>
+              </details>
             </section>
 
             {error && <div className="inline-error">{error}</div>}

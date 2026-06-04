@@ -1,15 +1,6 @@
-// The left Library rail — brand, backend status, import, and the document
-// library. The calm dark "home base" the rest of the app orbits.
+// The left rail is navigation only. Product work happens inside surfaces.
 
-import { useRef, useState } from "react";
-import type { ChangeEvent } from "react";
-import type {
-  BackendStatus,
-  DocumentSummary,
-  ParserChoice,
-  ParserStatusResponse,
-} from "../types";
-import { prettyTitle } from "../format";
+import type { BackendStatus } from "../types";
 import zaynLogo from "../assets/zayn-logo.png";
 
 const STATUS_LABEL: Record<BackendStatus, string> = {
@@ -20,54 +11,35 @@ const STATUS_LABEL: Record<BackendStatus, string> = {
   error: "Backend failed to start",
 };
 
-const OCR_OPTIONS: { value: ParserChoice; label: string }[] = [
-  { value: "pymupdf", label: "Fast Local · PyMuPDF" },
-  { value: "auto", label: "Advanced · Auto" },
-  { value: "mistral_ocr", label: "Cloud Advanced · Mistral OCR" },
-];
-
 interface SidebarProps {
+  activeSurface:
+    | "home"
+    | "reader"
+    | "projects"
+    | "notes"
+    | "tasks"
+    | "settings"
+    | "bookmarks"
+    | "command";
   backendStatus: BackendStatus;
-  documents: DocumentSummary[];
-  selectedDocumentId: string | null;
-  isUploading: boolean;
-  parserStatus: ParserStatusResponse | null;
-  onSelectDocument: (documentId: string) => void;
-  onUpload: (file: File, parser: ParserChoice) => void;
-  onDeleteDocument: (documentId: string) => void;
+  onOpenHome: () => void;
+  onOpenReader: () => void;
   onOpenSettings: () => void;
-  onOpenBriefing: () => void;
-  onOpenCommand: () => void;
-  onOpenBookmarks: () => void;
+  onOpenProjects: () => void;
+  onOpenNotes: () => void;
+  onOpenTasks: () => void;
 }
 
 export function Sidebar({
+  activeSurface,
   backendStatus,
-  documents,
-  selectedDocumentId,
-  isUploading,
-  parserStatus,
-  onSelectDocument,
-  onUpload,
-  onDeleteDocument,
+  onOpenHome,
+  onOpenReader,
   onOpenSettings,
-  onOpenBriefing,
-  onOpenCommand,
-  onOpenBookmarks,
+  onOpenProjects,
+  onOpenNotes,
+  onOpenTasks,
 }: SidebarProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [ocrMode, setOcrMode] = useState<ParserChoice>("auto");
-  const [pendingDeleteDocumentId, setPendingDeleteDocumentId] = useState<string | null>(null);
-
-  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file) onUpload(file, ocrMode);
-    event.target.value = "";
-  }
-
-  const uploadDisabled = isUploading || backendStatus !== "connected";
-  const mistralAvailable = parserStatus?.mistral_ocr.available ?? false;
-
   return (
     <aside className="rail">
       <div className="rail-top">
@@ -75,7 +47,7 @@ export function Sidebar({
           <img className="brand-logo" src={zaynLogo} alt="Zayn" />
           <div>
             <h1 className="brand-name">Zayn</h1>
-            <p className="brand-sub">Reading &amp; study companion</p>
+            <p className="brand-sub">Assistant OS</p>
           </div>
         </div>
 
@@ -99,149 +71,61 @@ export function Sidebar({
           </button>
         </div>
 
-        <div className="import-block">
+        <nav className="rail-main-nav" aria-label="Zayn workspaces">
           <button
             type="button"
-            className="btn-primary"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploadDisabled}
+            className={`rail-nav-btn${activeSurface === "home" ? " active" : ""}`}
+            onClick={onOpenHome}
           >
-            {isUploading ? "Importing…" : "Import PDF"}
+            <span>Home</span>
+            <small>Command Center</small>
           </button>
-          <div className="parser-pick">
-            <span className="parser-pick-label">OCR</span>
-            <select
-              className="rail-select"
-              value={ocrMode}
-              onChange={(event) =>
-                setOcrMode(event.target.value as ParserChoice)}
-              disabled={uploadDisabled}
-              aria-label="OCR mode"
-            >
-              {OCR_OPTIONS.map((option) => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                  disabled={option.value === "mistral_ocr" && !mistralAvailable}
-                >
-                  {option.value === "mistral_ocr" && !mistralAvailable
-                    ? "Cloud Advanced · Mistral OCR (add key)"
-                    : option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {!mistralAvailable && ocrMode === "mistral_ocr" && (
-            <p className="rail-hint">Add and enable Mistral OCR in Settings.</p>
-          )}
-        </div>
-
-        <div className="rail-assistant-actions" aria-label="Zayn assistant tools">
-          <button type="button" className="rail-action-btn" onClick={onOpenBriefing}>
-            <span>Morning Briefing</span>
-            <small>Orient the day</small>
+          <button
+            type="button"
+            className={`rail-nav-btn${activeSurface === "reader" ? " active" : ""}`}
+            onClick={onOpenReader}
+          >
+            <span>Reader</span>
+            <small>Documents · TTS</small>
           </button>
-          <button type="button" className="rail-action-btn" onClick={onOpenCommand}>
-            <span>Command</span>
-            <small>Search notes · tasks</small>
+          <button
+            type="button"
+            className={`rail-nav-btn${activeSurface === "projects" ? " active" : ""}`}
+            onClick={onOpenProjects}
+          >
+            <span>Projects</span>
+            <small>Research workspaces</small>
           </button>
-          <button type="button" className="rail-action-btn" onClick={onOpenBookmarks}>
-            <span>Bookmarks</span>
-            <small>Saved passages · folders</small>
+          <button
+            type="button"
+            className={`rail-nav-btn${activeSurface === "notes" ? " active" : ""}`}
+            onClick={onOpenNotes}
+          >
+            <span>Notes</span>
+            <small>Obsidian preview</small>
           </button>
-        </div>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="application/pdf,.pdf"
-          hidden
-          onChange={handleFileChange}
-        />
+          <button
+            type="button"
+            className={`rail-nav-btn${activeSurface === "tasks" ? " active" : ""}`}
+            onClick={onOpenTasks}
+          >
+            <span>Tasks</span>
+            <small>Local follow-ups</small>
+          </button>
+          <button
+            type="button"
+            className={`rail-nav-btn${activeSurface === "settings" ? " active" : ""}`}
+            onClick={onOpenSettings}
+          >
+            <span>Settings</span>
+            <small>Models · voice</small>
+          </button>
+        </nav>
       </div>
 
-      <div className="library">
-        <div className="library-head">
-          <span>Library</span>
-          <span className="library-count">{documents.length}</span>
-        </div>
-
-        {documents.length === 0 ? (
-          <p className="empty-mini">
-            No documents yet. Import a PDF to begin reading.
-          </p>
-        ) : (
-          <div className="library-scroll">
-            {documents.map((doc) => {
-              const isActive = doc.document_id === selectedDocumentId;
-              const isConfirmingDelete = pendingDeleteDocumentId === doc.document_id;
-              return (
-                <div
-                  key={doc.document_id}
-                  className={`doc-item${isActive ? " active" : ""}${isConfirmingDelete ? " confirming-delete" : ""}`}
-                >
-                  <button
-                    type="button"
-                    className="doc-open"
-                    onClick={() => {
-                      setPendingDeleteDocumentId(null);
-                      onSelectDocument(doc.document_id);
-                    }}
-                    aria-current={isActive ? "true" : undefined}
-                  >
-                    <span className="doc-title">
-                      {prettyTitle(doc.original_filename)}
-                    </span>
-                    <span className="doc-meta">
-                      {doc.page_count} pages ·{" "}
-                      {doc.import_mode === "large_document"
-                        ? `${doc.parsed_sections_count ?? 0}/${doc.total_sections ?? 0} sections`
-                        : `${doc.segment_count} segments`}
-                      {doc.parser ? ` · ${doc.parser}` : ""}
-                    </span>
-                  </button>
-                  {isConfirmingDelete ? (
-                    <div className="doc-delete-confirm" aria-label={`Confirm removing ${prettyTitle(doc.original_filename)}`}>
-                      <button
-                        type="button"
-                        className="doc-delete-confirm-btn"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setPendingDeleteDocumentId(null);
-                          onDeleteDocument(doc.document_id);
-                        }}
-                      >
-                        Remove
-                      </button>
-                      <button
-                        type="button"
-                        className="doc-delete-cancel-btn"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          setPendingDeleteDocumentId(null);
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="doc-remove"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setPendingDeleteDocumentId(doc.document_id);
-                      }}
-                      aria-label={`Remove ${prettyTitle(doc.original_filename)}`}
-                      title="Remove from Zayn"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+      <div className="rail-footer">
+        <span>Zayn surfaces</span>
+        <small>Local-first · permissioned</small>
       </div>
     </aside>
   );

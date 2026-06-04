@@ -28,6 +28,7 @@ interface ReaderViewProps {
   onOpenReadingSetup?: () => void;
   onOpenNotebook?: () => void;
   onOpenZayn?: () => void;
+  onEditTextDocument?: () => void;
   onLoadSection?: (section: DocumentSection) => void;
   onPrepareSection?: (section: DocumentSection) => void;
   onPrepareFull?: () => void;
@@ -97,6 +98,7 @@ export function ReaderView({
   onOpenReadingSetup,
   onOpenNotebook,
   onOpenZayn,
+  onEditTextDocument,
   onLoadSection,
   onPrepareSection,
   onPrepareFull,
@@ -322,6 +324,15 @@ export function ReaderView({
               >
                 Notebook
               </button>
+              {document.source_kind === "text" && onEditTextDocument && (
+                <button
+                  type="button"
+                  className="reader-tool-btn"
+                  onClick={onEditTextDocument}
+                >
+                  Edit Text
+                </button>
+              )}
               {activeSegmentId && onBookmarkSegment && (
                 <button
                   type="button"
@@ -393,7 +404,11 @@ export function ReaderView({
           )}
           <div className="reader-byline">
             <div className="meta-chips">
-              <span className="chip">{document.page_count} pages</span>
+              <span className="chip">
+                {document.source_kind === "text"
+                  ? `${document.page_count} text page${document.page_count === 1 ? "" : "s"}`
+                  : `${document.page_count} pages`}
+              </span>
               {isLargeDocument ? (
                 <span className="chip">
                   {document.parsed_sections_count ?? 0}/{document.total_sections ?? sections.length} sections ready
