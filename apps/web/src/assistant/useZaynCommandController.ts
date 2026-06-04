@@ -31,7 +31,7 @@ import type { KnowledgeCaptureSource } from "../types";
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
 interface ZaynCommandControllerOptions {
-  sourceLabel: "typed_home" | "typed_companion" | "voice_transcript_future";
+  sourceLabel: "typed_home" | "typed_companion" | "voice_companion" | "voice_transcript_future";
   buildContextSnapshot: () => ContextSnapshot;
   navigateToSurface: (surface: NavigableSurface) => void;
   openSettingsSection: (target?: SettingsTarget) => void;
@@ -64,6 +64,7 @@ function isAutoAction(action: ZaynCommandAction): boolean {
     "settings.open_obsidian",
     "settings.open_privacy",
     "settings.open_advanced",
+    "voice.open_push_to_talk",
     "document.import_pdf_prompt",
     "document.import_text_prompt",
     "project.open",
@@ -130,6 +131,7 @@ export function useZaynCommandController({
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const lastCommandRef = useRef("");
+  const lastSourceLabelRef = useRef<ZaynCommandControllerOptions["sourceLabel"]>(sourceLabel);
   const lastCaptureSourceRef = useRef<KnowledgeCaptureSource | null>(null);
 
   const updateAction = useCallback((target: ZaynCommandAction, patch: Partial<ZaynCommandAction>) => {
@@ -174,6 +176,21 @@ export function useZaynCommandController({
       } else if (action.id === "nav.settings" || action.id.startsWith("settings.")) {
         openSettingsSection(settingsTargetFromAction(action));
         updateAction(action, { status: "completed", resultSummary: "Opened Settings." });
+      } else if (action.id === "voice.open_push_to_talk") {
+        if (action.contextSnapshot.activeSurface === "home" || action.contextSnapshot.activeSurface === "settings") {
+          openSettingsSection("voice");
+          updateAction(action, {
+            status: "completed",
+            resultSummary: "Opened Voice Input settings.",
+            resultMarkdown: "Open Zayn Companion from Reader, Projects, Tasks, or Notes to use in-app push-to-talk. Zayn does not listen in the background.",
+          });
+        } else {
+          updateAction(action, {
+            status: "completed",
+            resultSummary: "Push-to-talk is available in this Companion panel.",
+            resultMarkdown: "Use the Talk button, review or edit the transcript, then send it as a normal Ask Zayn command.",
+          });
+        }
       } else if (action.id === "task.create_proposal") {
         const title = typeof action.payload.title === "string" ? action.payload.title : "";
         if (!title.trim()) throw new Error("Task title is required.");
@@ -182,9 +199,9 @@ export function useZaynCommandController({
           title,
           kind: action.payload.kind === "follow_up" ? "follow_up" : "task",
           priority: "normal",
-          tags: ["ask_zayn", "local", sourceLabel],
+          tags: ["ask_zayn", "local", lastSourceLabelRef.current],
           metadata: {
-            source: sourceLabel,
+            source: lastSourceLabelRef.current,
             due_text: dueText,
             context_surface: action.contextSnapshot.activeSurface,
             active_document_id: action.contextSnapshot.activeDocumentId,
@@ -427,21 +444,33 @@ export function useZaynCommandController({
     updateAction,
   ]);
 
-  const submitCommand = useCallback((command: string, options: { autoExecute?: boolean } = {}) => {
+  const submitCommand = useCallback((command: string, options: {
+    autoExecute?: boolean;
+    sourceLabel?: ZaynCommandControllerOptions["sourceLabel"];
+  } = {}) => {
     const trimmed = command.trim();
     if (!trimmed) return null;
     lastCommandRef.current = trimmed;
+    const effectiveSourceLabel = options.sourceLabel ?? sourceLabel;
+    lastSourceLabelRef.current = effectiveSourceLabel;
     const routed = routeAskZayn({
       command: trimmed,
       context: buildContextSnapshot(),
     });
+    routed.actions = routed.actions.map((item) => ({
+      ...item,
+      payload: {
+        ...item.payload,
+        inputSource: effectiveSourceLabel,
+      },
+    }));
     setResult(routed);
     const autoAction = routed.actions.find(isAutoAction);
     if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
       window.setTimeout(() => void executeAction(autoAction), 0);
     }
     return routed;
-  }, [buildContextSnapshot, executeAction]);
+  }, [buildContextSnapshot, executeAction, sourceLabel]);
 
   const cancelAction = useCallback((action: ZaynCommandAction) => {
     updateAction(action, {

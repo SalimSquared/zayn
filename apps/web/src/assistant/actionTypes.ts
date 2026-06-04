@@ -96,6 +96,7 @@ export type ZaynCommandActionId =
   | "settings.open_advanced"
   | "tts.speak_selected"
   | "tts.open_voice_settings"
+  | "voice.open_push_to_talk"
   | "calendar.create_event_future"
   | "calendar.read_day_future"
   | "youtube.search_future"

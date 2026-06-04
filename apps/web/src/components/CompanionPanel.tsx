@@ -6,6 +6,7 @@ import { CompanionCommandInput } from "./CompanionCommandInput";
 import { CompanionContextChips } from "./CompanionContextChips";
 import { CompanionQuickActions } from "./CompanionQuickActions";
 import { CompanionStateIndicator } from "./CompanionStateIndicator";
+import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
 
 interface CompanionPanelProps {
   activeSurface: ActiveSurface;
@@ -17,6 +18,8 @@ interface CompanionPanelProps {
   inputRef?: RefObject<HTMLInputElement>;
   onCommandChange: (value: string) => void;
   onCommandSubmit: (command?: string) => void;
+  onVoiceCommandSubmit: (command: string) => void;
+  onOpenVoiceSettings: () => void;
   onExecuteAction: (action: ZaynCommandAction) => void;
   onCancelAction: (action: ZaynCommandAction) => void;
   onClose: () => void;
@@ -32,6 +35,8 @@ export function CompanionPanel({
   inputRef,
   onCommandChange,
   onCommandSubmit,
+  onVoiceCommandSubmit,
+  onOpenVoiceSettings,
   onExecuteAction,
   onCancelAction,
   onClose,
@@ -56,6 +61,12 @@ export function CompanionPanel({
         inputRef={inputRef}
         onChange={onCommandChange}
         onSubmit={() => onCommandSubmit()}
+      />
+
+      <VoicePushToTalkButton
+        activeSurface={activeSurface}
+        onTranscriptSubmit={onVoiceCommandSubmit}
+        onOpenVoiceSettings={onOpenVoiceSettings}
       />
 
       <div className="companion-response" aria-live="polite">

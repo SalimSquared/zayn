@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from engine.api.routes.documents import router as documents_router
 from engine.api.routes.health import router as health_router
 from engine.api.routes.tts import router as tts_router
+from engine.api.routes.voice import router as voice_router
 from engine.api.routes.parsers import router as parsers_router
 from engine.api.routes.assistant import router as assistant_router
 from engine.api.routes.workspace import router as workspace_router
@@ -53,6 +54,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(documents_router)
 app.include_router(tts_router)
+app.include_router(voice_router)
 app.include_router(parsers_router)
 app.include_router(assistant_router)
 app.include_router(workspace_router)

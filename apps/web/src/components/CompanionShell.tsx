@@ -135,11 +135,11 @@ export function CompanionShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  function submitCommand(nextCommand?: string) {
+  function submitCommand(nextCommand?: string, sourceLabel: "typed_companion" | "voice_companion" = "typed_companion") {
     const commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
     setCommand(commandToSubmit);
-    commandController.submitCommand(commandToSubmit);
+    commandController.submitCommand(commandToSubmit, { sourceLabel });
     setCommand("");
   }
 
@@ -178,6 +178,8 @@ export function CompanionShell({
           inputRef={inputRef}
           onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
+          onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
+          onOpenVoiceSettings={() => openSettingsSection("voice")}
           onExecuteAction={(action) => void commandController.executeAction(action)}
           onCancelAction={commandController.cancelAction}
           onClose={() => setIsOpen(false)}

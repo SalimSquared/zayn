@@ -13,6 +13,7 @@ import type {
   TtsDiagnosticEntry,
   ModelRolesStatusResponse,
   TtsStatusResponse,
+  VoiceStatusResponse,
 } from "../types";
 import type { SettingsTarget } from "../assistant/actionTypes";
 import {
@@ -23,6 +24,7 @@ import {
   getAppleStatus,
   getModelRolesStatus,
   getTtsStatus,
+  getVoiceStatus,
   runTtsBenchmark,
   updateSettings,
   updateLearningProfilesSettings,
@@ -176,6 +178,8 @@ export function AppSettingsModal({
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [obsidianCleanupResult, setObsidianCleanupResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
+  const [voiceInputStatus, setVoiceInputStatus] =
+    useState<VoiceStatusResponse | null>(null);
   const [modelRolesStatus, setModelRolesStatus] =
     useState<ModelRolesStatusResponse | null>(null);
   const [learningProfileStatus, setLearningProfileStatus] =
@@ -201,6 +205,7 @@ export function AppSettingsModal({
       void handleRefreshPersonalContext();
       void handleRefreshAppleStatus();
       void handleRefreshTtsStatus();
+      void handleRefreshVoiceInputStatus();
       void handleRefreshModelRoles();
     } else {
       setTestLlmResult(null);
@@ -212,6 +217,7 @@ export function AppSettingsModal({
       setTestExportResult(null);
       setObsidianCleanupResult(null);
       setTtsStatus(null);
+      setVoiceInputStatus(null);
       setModelRolesStatus(null);
       setLearningProfileStatus(null);
       setPersonalContextStatus(null);
@@ -253,6 +259,14 @@ export function AppSettingsModal({
       setModelRolesStatus(await getModelRolesStatus());
     } catch (err) {
       setError("Failed to load model roles: " + messageOf(err));
+    }
+  }
+
+  async function handleRefreshVoiceInputStatus() {
+    try {
+      setVoiceInputStatus(await getVoiceStatus());
+    } catch (err) {
+      setTtsStatusMessage("Failed to load voice input status: " + messageOf(err));
     }
   }
 
@@ -695,6 +709,34 @@ export function AppSettingsModal({
                   but diagnostics showed it can be much slower for live reading.
                 </p>
               )}
+
+              <div className="voice-input-settings-card">
+                <div>
+                  <span className="field-label">Voice Input / Push-to-Talk</span>
+                  <strong>
+                    {voiceInputStatus?.configured
+                      ? voiceInputStatus.provider_label
+                      : "Missing transcription provider"}
+                  </strong>
+                  <p>
+                    {voiceInputStatus?.user_message
+                      ?? "Zayn checks push-to-talk status from the local backend."}
+                  </p>
+                </div>
+                <div className="voice-input-safety-list" aria-label="Voice input safety">
+                  <span>Zayn only listens when you press Talk.</span>
+                  <span>Transcripts are shown before they run.</span>
+                  <span>Wake word and clap are not enabled.</span>
+                  <span>Audio is not saved permanently by this Phase I voice loop.</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={handleRefreshVoiceInputStatus}
+                >
+                  Refresh voice input
+                </button>
+              </div>
 
               <details className="diagnostics-section">
                 <summary className="diagnostics-summary">

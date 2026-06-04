@@ -583,15 +583,17 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(use voice|listen|push to talk|microphone)\b/.test(clean)) {
-    return route(input, "Voice is a later phase.", [
-      future(input, "voice.push_to_talk_future", "Push-to-talk future", "Text command routing comes first. No microphone permission was requested.", "unavailable_future"),
+  if (/\b(use voice|push to talk|talk to zayn|speak to zayn|microphone)\b/.test(clean)) {
+    return route(input, "Use in-app push-to-talk with transcript review.", [
+      action(input, "voice.open_push_to_talk", "Use push-to-talk", "Open the in-app voice input surface or show its status. Zayn records only after you press Talk, and transcripts do not run until you send them.", {
+        payload: { voiceInput: "companion_push_to_talk" },
+      }),
     ]);
   }
 
-  if (/\b(hey zayn|wake word|clap)\b/.test(clean)) {
-    return route(input, "Wake word and clap detection are optional future features.", [
-      future(input, "wake_word_future", "Wake word future", "Wake word or clap detection would require explicit opt-in and microphone permission later.", "unavailable_future"),
+  if (/\b(hey zayn|wake word|always listen|listen in the background|background listening|clap)\b/.test(clean)) {
+    return route(input, "Wake word, clap, and background listening are not enabled.", [
+      future(input, "wake_word_future", "Wake word future", "Wake word, clap detection, and background listening would require explicit opt-in in a later phase. No background microphone listener is active.", "unavailable_future"),
     ]);
   }
 

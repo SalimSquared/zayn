@@ -61,6 +61,8 @@ import type {
   TtsBenchmarkRequest,
   TtsBenchmarkResponse,
   TtsStatusResponse,
+  VoiceStatusResponse,
+  VoiceTranscriptionResponse,
   WorkspaceMemoryResponse,
   DrillItemResponse,
   DrillStatus,
@@ -691,6 +693,34 @@ export function getTtsStatus(): Promise<TtsStatusResponse> {
 
 export function getModelRolesStatus(): Promise<ModelRolesStatusResponse> {
   return request<ModelRolesStatusResponse>("/settings/model-roles");
+}
+
+export function getVoiceStatus(): Promise<VoiceStatusResponse> {
+  return request<VoiceStatusResponse>("/voice/status");
+}
+
+export function transcribeVoiceAudio(
+  audioBlob: Blob,
+  metadata: {
+    source: string;
+    surface: string;
+    durationMs?: number | null;
+    mimeType?: string | null;
+  },
+): Promise<VoiceTranscriptionResponse> {
+  const form = new FormData();
+  const mimeType = metadata.mimeType || audioBlob.type || "audio/webm";
+  form.append("audio", audioBlob, `push-to-talk.${mimeType.includes("wav") ? "wav" : "webm"}`);
+  form.append("source", metadata.source);
+  form.append("surface", metadata.surface);
+  form.append("mime_type", mimeType);
+  if (metadata.durationMs !== null && metadata.durationMs !== undefined) {
+    form.append("duration_ms", String(Math.round(metadata.durationMs)));
+  }
+  return request<VoiceTranscriptionResponse>("/voice/transcribe", {
+    method: "POST",
+    body: form,
+  });
 }
 
 export function runTtsBenchmark(

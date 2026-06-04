@@ -250,6 +250,38 @@ export interface TtsBenchmarkResponse {
   timings: SegmentTtsTimings;
 }
 
+export interface VoiceStatusResponse {
+  status: "ready" | "unavailable" | "error";
+  provider: string;
+  provider_label: string;
+  configured: boolean;
+  supports_transcription: boolean;
+  user_message: string;
+  safety: {
+    explicit_user_initiated: boolean;
+    background_listening: boolean;
+    transcript_preview_required: boolean;
+    auto_execute: boolean;
+    wake_word_enabled?: boolean;
+    clap_enabled?: boolean;
+  };
+  retention?: {
+    audio_saved_permanently: boolean;
+    transcript_treated_like_typed_command: boolean;
+  };
+}
+
+export interface VoiceTranscriptionResponse {
+  status: "ok" | "unavailable" | "error";
+  text: string;
+  provider: string;
+  confidence?: number | null;
+  duration_ms?: number | null;
+  source?: string;
+  surface?: string;
+  user_message?: string | null;
+}
+
 // --- document filter settings (Reading Area + text/layout filters) ---
 
 export interface ReadingAreaSettings {
