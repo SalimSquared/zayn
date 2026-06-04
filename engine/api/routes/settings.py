@@ -35,7 +35,7 @@ def update_settings(payload: dict = Body(...)) -> dict:
     current = load_settings_file()
     
     # Very basic nested merge
-    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in payload:
             if section not in current:
                 current[section] = {}
@@ -58,6 +58,12 @@ async def test_llm_settings() -> dict:
     """Test the configured assistant provider with a tiny real request."""
     from engine.assistant.providers import test_connection
     return await test_connection()
+
+@router.get("/settings/model-roles")
+def get_model_roles_settings() -> dict:
+    """Return user-safe model role status for Zayn's brain layer."""
+    from engine.assistant.model_roles import model_roles_status
+    return model_roles_status()
 
 @router.post("/settings/test-docling")
 def test_docling_settings() -> dict:
@@ -91,10 +97,20 @@ async def test_knowledge_weaving_settings() -> dict:
 @router.post("/settings/test-export-path")
 def test_export_path() -> dict:
     """Test if the configured export path is accessible."""
-    from engine.assistant.artifact_export import _resolve_export_path
+    from pathlib import Path
+
+    from engine.paths import REPO_ROOT
+    from engine.settings.local_settings import get_settings
+
     try:
-        # Resolve the base path by checking a fake type
-        base_dir = _resolve_export_path("Test").parent
+        exports = get_settings().get("exports", {})
+        if exports.get("write_to_obsidian") and exports.get("obsidian_vault_path"):
+            base_dir = Path(exports["obsidian_vault_path"]).expanduser()
+        else:
+            export_dir = exports.get("markdown_export_dir", "data/exports/markdown")
+            base_dir = Path(export_dir)
+            if not base_dir.is_absolute():
+                base_dir = REPO_ROOT / base_dir
         base_dir.mkdir(parents=True, exist_ok=True)
         # Test write access
         test_file = base_dir / ".write_test"
@@ -108,6 +124,9 @@ def test_export_path() -> dict:
 
 class ExportRequest(BaseModel):
     write_to_file: bool = False
+
+class ObsidianCleanupRequest(BaseModel):
+    dry_run: bool = True
 
 @router.post("/documents/{document_id}/notes/export-markdown")
 def export_notes(document_id: str, payload: ExportRequest) -> dict:
@@ -164,3 +183,15 @@ def export_highlights(document_id: str, payload: ExportRequest) -> dict:
         "document_id": document_id,
         **result
     }
+
+@router.post("/settings/obsidian/cleanup-generated")
+def cleanup_generated_obsidian(payload: ObsidianCleanupRequest) -> dict:
+    """Archive old generated Obsidian clutter outside the vault."""
+    from engine.storage.obsidian_workspace import (
+        cleanup_generated_clutter,
+        normalize_existing_artifact_filenames,
+    )
+    cleanup = cleanup_generated_clutter(dry_run=payload.dry_run)
+    renamed = normalize_existing_artifact_filenames(dry_run=payload.dry_run)
+    cleanup["renamed"] = renamed.get("renamed", [])
+    return cleanup

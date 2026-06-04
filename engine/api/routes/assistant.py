@@ -50,6 +50,9 @@ class AskRequest(BaseModel):
     conversation_id: str | None = None
     selected_context: SelectedContextModel | None = None
 
+class GeneralAskRequest(BaseModel):
+    question: str
+
 class ConversationCreateRequest(BaseModel):
     title: str | None = None
 
@@ -73,6 +76,36 @@ class ConversationSummaryPatchRequest(BaseModel):
 def assistant_status() -> dict:
     """Return the configuration status of the LLM assistant."""
     return get_assistant_status()
+
+@router.post("/assistant/ask")
+async def ask_general_assistant(payload: GeneralAskRequest) -> dict:
+    """Answer a general read-only Ask Zayn question without executing actions."""
+    question = (payload.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="A question is required.")
+    if len(question) > 2000:
+        raise HTTPException(status_code=400, detail="Question is too long for a quick Ask Zayn answer.")
+    status = get_assistant_status()
+    if not status["configured"]:
+        raise HTTPException(status_code=400, detail=status["reason"])
+    system_prompt = (
+        "You are Zayn, a local-first personal assistant OS. Answer concisely. "
+        "Do not claim to access documents, projects, calendars, mail, browser, "
+        "Obsidian, or private files unless the user provided that content in "
+        "the prompt. Do not execute actions or imply that anything was written."
+    )
+    try:
+        answer = await generate_chat_response(system_prompt, question)
+    except AssistantConfigurationError as exc:
+        raise _assistant_http_error(exc, 400) from exc
+    except AssistantGenerationError as exc:
+        raise _assistant_http_error(exc, 502) from exc
+    return {
+        "status": "ok",
+        "answer": answer,
+        "provider": status["provider"],
+        "model": status["model"],
+    }
 
 @router.get("/assistant/learning-profiles/status")
 def learning_profile_status() -> dict:

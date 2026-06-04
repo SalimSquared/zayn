@@ -48,6 +48,32 @@ DEFAULT_SETTINGS = {
         "auto_global_notes": False,
         "require_preview": True
     },
+    "model_roles": {
+        "serious_reasoning": {
+            "provider": "deepseek",
+            "model": "deepseek-reasoner",
+        },
+        "fast_routing": {
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+        },
+        "extraction": {
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+        },
+        "summarization": {
+            "provider": "deepseek",
+            "model": "deepseek-chat",
+        },
+        "project_synthesis": {
+            "provider": "deepseek",
+            "model": "deepseek-reasoner",
+        },
+        "document_explanation": {
+            "provider": "deepseek",
+            "model": "deepseek-reasoner",
+        },
+    },
     "learning_profiles": {
         "default_learning_profile": "deep_learning",
         "deep_learning_path": "",
@@ -76,9 +102,16 @@ DEFAULT_SETTINGS = {
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
         "obsidian_vault_path": "/Users/salim/Zayn Vault",
-        "obsidian_root_folder": "Zayn",
+        "obsidian_root_folder": "",
         "write_to_obsidian": True,
-        "overwrite_existing": False
+        "overwrite_existing": False,
+        "mirror_internal_to_obsidian": False,
+        "mirror_conversations": False,
+        "mirror_workspace_memory": False,
+        "mirror_activity": False,
+        "mirror_tasks": False,
+        "mirror_learning_traces": False,
+        "mirror_weaving_queue": False
     }
 }
 
@@ -103,7 +136,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -136,6 +169,32 @@ def get_settings() -> Dict[str, Any]:
             "deepseek_base_url": os.environ.get("ZAYN_DEEPSEEK_BASE_URL"),
             "deepseek_model": os.environ.get("ZAYN_DEEPSEEK_MODEL"),
         },
+        "model_roles": {
+            "serious_reasoning": {
+                "provider": os.environ.get("ZAYN_SERIOUS_REASONING_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_PRO_MODEL") or os.environ.get("ZAYN_SERIOUS_REASONING_MODEL"),
+            },
+            "project_synthesis": {
+                "provider": os.environ.get("ZAYN_PROJECT_SYNTHESIS_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_PRO_MODEL") or os.environ.get("ZAYN_PROJECT_SYNTHESIS_MODEL"),
+            },
+            "document_explanation": {
+                "provider": os.environ.get("ZAYN_DOCUMENT_EXPLANATION_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_PRO_MODEL") or os.environ.get("ZAYN_DOCUMENT_EXPLANATION_MODEL"),
+            },
+            "fast_routing": {
+                "provider": os.environ.get("ZAYN_FAST_ROUTING_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_FLASH_MODEL") or os.environ.get("ZAYN_FAST_ROUTING_MODEL"),
+            },
+            "extraction": {
+                "provider": os.environ.get("ZAYN_EXTRACTION_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_FLASH_MODEL") or os.environ.get("ZAYN_EXTRACTION_MODEL"),
+            },
+            "summarization": {
+                "provider": os.environ.get("ZAYN_SUMMARIZATION_PROVIDER"),
+                "model": os.environ.get("ZAYN_DEEPSEEK_FLASH_MODEL") or os.environ.get("ZAYN_SUMMARIZATION_MODEL"),
+            },
+        },
         "learning_profiles": {
             "default_learning_profile": os.environ.get("ZAYN_DEFAULT_LEARNING_PROFILE"),
             "deep_learning_path": os.environ.get("ZAYN_DEEP_LEARNING_PROFILE_PATH"),
@@ -165,6 +224,13 @@ def get_settings() -> Dict[str, Any]:
             for k, v in overrides.items():
                 if v is not None:
                     active[outer][inner][k] = v
+            continue
+        if section == "model_roles":
+            for role, role_overrides in overrides.items():
+                for key, value in role_overrides.items():
+                    if value is not None:
+                        active[section].setdefault(role, {})
+                        active[section][role][key] = value
             continue
         for k, v in overrides.items():
             if v is not None:

@@ -50,10 +50,23 @@ def test_settings_api():
                 assert "api_key" not in data["tts"]["azure_speech"]
 
 def test_settings_exports():
-    resp = client.post("/settings/test-export-path")
-    # By default tests shouldn't hit real filesystem or if they do it should be isolated,
-    # but the API endpoint exists and returns 200 ok if data/exports/markdown is writable
-    assert resp.status_code == 200
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir) / "zayn_settings.json"
+        vault = Path(tmpdir) / "Vault"
+        vault.mkdir()
+
+        with mock.patch("engine.settings.local_settings.SETTINGS_PATH", tmp_path):
+            client.post("/settings", json={
+                "exports": {
+                    "write_to_obsidian": True,
+                    "obsidian_vault_path": str(vault),
+                    "obsidian_root_folder": "Zayn",
+                }
+            })
+            resp = client.post("/settings/test-export-path")
+            assert resp.status_code == 200
+            assert resp.json()["path"] == str(vault)
+            assert not (vault / "Zayn").exists()
 
 def main() -> int:
     print("Running settings API tests...")

@@ -32,10 +32,11 @@ logger = logging.getLogger("zayn.tts")
 router = APIRouter(tags=["tts"])
 
 API_BASE = f"http://{settings.HOST}:{settings.PORT}"
+MAX_BENCHMARK_TTS_CHARS = 1200
 
 
 class TtsBenchmarkRequest(BaseModel):
-    text: str = "The morning was quiet, and Zayn began to read."
+    text: str = "Zayn voice check."
     language: str = "en"
     provider: str | None = None
     voice: str | None = None
@@ -162,6 +163,14 @@ def run_tts_benchmark(payload: TtsBenchmarkRequest) -> dict:
     text = (payload.text or "").strip()
     if not text:
         raise HTTPException(status_code=400, detail="Benchmark text is empty.")
+    if len(text) > MAX_BENCHMARK_TTS_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Text is too long for this quick voice action. Select a shorter "
+                f"passage ({MAX_BENCHMARK_TTS_CHARS} characters or fewer)."
+            ),
+        )
     if payload.voice_profile != "zayn":
         raise HTTPException(
             status_code=400, detail="Only the Zayn voice profile is supported.")
