@@ -44,6 +44,7 @@ export function CompanionPanel({
           <h2>Zayn</h2>
           <p>Ask with current context</p>
         </div>
+        <span className="companion-panel-status">Local-first · permissioned</span>
         <button type="button" className="companion-close" onClick={onClose} aria-label="Close companion">
           ×
         </button>
@@ -53,19 +54,21 @@ export function CompanionPanel({
 
       <p className="companion-helper-line">{helperCopy}</p>
 
-      <CompanionCommandInput
-        value={command}
-        inputRef={inputRef}
-        onChange={onCommandChange}
-        onSubmit={() => onCommandSubmit()}
-      />
+      <div className="companion-composer" aria-label="Ask Zayn">
+        <CompanionCommandInput
+          value={command}
+          inputRef={inputRef}
+          onChange={onCommandChange}
+          onSubmit={() => onCommandSubmit()}
+        />
 
-      <VoicePushToTalkButton
-        activeSurface={activeSurface}
-        contextSnapshot={contextSnapshot}
-        onTranscriptSubmit={onVoiceCommandSubmit}
-        onOpenVoiceSettings={onOpenVoiceSettings}
-      />
+        <VoicePushToTalkButton
+          activeSurface={activeSurface}
+          contextSnapshot={contextSnapshot}
+          onTranscriptSubmit={onVoiceCommandSubmit}
+          onOpenVoiceSettings={onOpenVoiceSettings}
+        />
+      </div>
 
       {result && (
         <div className="companion-response" aria-live="polite">
@@ -83,6 +86,7 @@ export function CompanionPanel({
       </div>
       <CompanionQuickActions
         activeSurface={activeSurface}
+        snapshot={contextSnapshot}
         onSubmitCommand={(quickCommand) => onCommandSubmit(quickCommand)}
       />
     </section>

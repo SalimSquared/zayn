@@ -200,12 +200,12 @@ export function VoicePushToTalkButton({
   }, [audioBlob]);
 
   const providerLabel = useMemo(() => {
-    if (isLoadingStatus) return "Checking voice input...";
-    if (!voiceStatus) return statusMessage ?? "Voice input status unavailable.";
+    if (isLoadingStatus) return "Voice: checking...";
+    if (!voiceStatus) return statusMessage ? `Voice: ${statusMessage}` : "Voice unavailable";
     return voiceStatus.configured
-      ? `Provider: ${voiceStatus.provider_label}`
+      ? `Voice: ${voiceStatus.provider_label} ready`
       : voiceStatus.provider === "openai"
-        ? "OpenAI needs a transcription key"
+        ? "Voice: add OpenAI key"
         : "No transcription provider configured";
   }, [isLoadingStatus, statusMessage, voiceStatus]);
 
@@ -261,7 +261,7 @@ export function VoicePushToTalkButton({
     <div className={`voice-ptt${isExpanded ? " voice-ptt-expanded" : " voice-ptt-compact"}`} aria-label="Push-to-talk voice input">
       <div className="voice-ptt-head">
         <div>
-          <span className="voice-ptt-kicker">Voice</span>
+          {isExpanded && <span className="voice-ptt-kicker">Voice</span>}
           <strong>{providerLabel}</strong>
         </div>
         <span className={`voice-ptt-status voice-ptt-status-${state}`}>
@@ -270,7 +270,7 @@ export function VoicePushToTalkButton({
       </div>
 
       {isExpanded && <p className="voice-ptt-help">
-        Press Talk to record. Zayn shows the transcript before it acts.
+        Zayn shows the transcript before it acts.
       </p>}
 
       {!hasTranscript && (
@@ -311,7 +311,7 @@ export function VoicePushToTalkButton({
 
       {hasTranscript && (
         <div className="voice-transcript-card">
-          <label htmlFor="voice-transcript-edit">Transcript preview</label>
+          <label htmlFor="voice-transcript-edit">Heard</label>
           <textarea
             id="voice-transcript-edit"
             value={editedText}

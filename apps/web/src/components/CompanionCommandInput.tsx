@@ -23,7 +23,7 @@ export function CompanionCommandInput({
   return (
     <form className="companion-command" onSubmit={handleSubmit}>
       <label className="companion-command-label" htmlFor="companion-command-input">
-        Ask Zayn from here
+        Ask Zayn
       </label>
       <div className="companion-command-row">
         <input
@@ -32,16 +32,11 @@ export function CompanionCommandInput({
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Explain this passage, summarize this project, trace this term..."
+          placeholder="Type a command or question..."
         />
         <button type="submit" disabled={disabled || !value.trim()}>
           Ask
         </button>
-      </div>
-      <div className="companion-command-examples" aria-label="Example companion prompts">
-        <span>Read this aloud</span>
-        <span>Save this to Obsidian</span>
-        <span>Trace term fiqh</span>
       </div>
     </form>
   );
