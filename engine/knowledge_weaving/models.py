@@ -25,6 +25,12 @@ DestinationHint = Literal[
     "auto",
     "document_notes",
     "document_glossary",
+    "project_source_note",
+    "project_source_glossary",
+    "project_synthesis",
+    "project_question",
+    "project_output",
+    "universal_knowledge",
     "knowledge_concepts",
     "knowledge_claims",
     "knowledge_questions",
@@ -92,6 +98,8 @@ class LinkResolutionResult(BaseModel):
 
 
 class WeaveRequest(BaseModel):
+    project_id: str | None = None
+    active_document_id: str | None = None
     document_id: str | None = None
     conversation_id: str | None = None
     message_id: str | None = None

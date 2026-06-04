@@ -17,16 +17,24 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, File, Form, HTTPException, Response, UploadFile
+from pydantic import BaseModel, Field
 
 from engine.document_parser.base import PARSER_MISTRAL_OCR, VALID_PARSERS, ParserUnavailableError
 from engine.document_parser.parser_registry import parse_pdf
 from engine.document_parser.providers.mistral_ocr_provider import estimate_cost_usd
 from engine.document_parser.pymupdf_parser import pdf_page_count
+from engine.document_parser.text_parser import (
+    MAX_TEXT_IMPORT_CHARS,
+    normalize_pasted_text,
+    parse_text_to_document_json,
+    title_from_text,
+)
 from engine.assistant import document_context as assistant_document_context
 from engine.filters import DEFAULT_FILTER_SETTINGS, apply_filters, normalize_settings
 from engine.storage import document_store
 from engine.storage.obsidian_workspace import ensure_document_workspace
 from engine.db import repository
+from engine.projects import service as project_service
 
 logger = logging.getLogger("zayn.documents")
 
@@ -42,6 +50,42 @@ def _new_document_id() -> str:
     """Generate a unique, sortable document id (e.g. doc_20260516_153012_a1b2c3)."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     return f"doc_{stamp}_{uuid.uuid4().hex[:6]}"
+
+
+class TextImportRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=180)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_IMPORT_CHARS)
+    project_id: str | None = None
+
+
+class TextUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, max_length=180)
+    text: str = Field(min_length=1, max_length=MAX_TEXT_IMPORT_CHARS)
+
+
+def _clean_text_title(title: str | None, text: str) -> str:
+    cleaned = " ".join((title or "").split()).strip()
+    if not cleaned:
+        cleaned = title_from_text(text)
+    if not cleaned.lower().endswith(".txt"):
+        cleaned = f"{cleaned}.txt"
+    return cleaned[:180]
+
+
+def _text_entry(document_id: str, title: str, source_path: str, parsed: dict, created_at: str | None = None) -> dict:
+    return {
+        "document_id": document_id,
+        "original_filename": title,
+        "stored_pdf_path": source_path,
+        "extracted_json_path": document_store.repo_relative(document_store.save_extracted_json(document_id, parsed)),
+        "page_count": parsed["document"]["page_count"],
+        "block_count": sum(len(page["blocks"]) for page in parsed["pages"]),
+        "segment_count": len(parsed["segments"]),
+        "parser": "pasted_text",
+        "source_kind": "text",
+        "created_at": created_at or document_store.utc_now_iso(),
+        "updated_at": document_store.utc_now_iso(),
+    }
 
 
 def _load_document(document_id: str) -> tuple[dict, dict]:
@@ -192,6 +236,7 @@ def _parse_section(
 async def import_document(
     file: UploadFile | None = File(default=None),
     parser: str = Form(default="auto"),
+    project_id: str | None = Form(default=None),
 ) -> dict:
     """Import a PDF: store the original, parse it, save extracted JSON.
 
@@ -264,6 +309,8 @@ async def import_document(
         document_store.add_manifest_entry(document_id, entry)
         try:
             ensure_document_workspace(entry)
+            if project_id:
+                project_service.link_document(project_id, document_id)
         except Exception:
             logger.exception("Failed to create Obsidian workspace for %s", document_id)
         return {
@@ -309,8 +356,46 @@ async def import_document(
     repository.rebuild_segment_index(document_id, parsed.get("segments", []))
     try:
         ensure_document_workspace(entry)
+        if project_id:
+            project_service.link_document(project_id, document_id)
     except Exception:
         logger.exception("Failed to create Obsidian workspace for %s", document_id)
+    return {"status": "ok", **entry}
+
+
+@router.post("/import-text")
+def import_text_document(payload: TextImportRequest) -> dict:
+    """Import pasted text as a first-class Zayn document."""
+    normalized = normalize_pasted_text(payload.text)
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Pasted text is empty.")
+    document_id = _new_document_id()
+    title = _clean_text_title(payload.title, normalized)
+    source_path = document_store.save_original_text(document_id, normalized)
+    try:
+        parsed = parse_text_to_document_json(
+            normalized,
+            title=title,
+            source_path=document_store.repo_relative(source_path),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    entry = _text_entry(
+        document_id,
+        title,
+        document_store.repo_relative(source_path),
+        parsed,
+    )
+    document_store.add_manifest_entry(document_id, entry)
+    repository.rebuild_segment_index(document_id, parsed.get("segments", []))
+    try:
+        ensure_document_workspace(entry)
+        if payload.project_id:
+            project_service.link_document(payload.project_id, document_id)
+        assistant_document_context.build_document_map(document_id)
+    except Exception:
+        logger.exception("Failed to create text document workspace for %s", document_id)
     return {"status": "ok", **entry}
 
 
@@ -327,10 +412,73 @@ def delete_document(document_id: str) -> dict:
     if not entry:
         raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
     document_store.delete_document_storage(entry)
+    try:
+        project_service.unlink_document_from_all_projects(document_id)
+    except Exception:
+        logger.exception("Failed to unlink deleted document %s from projects", document_id)
     deleted = repository.delete_document(document_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
     return {"status": "ok", "document_id": document_id, "deleted": True}
+
+
+@router.get("/{document_id}/text")
+def get_text_document_source(document_id: str) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    if entry.get("source_kind") != "text":
+        raise HTTPException(status_code=400, detail="This document was not created from pasted text.")
+    try:
+        text = document_store.load_original_text(entry)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Original pasted text file is missing.") from exc
+    return {
+        "document_id": document_id,
+        "title": entry.get("original_filename") or "Pasted Text.txt",
+        "text": text,
+        "character_count": len(text),
+    }
+
+
+@router.patch("/{document_id}/text")
+def update_text_document_source(document_id: str, payload: TextUpdateRequest) -> dict:
+    entry = document_store.get_manifest_entry(document_id)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    if entry.get("source_kind") != "text":
+        raise HTTPException(status_code=400, detail="Only pasted-text documents can be edited here.")
+
+    normalized = normalize_pasted_text(payload.text)
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Pasted text is empty.")
+
+    title = _clean_text_title(payload.title or entry.get("original_filename"), normalized)
+    source_path = document_store.save_original_text(document_id, normalized)
+    try:
+        parsed = parse_text_to_document_json(
+            normalized,
+            title=title,
+            source_path=document_store.repo_relative(source_path),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    updated = _text_entry(
+        document_id,
+        title,
+        document_store.repo_relative(source_path),
+        parsed,
+        created_at=entry.get("created_at"),
+    )
+    document_store.add_manifest_entry(document_id, updated)
+    repository.rebuild_segment_index(document_id, parsed.get("segments", []))
+    try:
+        ensure_document_workspace(updated)
+        assistant_document_context.build_document_map(document_id)
+    except Exception:
+        logger.exception("Failed to refresh text document workspace for %s", document_id)
+    return {"status": "ok", **updated}
 
 
 @router.get("/{document_id}/segments")
@@ -396,6 +544,8 @@ def preview_document_page(document_id: str, page_number: int, width: int = 900) 
     entry = document_store.get_manifest_entry(document_id)
     if not entry:
         raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    if entry.get("source_kind") == "text":
+        raise HTTPException(status_code=400, detail="Pasted-text documents do not have PDF page previews.")
     pdf_path = document_store.resolve_repo_path(entry["stored_pdf_path"])
     if not pdf_path.exists():
         raise HTTPException(status_code=404, detail="Original PDF file is missing.")
@@ -445,6 +595,8 @@ def estimate_cloud_parse(document_id: str, payload: dict = Body(default={})) -> 
     entry = document_store.get_manifest_entry(document_id)
     if not entry:
         raise HTTPException(status_code=404, detail="Document not found.")
+    if entry.get("source_kind") == "text":
+        raise HTTPException(status_code=400, detail="Pasted-text documents do not need OCR.")
     manifest = document_store.load_section_manifest(document_id)
     section_id = payload.get("section_id")
     scope = payload.get("scope") or ("section" if section_id else "full_document")
@@ -723,6 +875,11 @@ def reprocess_document(
     entry = document_store.get_manifest_entry(document_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"Document not found: {document_id}")
+    if entry.get("source_kind") == "text":
+        raise HTTPException(
+            status_code=400,
+            detail="Pasted-text documents do not need OCR or PDF reprocessing. Use Edit Text instead.",
+        )
 
     stored_pdf_path = document_store.resolve_repo_path(entry["stored_pdf_path"])
     if not stored_pdf_path.exists():

@@ -15,13 +15,14 @@ Supported profiles:
 Recommended folder:
 
 ```text
-~/Zayn Vault/Zayn System/Learning Profiles/
+~/Library/Application Support/com.zayn/data/learning_profiles/
   deeplearning.md
   academicstudy.md
 ```
 
-Zayn also auto-detects these files in the vault root, App Support
-`learning_profiles/`, and the repo root during development.
+Zayn still supports the older vault locations as a legacy fallback, but the
+preferred path is outside Obsidian so the vault stays focused on useful notes
+rather than app configuration.
 
 ## How Zayn Uses Profiles
 
@@ -46,7 +47,8 @@ Each document can have a selected learning lens:
 
 If a document has no selected lens, Zayn uses the default profile from Settings.
 The selected lens is stored locally under App Support and recorded in Obsidian
-conversation frontmatter as:
+conversation frontmatter only if raw conversation mirroring is explicitly
+enabled:
 
 ```yaml
 learning_profile: deep_learning

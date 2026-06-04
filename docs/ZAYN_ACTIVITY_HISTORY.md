@@ -35,7 +35,7 @@ Activity History is available from Zayn Command. It is a trust/debug layer, not 
 
 If Obsidian direct write is enabled, recent activity can be mirrored to:
 
-`{Obsidian Vault}/Zayn System/Activity.md`
+`{Obsidian Vault}/Assistant/Internal/Activity.md`
 
 ## Future Work
 

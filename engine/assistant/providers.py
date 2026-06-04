@@ -347,7 +347,6 @@ async def test_connection() -> dict[str, Any]:
             "provider": settings["provider"],
             "model": settings.get("model", ""),
             "response_time_ms": elapsed_ms,
-            "sample": text[:80],
         }
     except AssistantConfigurationError as exc:
         return asdict_error(exc.detail)

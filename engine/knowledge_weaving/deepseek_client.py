@@ -79,11 +79,10 @@ async def generate_json(system_prompt: str, user_prompt: str) -> dict[str, Any]:
 
 async def test_connection() -> dict[str, Any]:
     try:
-        data = await generate_json(
+        await generate_json(
             "Return JSON only.",
             '{"task":"reply with {\"ok\":true}"}',
         )
-        return {"status": "ok", "configured": True, "sample": data}
+        return {"status": "ok", "configured": True}
     except (DeepSeekConfigurationError, DeepSeekGenerationError) as exc:
         return {"status": "error", "configured": False, "message": str(exc)}
-

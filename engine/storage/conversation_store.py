@@ -34,8 +34,16 @@ def _message_id() -> str:
     return f"msg_{stamp}_{uuid.uuid4().hex[:6]}"
 
 
+def _safe_scope_id(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", value)
+
+
+def project_scope_id(project_id: str) -> str:
+    return f"project__{_safe_scope_id(project_id)}"
+
+
 def document_dir(document_id: str) -> Path:
-    safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", document_id)
+    safe_id = _safe_scope_id(document_id)
     return CONVERSATIONS_DIR / safe_id
 
 
@@ -80,6 +88,9 @@ def _metadata(conversation: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": conversation["id"],
         "document_id": conversation["document_id"],
+        "scope": conversation.get("scope") or "document",
+        "project_id": conversation.get("project_id"),
+        "active_document_id": conversation.get("active_document_id"),
         "title": conversation.get("title") or "New chat",
         "created_at": conversation["created_at"],
         "updated_at": conversation["updated_at"],
@@ -112,15 +123,25 @@ def list_conversations(document_id: str, ensure_default: bool = True) -> list[di
     return conversations
 
 
+def list_project_conversations(project_id: str, ensure_default: bool = False) -> list[dict[str, Any]]:
+    return list_conversations(project_scope_id(project_id), ensure_default=ensure_default)
+
+
 def create_conversation(
     document_id: str,
     title: str | None = None,
     metadata: dict[str, Any] | None = None,
+    scope: str = "document",
+    project_id: str | None = None,
+    active_document_id: str | None = None,
 ) -> dict[str, Any]:
     now = utc_now_iso()
     conversation = {
         "id": _conversation_id(),
         "document_id": document_id,
+        "scope": scope,
+        "project_id": project_id,
+        "active_document_id": active_document_id,
         "title": title or "New chat",
         "created_at": now,
         "updated_at": now,
@@ -140,6 +161,22 @@ def create_conversation(
     return conversation
 
 
+def create_project_conversation(
+    project_id: str,
+    title: str | None = None,
+    active_document_id: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    return create_conversation(
+        project_scope_id(project_id),
+        title=title,
+        metadata=metadata,
+        scope="project",
+        project_id=project_id,
+        active_document_id=active_document_id,
+    )
+
+
 def get_conversation(document_id: str, conversation_id: str) -> dict[str, Any] | None:
     data = _read_json(conversation_path(document_id, conversation_id), None)
     if not isinstance(data, dict):
@@ -147,12 +184,24 @@ def get_conversation(document_id: str, conversation_id: str) -> dict[str, Any] |
     if data.get("document_id") != document_id:
         return None
     data.setdefault("messages", [])
+    data.setdefault("scope", "document")
+    data.setdefault("project_id", None)
+    data.setdefault("active_document_id", None)
     data.setdefault("summary", None)
     data.setdefault("summary_updated_at", None)
     data.setdefault("memory_items", [])
     data.setdefault("last_summarized_message_id", None)
     data.setdefault("last_summarized_at", None)
     return data
+
+
+def get_project_conversation(project_id: str, conversation_id: str) -> dict[str, Any] | None:
+    conversation = get_conversation(project_scope_id(project_id), conversation_id)
+    if not conversation:
+        return None
+    if conversation.get("scope") != "project" or conversation.get("project_id") != project_id:
+        return None
+    return conversation
 
 
 def get_or_create_conversation(
@@ -169,6 +218,23 @@ def get_or_create_conversation(
         if existing:
             return existing
     return create_conversation(document_id)
+
+
+def get_or_create_project_conversation(
+    project_id: str,
+    conversation_id: str | None = None,
+    active_document_id: str | None = None,
+) -> dict[str, Any]:
+    if conversation_id:
+        existing = get_project_conversation(project_id, conversation_id)
+        if existing:
+            return existing
+    conversations = list_project_conversations(project_id, ensure_default=False)
+    if conversations:
+        existing = get_project_conversation(project_id, conversations[0]["id"])
+        if existing:
+            return existing
+    return create_project_conversation(project_id, active_document_id=active_document_id)
 
 
 def save_conversation(conversation: dict[str, Any]) -> dict[str, Any]:
@@ -196,6 +262,18 @@ def rename_conversation(
     return save_conversation(conversation)
 
 
+def rename_project_conversation(
+    project_id: str,
+    conversation_id: str,
+    title: str,
+) -> dict[str, Any] | None:
+    return rename_conversation(project_scope_id(project_id), conversation_id, title)
+
+
+def delete_project_conversation(project_id: str, conversation_id: str) -> bool:
+    return delete_conversation(project_scope_id(project_id), conversation_id)
+
+
 def delete_conversation(document_id: str, conversation_id: str) -> bool:
     path = conversation_path(document_id, conversation_id)
     file_existed = path.exists()
@@ -221,6 +299,8 @@ def append_message(
     provider: str | None = None,
     model: str | None = None,
     metadata: dict[str, Any] | None = None,
+    scope: str | None = None,
+    project_id: str | None = None,
 ) -> dict[str, Any]:
     conversation = get_or_create_conversation(document_id, conversation_id)
     now = utc_now_iso()
@@ -228,6 +308,8 @@ def append_message(
         "id": _message_id(),
         "conversation_id": conversation["id"],
         "document_id": document_id,
+        "scope": scope or conversation.get("scope") or "document",
+        "project_id": project_id if project_id is not None else conversation.get("project_id"),
         "role": role,
         "mode": mode,
         "content": content,

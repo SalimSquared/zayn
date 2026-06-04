@@ -22,34 +22,21 @@ LLM for title generation.
 
 ## Obsidian Mirroring
 
-When Obsidian writing is enabled in local settings, Zayn mirrors document
-workspaces into the configured vault path:
+When Obsidian writing is enabled in local settings, Zayn creates a clean source
+home in the configured vault path:
 
 ```text
 {Obsidian Vault}/Documents/{safe_document_title}/
-  Document.md
-  Metadata.md
-  Highlights.md
-  Conversations/
-    {conversation_id} - {safe_conversation_title}.md
-  Artifacts/
-    Notes/
-    Summaries/
-    Drill Sets/
-    Lectures/
-    Claim Maps/
-    Other/
-  Miss List.md
-  Tasks.md
+  Source.md
 ```
 
-Conversation markdown is readable, not JSON. It uses frontmatter with the
-document and conversation IDs, then plain Markdown sections for each user/Zayn
-message.
+Zayn does not create empty folders just in case. Notes, glossaries, artifacts,
+and other learning outputs appear only when the user deliberately creates them.
+Raw conversations, workspace memory, activity, tasks, and learning traces stay
+in App Support by default.
 
-Stable filenames begin with `conversation_id`, so renaming a chat does not
-break the underlying identity. If the title changes, Zayn removes stale title
-variants for that same conversation ID and writes the new file.
+Advanced mirror toggles can still export raw conversations or internal traces
+for users who explicitly want them, but these are off by default.
 
 If Obsidian writing is disabled, Zayn keeps local conversation storage and
 skips vault writes.
@@ -64,9 +51,8 @@ document context. They live locally under:
 ```
 
 When Obsidian writing is enabled, artifact files are mirrored under the
-document workspace `Artifacts/` folder with stable artifact-id filenames. Notes
-are artifact type `note`, so document notes and generated study outputs share
-the same workspace model.
+document workspace `Artifacts/` folder with human-readable filenames. Artifact
+folders are created only when that artifact type actually exists.
 
 ## Memory
 
@@ -79,13 +65,14 @@ Document-level memory lives under:
 ~/Library/Application Support/com.zayn/data/workspace_memory/{document_id}.json
 ```
 
-When Obsidian writing is enabled, Zayn mirrors this as:
+If the advanced workspace-memory mirror is enabled, Zayn mirrors this as:
 
 ```text
 {Obsidian Vault}/Documents/{document}/Workspace Memory.md
 ```
 
-Conversation Markdown also includes a `Thread Summary` section when available.
+Conversation Markdown includes a `Thread Summary` section only when the raw
+conversation mirror is enabled.
 
 ## Miss Lists
 
@@ -96,7 +83,7 @@ Local files live under:
 ~/Library/Application Support/com.zayn/data/learning_traces/{document_id}.json
 ```
 
-When Obsidian writing is enabled, Zayn mirrors these traces to:
+If the advanced miss-list mirror is enabled, Zayn mirrors these traces to:
 
 ```text
 {Obsidian Vault}/Documents/{document}/Miss List.md
@@ -115,9 +102,8 @@ confirmation. Local tasks live under:
 ~/Library/Application Support/com.zayn/data/tasks/tasks.json
 ```
 
-When Obsidian writing is enabled, Zayn mirrors global tasks to
-`{Obsidian Vault}/Zayn System/Tasks.md` and document-linked tasks to the
-document workspace `Tasks.md`.
+If the advanced task mirror is enabled, Zayn mirrors document-linked tasks to
+the document workspace `Tasks.md`.
 
 ## Morning Briefings And Vault Search
 
@@ -126,7 +112,7 @@ recent conversations, artifacts, weak points, queued drills, and workspace
 memory. Saved briefings are mirrored to:
 
 ```text
-{Obsidian Vault}/Zayn System/Briefings/YYYY-MM-DD Morning Briefing.md
+{Obsidian Vault}/Assistant/Briefings/YYYY-MM-DD Morning Briefing.md
 ```
 
 Zayn also has a keyword-search foundation for the configured Obsidian vault. It
@@ -137,7 +123,7 @@ embeddings yet.
 ## Assistant Core
 
 Zayn can now load a global personal context file, `working_with_salim.md`, from
-the configured vault or App Support. This is separate from document learning
+App Support or legacy vault fallback paths. This is separate from document learning
 profiles: it guides how Zayn works with Salim generally, while learning profiles
 guide study style for a document/workspace.
 

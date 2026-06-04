@@ -52,6 +52,17 @@ The previous system created:
     Abbasid Caliphate.md
 ```
 
+Projects v1 adds a project-local source hub without replacing the canonical
+source pack model. Canonical reader sources can still live under `01 Sources`,
+while project-owned views of those same sources live under:
+
+```txt
+03 Projects/{Project}/Sources/{Source Title}/{Source Title}.md
+```
+
+This keeps the reader/parser system stable while giving each project a clean,
+navigable list of its own sources.
+
 ---
 
 ## Source Title Normalization
@@ -155,6 +166,10 @@ Zayn has not generated a full source summary yet.
 | `Reading Map.md` | User requests a reading map, or Zayn generates one with content |
 
 Use `ensure_source_subfolder(companion_dir, name)` to create lazily in code.
+
+The same lazy-folder rule applies to projects: `03 Projects/{Project}/Sources/`
+is only created once a source is actually linked to the project, and project
+notes/syntheses/questions folders are not created in v1.
 
 ---
 

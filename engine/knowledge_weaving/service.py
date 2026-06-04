@@ -39,11 +39,25 @@ from engine.knowledge_weaving.link_resolver import resolve_all_links, parse_wiki
 from engine.knowledge_weaving.prompt_builder import SYSTEM_PROMPT, build_user_prompt
 from engine.knowledge_weaving.validation import validate_plan
 from engine.knowledge_weaving.vault_index import document_folder_title, search_candidate_notes, vault_root
+from engine.projects import store as project_store
+from engine.projects.obsidian_project_writer import project_source_pack_relative
 from engine.storage import conversation_store, document_store
 from engine.storage.obsidian_workspace import safe_filename, clean_source_title, source_note_path as get_source_note_path
 
 
-def _message_context(document_id: str | None, conversation_id: str | None, message_id: str | None) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+def _message_context(
+    document_id: str | None,
+    conversation_id: str | None,
+    message_id: str | None,
+    project_id: str | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    if project_id and conversation_id:
+        conversation = conversation_store.get_project_conversation(project_id, conversation_id)
+        if not conversation:
+            return [], None
+        messages = conversation.get("messages") or []
+        target = next((msg for msg in messages if msg.get("id") == message_id), None) if message_id else None
+        return messages, target
     if not document_id or not conversation_id:
         return [], None
     conversation = conversation_store.get_conversation(document_id, conversation_id)
@@ -111,8 +125,32 @@ def _destination_for(
     safe_title = safe_filename(title, "Woven Note")
     document_folder = document_folder_title(document or {})
     hint = request.destination_hint
+    project = project_store.get_project(request.project_id) if request.project_id else None
+    if project:
+        active_document_id = request.active_document_id or request.document_id
+        active_source = next((item for item in project.source_summaries if item.document_id == active_document_id), None)
+        if hint in {"project_synthesis"}:
+            return WeaveDestination(scope="document", folder="Syntheses", path=f"{project.vault_path}/Syntheses/{safe_title}.md")
+        if hint in {"project_question"}:
+            return WeaveDestination(scope="document", folder="Questions", path=f"{project.vault_path}/Questions/{safe_title}.md")
+        if hint in {"project_output"}:
+            return WeaveDestination(scope="document", folder="Outputs", path=f"{project.vault_path}/Outputs/{safe_title}.md")
+        if hint in {"universal_knowledge"}:
+            return WeaveDestination(scope="knowledge", folder="Concepts", path=f"02 Knowledge/Concepts/{safe_title}.md")
+        if active_source and (hint in {"project_source_glossary"} or note_type == "source_glossary"):
+            folder = project_source_pack_relative(project, active_source)
+            return WeaveDestination(scope="document", folder="Glossaries", path=f"{folder}/Glossaries/{safe_title}.md")
+        if active_source and hint in {"project_source_note", "auto"}:
+            folder = project_source_pack_relative(project, active_source)
+            return WeaveDestination(scope="document", folder="Notes", path=f"{folder}/Notes/{safe_title}.md")
+        if note_type == "question_note":
+            return WeaveDestination(scope="document", folder="Questions", path=f"{project.vault_path}/Questions/{safe_title}.md")
+        if note_type in {"claim_note", "conversation_distillation", "highlight_note"}:
+            return WeaveDestination(scope="document", folder="Syntheses", path=f"{project.vault_path}/Syntheses/{safe_title}.md")
     if hint == "document_glossary" or note_type == "source_glossary":
         return WeaveDestination(scope="document", folder="Glossaries", path=f"01 Sources/{document_folder}/Glossaries/{safe_title}.md")
+    if hint == "universal_knowledge":
+        return WeaveDestination(scope="knowledge", folder="Concepts", path=f"02 Knowledge/Concepts/{safe_title}.md")
     if hint == "knowledge_concepts" or note_type == "concept_note":
         return WeaveDestination(scope="knowledge", folder="Concepts", path=f"02 Knowledge/Concepts/{safe_title}.md")
     if hint == "knowledge_claims" or note_type == "claim_note":
@@ -180,8 +218,9 @@ def _fallback_plan(request: WeaveRequest, document: dict[str, Any] | None, messa
 
 
 async def preview_weave_note(request: WeaveRequest) -> WeavePreviewResponse:
-    document = document_store.get_manifest_entry(request.document_id) if request.document_id else None
-    messages, target = _message_context(request.document_id, request.conversation_id, request.message_id)
+    effective_document_id = request.document_id or request.active_document_id
+    document = document_store.get_manifest_entry(effective_document_id) if effective_document_id else None
+    messages, target = _message_context(request.document_id, request.conversation_id, request.message_id, request.project_id)
     selected_text = request.selected_context.text if request.selected_context else ""
     assistant_text = str((target or {}).get("content") or "")
     query_text = "\n".join([selected_text, request.user_note, assistant_text, (document or {}).get("original_filename", "")])
@@ -189,32 +228,33 @@ async def preview_weave_note(request: WeaveRequest) -> WeavePreviewResponse:
     source_excerpt, reading_map_excerpt = _source_note_excerpts(document)
     plan: WeaveNotePlan
     warnings: list[str] = []
-    if not deepseek_client.is_configured():
-        raise deepseek_client.DeepSeekConfigurationError(
-            "Knowledge Weaving needs DeepSeek configured before generating previews. "
-            "Open Settings -> AI / Knowledge Weaving and add your DeepSeek key."
-        )
-    user_prompt = build_user_prompt(
-        request=request,
-        document=document,
-        selected_text=selected_text,
-        user_note=request.user_note,
-        conversation_messages=messages,
-        target_message=target,
-        candidate_notes=candidates,
-        source_note_excerpt=source_excerpt,
-        reading_map_excerpt=reading_map_excerpt,
-    )
-    data = await deepseek_client.generate_json(SYSTEM_PROMPT, user_prompt)
-    normalized = plan_from_deepseek_json(data)
-    if "destination" not in normalized or not normalized["destination"].get("path"):
-        normalized["destination"] = _destination_for(
+    if deepseek_client.is_configured():
+        user_prompt = build_user_prompt(
             request=request,
-            note_type=normalized["note_type"],
-            title=normalized["title"],
             document=document,
-        ).model_dump()
-    plan = WeaveNotePlan(**normalized)
+            selected_text=selected_text,
+            user_note=request.user_note,
+            conversation_messages=messages,
+            target_message=target,
+            candidate_notes=candidates,
+            source_note_excerpt=source_excerpt,
+            reading_map_excerpt=reading_map_excerpt,
+        )
+        data = await deepseek_client.generate_json(SYSTEM_PROMPT, user_prompt)
+        normalized = plan_from_deepseek_json(data)
+        if "destination" not in normalized or not normalized["destination"].get("path"):
+            normalized["destination"] = _destination_for(
+                request=request,
+                note_type=normalized["note_type"],
+                title=normalized["title"],
+                document=document,
+            ).model_dump()
+        plan = WeaveNotePlan(**normalized)
+    else:
+        plan = _fallback_plan(request, document, messages, target, candidates)
+        warnings.append(
+            "DeepSeek is not configured. Zayn generated a conservative local preview; review before applying."
+        )
     existing_paths = {item.path for item in candidates}
     validation = validate_plan(plan, existing_paths)
     pid = plan_id()
@@ -392,6 +432,49 @@ def apply_weave_plan(request: ApplyWeaveRequest) -> ApplyWeaveResponse:
             else:
                 seen_content = f"- [[{clean_doc_title}]]"
             append_link_to_managed_section(existing_note, "Seen in Sources", seen_content)
+        except Exception:
+            pass
+
+    # Project-aware managed updates.
+    request_payload = payload.get("request") or {}
+    project_id = request_payload.get("project_id")
+    project = project_store.get_project(project_id) if project_id else None
+    if project:
+        try:
+            vr = vault_root()
+            project_note = vr / project.project_note_path if vr else None
+            note_link = f"- [[{Path(plan.destination.path).stem}]]"
+            destination = plan.destination.path
+            if project_note and project_note.exists():
+                if f"{project.vault_path}/Syntheses/" in destination:
+                    append_link_to_managed_section(project_note, "Syntheses", note_link)
+                    updated.append(str(project_note))
+                elif f"{project.vault_path}/Questions/" in destination:
+                    append_link_to_managed_section(project_note, "Open Questions", note_link)
+                    updated.append(str(project_note))
+                elif f"{project.vault_path}/Outputs/" in destination:
+                    append_link_to_managed_section(project_note, "Outputs", note_link)
+                    updated.append(str(project_note))
+            if vr and f"{project.vault_path}/Sources/" in destination:
+                parts = Path(destination).parts
+                if "Sources" in parts:
+                    source_index = parts.index("Sources")
+                    if len(parts) > source_index + 1:
+                        source_folder = Path(*parts[:source_index + 2])
+                        source_hub = vr / source_folder / f"{source_folder.name}.md"
+                        if source_hub.exists():
+                            section = "Glossaries" if "/Glossaries/" in destination else "Notes From This Source"
+                            append_link_to_managed_section(source_hub, section, note_link)
+                            updated.append(str(source_hub))
+            if vr and destination.startswith("02 Knowledge/"):
+                written = Path(created[0])
+                if written.exists():
+                    append_link_to_managed_section(
+                        written,
+                        "Seen in Projects",
+                        f"- [[{project.title}]] — connected through project Knowledge Weaving.",
+                    )
+                    updated.append(str(written))
         except Exception:
             pass
 

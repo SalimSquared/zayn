@@ -156,6 +156,10 @@ def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
     display_title = safe_filename(clean_title, "Document")
     document_id = document.get("document_id") or document.get("id") or ""
     page_count = document.get("page_count") or ""
+    source_kind = document.get("source_kind") or (
+        "text" if str(document.get("stored_pdf_path") or "").lower().endswith(".txt") else "pdf"
+    )
+    source_label = "pasted text" if source_kind == "text" else "pdf"
 
     # Create companion folder (do NOT create subfolders eagerly)
     companion_dir.mkdir(parents=True, exist_ok=True)
@@ -167,21 +171,21 @@ def ensure_document_workspace(document: dict[str, Any]) -> Path | None:
         source_md = "\n".join(filter(None, [
             "---",
             "type: source",
-            "source_type: pdf",
+            f"source_type: {source_label}",
             "status: reading",
             "created_by: Zayn",
             f"zayn_document_id: {document_id}",
             f"original_file_name: {raw_title}",
-            f"source_file: PDF/{display_title}.pdf",
+            f"source_file: {raw_title}" if source_kind == "text" else f"source_file: PDF/{display_title}.pdf",
             page_line.rstrip() if page_count else None,
             "tags:",
-            "  - source/pdf",
+            f"  - source/{source_label.replace(' ', '-')}",
             "  - zayn/source",
             "---",
             "",
             f"# {display_title}",
             "",
-            f"Original PDF: [[{display_title}.pdf]]",
+            "Original source: pasted text" if source_kind == "text" else f"Original PDF: [[{display_title}.pdf]]",
             "",
             "## Why This Source Matters",
             "",

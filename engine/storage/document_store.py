@@ -20,6 +20,7 @@ from engine.storage.obsidian_workspace import delete_document_workspace
 
 DOCUMENTS_DIR = DATA_DIR / "documents"
 ORIGINAL_DIR = DOCUMENTS_DIR / "original"
+TEXT_ORIGINAL_DIR = DOCUMENTS_DIR / "text"
 EXTRACTED_JSON_DIR = DOCUMENTS_DIR / "extracted_json"
 MANIFEST_PATH = DOCUMENTS_DIR / "document_manifest.json"
 
@@ -31,6 +32,7 @@ MISTRAL_SECTION_SIZE_PAGES = 70
 def ensure_dirs() -> None:
     """Create the document storage directories if they do not exist."""
     ORIGINAL_DIR.mkdir(parents=True, exist_ok=True)
+    TEXT_ORIGINAL_DIR.mkdir(parents=True, exist_ok=True)
     EXTRACTED_JSON_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -65,6 +67,21 @@ def save_original_pdf(document_id: str, contents: bytes) -> Path:
     path = ORIGINAL_DIR / f"{document_id}.pdf"
     path.write_bytes(contents)
     return path
+
+
+def save_original_text(document_id: str, text: str) -> Path:
+    """Save pasted source text under a collision-free document-id filename."""
+    ensure_dirs()
+    path = TEXT_ORIGINAL_DIR / f"{document_id}.txt"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def load_original_text(entry: dict[str, Any]) -> str:
+    path = resolve_repo_path(entry.get("stored_pdf_path") or "")
+    if not path.exists():
+        raise FileNotFoundError(f"Original text source missing: {path}")
+    return path.read_text(encoding="utf-8")
 
 
 def save_extracted_json(document_id: str, parsed: dict) -> Path:
@@ -345,6 +362,8 @@ def get_manifest_entry(document_id: str) -> dict | None:
     _migrate_manifest_if_needed()
     entry = get_document(document_id)
     if entry:
+        stored = entry.get("stored_pdf_path") or ""
+        entry["source_kind"] = "text" if str(stored).lower().endswith(".txt") else "pdf"
         manifest = load_section_manifest(document_id)
         if manifest:
             entry.update({
@@ -368,7 +387,9 @@ def list_manifest_entries() -> list[dict]:
         # Hide internal fixture/test records that can be created by validation
         # scripts but were never uploaded through the app library.
         stored = doc.get("stored_pdf_path") or ""
-        if not stored or not str(stored).lower().endswith(".pdf"):
+        source_kind = "text" if str(stored).lower().endswith(".txt") else "pdf"
+        doc["source_kind"] = source_kind
+        if not stored or source_kind not in {"pdf", "text"}:
             continue
         if not resolve_repo_path(stored).exists():
             continue

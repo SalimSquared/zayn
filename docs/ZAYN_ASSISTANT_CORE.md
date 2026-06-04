@@ -24,12 +24,12 @@ across contexts.
 Zayn looks for `working_with_salim.md` in this order:
 
 1. explicit local settings path
-2. configured Obsidian vault:
+2. App Support:
+   - `~/Library/Application Support/com.zayn/data/personal_context/working_with_salim.md`
+3. configured Obsidian vault legacy fallbacks:
    - `{vault}/Zayn System/working_with_salim.md`
    - `{vault}/Zayn System/Personal Context/working_with_salim.md`
    - `{vault}/working_with_salim.md`
-3. App Support:
-   - `~/Library/Application Support/com.zayn/data/personal_context/working_with_salim.md`
 4. repo/dev fallback if the file exists
 
 Status endpoints report whether the file was found, its path, character count,

@@ -11,13 +11,16 @@ from pathlib import Path
 
 from engine.settings.local_settings import get_settings
 from engine.paths import REPO_ROOT, DATA_DIR
+from engine.storage.obsidian_workspace import safe_filename
 
-def _resolve_export_path(safe_artifact_type: str) -> Path:
+def _resolve_export_path(safe_artifact_type: str, document_title: str | None = None) -> Path:
     """Determine the correct export directory based on settings."""
     settings = get_settings().get("exports", {})
     
     if settings.get("write_to_obsidian") and settings.get("obsidian_vault_path"):
-        base = Path(settings["obsidian_vault_path"]) / settings.get("obsidian_root_folder", "Zayn")
+        vault = Path(settings["obsidian_vault_path"]).expanduser()
+        doc_folder = safe_filename(document_title or "Document", "Document")
+        document_base = vault / "Documents" / doc_folder
     else:
         export_dir = settings.get("markdown_export_dir", "data/exports/markdown")
         if Path(export_dir).is_absolute():
@@ -38,6 +41,10 @@ def _resolve_export_path(safe_artifact_type: str) -> Path:
     }
     
     folder_name = type_folders.get(safe_artifact_type, safe_artifact_type)
+    if settings.get("write_to_obsidian") and settings.get("obsidian_vault_path"):
+        if safe_artifact_type in {"Notes", "Highlights"}:
+            return document_base / folder_name
+        return document_base / "Artifacts" / folder_name
     return base / folder_name
 
 def _sanitize_filename(name: str) -> str:
@@ -100,7 +107,7 @@ tags:
     
     exported_path = None
     if write_to_file:
-        export_dir = _resolve_export_path(safe_artifact_type)
+        export_dir = _resolve_export_path(safe_artifact_type, document_title)
         export_dir.mkdir(parents=True, exist_ok=True)
         out_path = export_dir / suggested_filename
         
@@ -160,7 +167,7 @@ tags:
     
     exported_path = None
     if write_to_file:
-        export_dir = _resolve_export_path("Notes")
+        export_dir = _resolve_export_path("Notes", document_title)
         export_dir.mkdir(parents=True, exist_ok=True)
         out_path = export_dir / suggested_filename
         
@@ -227,7 +234,7 @@ tags:
     
     exported_path = None
     if write_to_file:
-        export_dir = _resolve_export_path("Highlights")
+        export_dir = _resolve_export_path("Highlights", document_title)
         export_dir.mkdir(parents=True, exist_ok=True)
         out_path = export_dir / suggested_filename
         

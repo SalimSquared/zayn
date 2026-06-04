@@ -48,6 +48,55 @@ def load_plan(plan_id_value: str) -> dict[str, Any] | None:
         return None
 
 
+def _history_status(payload: dict[str, Any]) -> str:
+    raw = str(payload.get("status") or "previewed")
+    if raw == "applied":
+        return "applied"
+    if raw == "queued":
+        return "queued"
+    if raw in {"discarded", "failed"}:
+        return raw
+    return "previewed"
+
+
+def list_plan_history(limit: int = 20) -> list[dict[str, Any]]:
+    if not PLANS_DIR.exists():
+        return []
+    items: list[dict[str, Any]] = []
+    for path in sorted(PLANS_DIR.glob("*.json"), key=lambda item: item.stat().st_mtime, reverse=True):
+        payload = load_plan(path.stem)
+        if not payload:
+            continue
+        plan = payload.get("plan") or {}
+        request = payload.get("request") or {}
+        document = payload.get("document") or {}
+        destination = plan.get("destination") or {}
+        created_files = payload.get("created_files") or []
+        source = plan.get("source") or {}
+        markdown = str(plan.get("markdown") or "")
+        created_at = payload.get("created_at")
+        if not created_at:
+            created_at = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+        items.append({
+            "id": path.stem,
+            "title": str(plan.get("title") or "Untitled preview"),
+            "sourceType": (request.get("selected_context") or {}).get("type") or None,
+            "destination": str(destination.get("path") or ""),
+            "status": _history_status(payload),
+            "createdAt": str(created_at),
+            "appliedAt": payload.get("applied_at"),
+            "vaultPath": created_files[0] if created_files else None,
+            "sourceDocumentTitle": document.get("original_filename") or source.get("document_title"),
+            "sourceProjectTitle": None,
+            "actionResultId": None,
+            "previewExcerpt": markdown[:700],
+            "errorMessage": None,
+        })
+        if len(items) >= limit:
+            break
+    return items
+
+
 def update_plan_status(plan_id_value: str, status: str, *, created_files: list[str] | None = None) -> None:
     payload = load_plan(plan_id_value)
     if payload is None:

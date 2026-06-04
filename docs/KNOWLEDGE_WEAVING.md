@@ -8,6 +8,8 @@ Zayn treats Obsidian as two related layers:
 
 - `Documents/{Document}/`: source-specific work such as `Source.md`, `Reading Map.md`, conversations, notes, glossaries, artifacts, tasks, and miss lists.
 - `Knowledge/`: durable cross-document notes such as concepts, claims, questions, terms, frameworks, and bridges.
+- `03 Projects/{Project}/`: project-specific workspaces that collect sources,
+  project instructions, source indexes, and future project memory.
 
 Document-local notes can be created more freely. Global knowledge notes should be previewed and approved because they shape the wider graph.
 
@@ -89,6 +91,7 @@ For a chat answer explaining Arabic and Islamic legal-political terms such as `q
 
 - richer diff previews,
 - user-approved global note creation flows,
+- project-aware weaving from a project's instructions and linked sources,
 - embedding-based vault retrieval,
 - source quote/page verification,
 - graph view of proposed links,

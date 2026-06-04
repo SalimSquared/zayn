@@ -12,6 +12,7 @@ from engine.knowledge_weaving.service import (
     get_queue,
     preview_weave_note,
 )
+from engine.knowledge_weaving.obsidian_writer import list_plan_history
 
 router = APIRouter(prefix="/knowledge-weaving", tags=["knowledge-weaving"])
 
@@ -52,7 +53,12 @@ def get_knowledge_weaving_queue() -> dict:
     return {"status": "ok", "items": get_queue()}
 
 
+@router.get("/history")
+def get_knowledge_weaving_history(limit: int = 20) -> dict:
+    clean_limit = max(1, min(limit, 50))
+    return {"status": "ok", "items": list_plan_history(clean_limit)}
+
+
 @router.post("/test-deepseek")
 async def test_deepseek() -> dict:
     return await deepseek_client.test_connection()
-
