@@ -36,6 +36,16 @@ const STATUS_LABELS: Record<ZaynCommandAction["status"], string> = {
   missing_context: "Missing context",
 };
 
+const DECISION_LABELS: Record<NonNullable<ZaynCommandAction["executionDecision"]>, string> = {
+  execute_now: "Runs now",
+  preview_only: "Preview first",
+  requires_confirmation: "Confirm first",
+  blocked_future: "Future",
+  blocked_forbidden: "Blocked",
+  missing_context: "Needs context",
+  missing_settings: "Needs settings",
+};
+
 function ctaFor(action: ZaynCommandAction): string {
   if (action.status === "running") return "Working...";
   if (action.status === "completed") return "Done";
@@ -47,6 +57,7 @@ function ctaFor(action: ZaynCommandAction): string {
     return "Unavailable";
   }
   if (action.confirmationRequired) {
+    if (action.confirmationLabel) return action.confirmationLabel;
     if (action.id === "task.create_proposal") return "Create local task";
     if (action.id === "task.complete") return "Complete task";
     if (action.id === "task.reopen") return "Reopen task";
@@ -85,6 +96,12 @@ export function ActionPreviewCard({ action, compact = false, onExecute, onCancel
       <small className="action-safety-copy">
         {getActionSafetyCopyForClass(action.safetyClass)}
       </small>
+      {(action.executionDecision || action.previewTitle) && (
+        <small className="action-decision-copy">
+          {action.previewTitle ?? (action.executionDecision ? DECISION_LABELS[action.executionDecision] : null)}
+          {action.executionDecision && action.previewTitle ? ` · ${DECISION_LABELS[action.executionDecision]}` : ""}
+        </small>
+      )}
       {(action.modelRole || action.voiceProvider || action.fallbackLabel) && (
         <div className="action-capability-row">
           {action.modelRole && <span>Role: {action.modelRole.replace(/_/g, " ")}</span>}

@@ -895,6 +895,14 @@ export const ZAYN_ACTION_REGISTRY: ZaynActionDefinition[] = [
 ];
 
 const ACTIONS_BY_ID = new Map(ZAYN_ACTION_REGISTRY.map((action) => [action.id, action]));
+const ACTIONS_BY_COMMAND_ID = new Map<string, ZaynActionDefinition[]>();
+
+for (const action of ZAYN_ACTION_REGISTRY) {
+  if (!action.commandActionId) continue;
+  const existing = ACTIONS_BY_COMMAND_ID.get(action.commandActionId) ?? [];
+  existing.push(action);
+  ACTIONS_BY_COMMAND_ID.set(action.commandActionId, existing);
+}
 
 function surfaceFor(activeSurface: ActiveSurface): ZaynSurface {
   if (activeSurface === "reader") return "reader";
@@ -924,6 +932,10 @@ function contextReason(action: ZaynActionDefinition, context: ContextSnapshot): 
 
 export function getActionById(id: string): ZaynActionDefinition | undefined {
   return ACTIONS_BY_ID.get(id);
+}
+
+export function getActionsByCommandActionId(id: ZaynCommandActionId): ZaynActionDefinition[] {
+  return ACTIONS_BY_COMMAND_ID.get(id) ?? [];
 }
 
 export function evaluateActionAvailability(

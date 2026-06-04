@@ -41,6 +41,27 @@ export type ActionStatus =
   | "unavailable"
   | "missing_context";
 
+export type ActionExecutionStatus =
+  | "idle"
+  | "planning"
+  | "preview"
+  | "awaiting_confirmation"
+  | "executing"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "blocked"
+  | "future";
+
+export type ActionExecutionDecision =
+  | "execute_now"
+  | "preview_only"
+  | "requires_confirmation"
+  | "blocked_future"
+  | "blocked_forbidden"
+  | "missing_context"
+  | "missing_settings";
+
 export type ZaynCommandActionId =
   | "nav.home"
   | "nav.reader"
@@ -173,6 +194,16 @@ export interface ZaynCommandAction {
   modelRole?: string | null;
   voiceProvider?: string | null;
   fallbackLabel?: string | null;
+  registryActionId?: string | null;
+  planId?: string | null;
+  executionDecision?: ActionExecutionDecision | null;
+  executionStatus?: ActionExecutionStatus | null;
+  executionSource?: string | null;
+  previewTitle?: string | null;
+  previewBody?: string | null;
+  confirmationLabel?: string | null;
+  cancelLabel?: string | null;
+  blockedReason?: string | null;
 }
 
 export interface AskZaynRouteResult {
