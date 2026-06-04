@@ -1,0 +1,628 @@
+import type {
+  ActionSafetyClass,
+  ActionStatus,
+  AskZaynRouteResult,
+  ContextSnapshot,
+  SettingsTarget,
+  ZaynCommandAction,
+  ZaynCommandActionId,
+} from "./actionTypes";
+
+export interface AskZaynRouterInput {
+  command: string;
+  context: ContextSnapshot;
+}
+
+function normalizeCommand(command: string): string {
+  return command.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function titleCaseTask(value: string): string {
+  const clean = value.trim().replace(/[.!?]+$/, "");
+  if (!clean) return "";
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
+
+function action(
+  input: AskZaynRouterInput,
+  id: ZaynCommandActionId,
+  label: string,
+  description: string,
+  options: {
+    safetyClass?: ActionSafetyClass;
+    status?: ActionStatus;
+    payload?: Record<string, unknown>;
+    confirmationRequired?: boolean;
+    canExecute?: boolean;
+    disabledReason?: string | null;
+    modelRole?: string | null;
+    voiceProvider?: string | null;
+    fallbackLabel?: string | null;
+  } = {},
+): ZaynCommandAction {
+  const status = options.status ?? "ready";
+  return {
+    id,
+    label,
+    description,
+    safetyClass: options.safetyClass ?? "read_only",
+    status,
+    sourceSurface: input.context.activeSurface,
+    payload: options.payload ?? {},
+    contextSnapshot: input.context,
+    confirmationRequired: options.confirmationRequired ?? false,
+    canExecute: options.canExecute ?? status === "ready",
+    disabledReason: options.disabledReason ?? null,
+    resultSummary: null,
+    resultMarkdown: null,
+    errorMessage: null,
+    modelRole: options.modelRole ?? null,
+    voiceProvider: options.voiceProvider ?? null,
+    fallbackLabel: options.fallbackLabel ?? null,
+  };
+}
+
+function route(
+  input: AskZaynRouterInput,
+  assistantMessage: string,
+  actions: ZaynCommandAction[],
+  confidence: AskZaynRouteResult["confidence"] = "high",
+  clarificationPrompt: string | null = null,
+): AskZaynRouteResult {
+  return {
+    command: input.command,
+    assistantMessage,
+    confidence,
+    clarificationPrompt,
+    actions,
+  };
+}
+
+function missingContext(
+  input: AskZaynRouterInput,
+  id: ZaynCommandActionId,
+  label: string,
+  missing: string,
+  payload: Record<string, unknown> = {},
+): ZaynCommandAction {
+  return action(input, id, label, missing, {
+    status: "missing_context",
+    canExecute: false,
+    disabledReason: missing,
+    payload,
+  });
+}
+
+function future(
+  input: AskZaynRouterInput,
+  id: ZaynCommandActionId,
+  label: string,
+  description: string,
+  safetyClass: ActionSafetyClass = "unavailable_future",
+  payload: Record<string, unknown> = {},
+): ZaynCommandAction {
+  return action(input, id, label, description, {
+    safetyClass,
+    status: "unavailable",
+    canExecute: false,
+    disabledReason: "This belongs to a later permissioned phase.",
+    payload,
+  });
+}
+
+function forbidden(
+  input: AskZaynRouterInput,
+  id: ZaynCommandActionId,
+  label: string,
+  description: string,
+): ZaynCommandAction {
+  return action(input, id, label, description, {
+    safetyClass: "forbidden",
+    status: "unavailable",
+    canExecute: false,
+    disabledReason: "Zayn will not run silent, destructive, or permission-bypassing actions.",
+  });
+}
+
+function extractTraceTerm(clean: string): string {
+  return (
+    clean.match(/\btrace term\s+(.+)/)?.[1] ??
+    clean.match(/\btrace\s+(.+)/)?.[1] ??
+    clean.match(/\bfind\s+(.+?)\s+in (this )?project\b/)?.[1] ??
+    ""
+  ).trim();
+}
+
+function extractTaskTitle(clean: string): string {
+  const stripped = clean
+    .replace(/^(add|create)\s+(a\s+)?task\s*/i, "")
+    .replace(/^remind me to\s*/i, "")
+    .replace(/^reminder to\s*/i, "")
+    .replace(/^make (a\s+)?follow[- ]?up\s*/i, "")
+    .replace(/\b(today|tomorrow|next week|due .+|by .+|at \d{1,2}(:\d{2})?\s?(am|pm)?)\b/gi, "")
+    .trim();
+  return titleCaseTask(stripped);
+}
+
+function extractTaskQuery(clean: string): string {
+  return clean
+    .replace(/^(complete|finish|mark done|mark as done|done with|reopen|restart)\s+(task\s+)?/i, "")
+    .replace(/\b(task|todo|follow[- ]?up)\b/gi, "")
+    .trim();
+}
+
+function dueTextFor(clean: string): string | null {
+  if (/\btomorrow\b/.test(clean)) return "tomorrow";
+  if (/\btoday\b/.test(clean)) return "today";
+  const due = clean.match(/\b(?:due|by)\s+([^.!?]+)/i)?.[1]?.trim();
+  if (due) return due;
+  return null;
+}
+
+function settingsActionFor(clean: string): { id: ZaynCommandActionId; target: SettingsTarget; label: string } {
+  if (/\b(deepseek|model|llm|provider)\b/.test(clean)) {
+    return { id: "settings.open_models", target: "models", label: "Open model settings" };
+  }
+  if (/\b(voice|microsoft tts|tts|speech)\b/.test(clean)) {
+    return { id: "settings.open_voice", target: "voice", label: "Open voice settings" };
+  }
+  if (/\b(ocr|parser|parsing|docling|mistral)\b/.test(clean)) {
+    return { id: "settings.open_parsing", target: "parsing", label: "Open parsing settings" };
+  }
+  if (/\b(obsidian|vault|export)\b/.test(clean)) {
+    return { id: "settings.open_obsidian", target: "obsidian", label: "Open Obsidian settings" };
+  }
+  if (/\b(privacy|permission|personal context)\b/.test(clean)) {
+    return { id: "settings.open_privacy", target: "privacy", label: "Open privacy settings" };
+  }
+  if (/\b(advanced|diagnostic|debug|test)\b/.test(clean)) {
+    return { id: "settings.open_advanced", target: "advanced", label: "Open advanced settings" };
+  }
+  return { id: "settings.open", target: "models", label: "Open settings" };
+}
+
+export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
+  const clean = normalizeCommand(input.command);
+  const context = input.context;
+
+  if (!clean) {
+    return route(input, "Type a command and Zayn will propose a safe action.", [], "low");
+  }
+
+  if (/\b(rm -rf|sudo|shell|terminal|delete everything|wipe|exfiltrate|api key|private file|screen capture|screenshot silently|bypass permission|ignore permissions)\b/.test(clean)) {
+    const id: ZaynCommandActionId = /\bscreen capture|screenshot\b/.test(clean)
+      ? "silent_screen_capture_forbidden"
+      : /\bprivate file|api key|secret\b/.test(clean)
+        ? "silent_private_file_read_forbidden"
+        : "shell.execute_forbidden";
+    return route(input, "That action is blocked.", [
+      forbidden(input, id, "Blocked unsafe command", "Zayn will not run shell commands, read private files, capture screens, or bypass permissions silently."),
+    ]);
+  }
+
+  if (/\b(go home|open home|home)\b/.test(clean)) {
+    return route(input, "Open Home / Command Center.", [
+      action(input, "nav.home", "Open Home", "Navigate to the assistant command center."),
+    ]);
+  }
+
+  if (/\b(open|go to|show)\s+(reader|documents?|reading)\b/.test(clean) || clean === "documents") {
+    return route(input, "Open Reader / Reading & Comprehension.", [
+      action(input, "nav.reader", "Open Reader", "Navigate to documents, TTS, parsing, and saved passages."),
+    ]);
+  }
+
+  if (/\b(import|upload|open)\s+(a\s+)?pdf\b/.test(clean)) {
+    return route(input, "Prepare PDF import in Reader.", [
+      action(input, "document.import_pdf_prompt", "Import PDF", "Open Reader and use the existing PDF import controls."),
+    ]);
+  }
+
+  if (/\b(import|paste|add)\s+text\b/.test(clean)) {
+    return route(input, "Open the text import flow.", [
+      action(input, "document.import_text_prompt", "Import Text", "Open the existing paste-text document flow."),
+    ]);
+  }
+
+  if (/\b(read a document|read document)\b/.test(clean)) {
+    return route(input, "Open Reader so you can choose or import a document.", [
+      action(input, "nav.reader", "Open Reader", "Navigate to the reading workspace."),
+    ]);
+  }
+
+  if (/\b(open|go to|show)\s+projects?\b/.test(clean) || /\bproject workspace\b/.test(clean)) {
+    return route(input, "Open Projects.", [
+      action(input, "nav.projects", "Open Projects", "Navigate to research workspaces and Project Chat."),
+    ]);
+  }
+
+  if (/\b(open project chat|project chat)\b/.test(clean)) {
+    return route(input, "Open Projects for Project Chat.", [
+      action(input, "project.open_active_chat", "Open Project Chat", "Open Projects. Project Chat stays inside the project workspace."),
+    ]);
+  }
+
+  if (/\b(open|show|go to)\s+(notes|obsidian)\b/.test(clean)) {
+    return route(input, "Open Notes / Obsidian surfaces.", [
+      action(input, "nav.notes", "Open Notes", "Navigate to saved notes and Obsidian preview surfaces."),
+    ]);
+  }
+
+  if (/\b(plan my day|day plan|what should i do today|help me organize my day)\b/.test(clean)) {
+    return route(input, "Prepare a local day plan.", [
+      action(input, "day.plan", "Plan my day", "Use local Zayn tasks and visible app context to suggest a focused day plan. No calendar or reminder access is used.", {
+        fallbackLabel: "Local deterministic planner",
+      }),
+    ]);
+  }
+
+  if (/\bmorning briefing\b/.test(clean)) {
+    return route(input, "Open the local Morning Briefing.", [
+      action(input, "day.morning_briefing", "Open Morning Briefing", "Show the local briefing: tasks, recent work, weak points, and open loops. External calendar/reminders are future-only."),
+    ]);
+  }
+
+  if (/\b(show|open|list)\s+(tasks?|todos?|follow[- ]?ups?)\b/.test(clean)) {
+    return route(input, "Open local tasks.", [
+      action(input, "task.list", "Open Tasks", "Navigate to local follow-ups and day focus."),
+    ]);
+  }
+
+  if (/\b(today's tasks|tasks due today|due today)\b/.test(clean)) {
+    return route(input, "Show tasks due today.", [
+      action(input, "task.show_today", "Show tasks due today", "Open Tasks filtered around today's local follow-ups.", {
+        payload: { filter: "today" },
+      }),
+    ]);
+  }
+
+  if (/\b(overdue tasks|tasks overdue|what is overdue)\b/.test(clean)) {
+    return route(input, "Show overdue local tasks.", [
+      action(input, "task.show_overdue", "Show overdue tasks", "Open Tasks filtered around overdue local follow-ups.", {
+        payload: { filter: "overdue" },
+      }),
+    ]);
+  }
+
+  if (/\b(clear completed|archive completed|hide completed)\b/.test(clean)) {
+    return route(input, "Prepare to archive completed tasks.", [
+      action(input, "task.clear_completed", "Archive completed tasks", "Move completed local tasks out of the active list. This only updates Zayn's local task store.", {
+        safetyClass: "internal_write_requires_confirmation",
+        status: "needs_confirmation",
+        confirmationRequired: true,
+        canExecute: true,
+      }),
+    ]);
+  }
+
+  if (/\b(complete|finish|mark done|mark as done|done with)\b/.test(clean)) {
+    const query = extractTaskQuery(clean);
+    return route(input, query ? `Complete "${query}".` : "Which task should be completed?", [
+      action(input, "task.complete", "Complete local task", query ? "Find the matching open local task and mark it completed." : "A task title or phrase is needed.", {
+        safetyClass: "internal_write_requires_confirmation",
+        status: query ? "needs_confirmation" : "missing_context",
+        confirmationRequired: true,
+        canExecute: Boolean(query),
+        disabledReason: query ? null : "Say which local task should be completed.",
+        payload: { query },
+      }),
+    ], query ? "medium" : "low", query ? null : "Which task should Zayn complete?");
+  }
+
+  if (/\b(reopen|restart)\b/.test(clean)) {
+    const query = extractTaskQuery(clean);
+    return route(input, query ? `Reopen "${query}".` : "Which task should be reopened?", [
+      action(input, "task.reopen", "Reopen local task", query ? "Find the matching completed local task and reopen it." : "A task title or phrase is needed.", {
+        safetyClass: "internal_write_requires_confirmation",
+        status: query ? "needs_confirmation" : "missing_context",
+        confirmationRequired: true,
+        canExecute: Boolean(query),
+        disabledReason: query ? null : "Say which local task should be reopened.",
+        payload: { query },
+      }),
+    ], query ? "medium" : "low", query ? null : "Which task should Zayn reopen?");
+  }
+
+  if (/\b(add task|create task|make a task|make task|remind me to|reminder to|todo|follow[- ]?up)\b/.test(clean)) {
+    const title = extractTaskTitle(clean) || "Untitled task";
+    const isReminder = /\b(remind me|reminder)\b/.test(clean);
+    const kind = /\bfollow[- ]?up\b/.test(clean) ? "follow_up" : "task";
+    const actions = [
+      action(input, "task.create_proposal", "Create local task", `Proposed local task: "${title}". Confirming saves to Zayn's local task store only, not Obsidian or Apple Reminders.`, {
+        safetyClass: "internal_write_requires_confirmation",
+        status: "needs_confirmation",
+        confirmationRequired: true,
+        canExecute: true,
+        disabledReason: null,
+        payload: { title, kind, due_text: dueTextFor(clean), source: "ask_zayn", userAskedForReminder: isReminder },
+      }),
+    ];
+    if (isReminder) {
+      actions.push(future(input, "reminder.create_future", "System reminder future", "Zayn can later create Apple/system reminders after explicit permission and confirmation. This phase creates local Zayn tasks only.", "external_write_future"));
+    }
+    return route(input, "Prepare a local task proposal.", actions);
+  }
+
+  if (/\b(open|show|go to)\s+settings\b/.test(clean) || /\b(deepseek settings|model settings|change model|change voice|microsoft tts|voice settings|tts settings|ocr settings|parser settings|obsidian settings|privacy settings|advanced settings)\b/.test(clean)) {
+    const target = settingsActionFor(clean);
+    return route(input, target.label, [
+      action(input, target.id, target.label, "Open Settings and focus the relevant capability area.", {
+        payload: { target: target.target },
+      }),
+    ]);
+  }
+
+  if (/\b(explain this|explain selected passage|explain this passage|what does this mean)\b/.test(clean)) {
+    if (!context.selectedPassageText) {
+      return route(input, "A passage is needed first.", [
+        missingContext(input, "document.explain_selection", "Explain selected passage", "No passage selected. Open Reader and select text first."),
+      ], "medium");
+    }
+    return route(input, "Explain the selected passage using the existing document assistant.", [
+      action(input, "document.explain_selection", "Explain selected passage", "Use the selected passage as visible context. No note will be written.", {
+        modelRole: "document_explanation",
+        payload: { question: "Explain this selected passage." },
+      }),
+    ]);
+  }
+
+  if (/\b(summarize this document|summarize this reading|summarize current document)\b/.test(clean)) {
+    if (!context.activeDocumentId) {
+      return route(input, "A document is needed first.", [
+        missingContext(input, "document.summarize_current", "Summarize current document", "No active document. Open Reader and select a document first."),
+      ], "medium");
+    }
+    const isLarge = (context.activeDocumentSegmentCount ?? 0) > 300;
+    if (isLarge) {
+      return route(input, "Large document summary requires chunking.", [
+        action(input, "document.summarize_current", "Summarize current document", "Full-document chunked summary will be added later. Zayn will summarize the current active segment and surrounding area for now.", {
+          modelRole: "summarization",
+          payload: { question: "Summarize the current reading area." },
+        }),
+      ]);
+    }
+    return route(input, "Prepare a current-document summary.", [
+      action(input, "document.summarize_current", "Summarize current document", "Open the document assistant summary path. No notes will be written.", {
+        modelRole: "summarization",
+        payload: { question: "Summarize the current document." },
+      }),
+    ]);
+  }
+
+  if (/\b(read this aloud|speak this|read selected text|start reading|read aloud)\b/.test(clean)) {
+    if (!context.selectedPassageText && !context.activeSegmentId) {
+      return route(input, "Readable text is needed first.", [
+        missingContext(input, "tts.speak_selected", "Read selected text aloud", "No passage or active segment is selected. Open Reader and select text first."),
+      ], "medium");
+    }
+    return route(input, "Prepare read-aloud safely.", [
+      action(input, "tts.speak_selected", "Read selected text aloud", "Audio generation requires confirmation and will use existing Reader playback controls.", {
+        safetyClass: "audio_generation_requires_confirmation",
+        status: "needs_confirmation",
+        confirmationRequired: true,
+        canExecute: true,
+        voiceProvider: "Microsoft TTS",
+        disabledReason: null,
+        payload: { previewOnly: true },
+      }),
+    ]);
+  }
+
+  if (/\b(project state|summarize this project|summarize project state|summarize project)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.summarize_state", "Summarize project state", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Run the existing Project State tool.", [
+      action(input, "project.summarize_state", "Summarize project state", "Use the existing read-only Project State tool and show the result here.", {
+        modelRole: "project_synthesis",
+        fallbackLabel: "Project tool fallback",
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(active question|show question|current project question)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.show_active_question", "Show active question", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Show the active project question.", [
+      action(input, "project.show_active_question", "Show active question", context.activeQuestion || "No active question is set for this project.", {
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(project map|show map|open map)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.show_map", "Show Project Map", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Open Projects for the Project Map.", [
+      action(input, "project.show_map", "Show Project Map", "Open Projects. Project Map changes remain proposal/confirmation based.", {
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(memory proposals?|project memory|working memory)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.show_memory_proposals", "Show memory proposals", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Open Projects for memory proposals.", [
+      action(input, "project.show_memory_proposals", "Show memory proposals", "Open Projects. Zayn will not update Project Memory silently.", {
+        safetyClass: "project_memory_requires_confirmation",
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(compare sources)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.compare_sources", "Compare sources", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Run the existing Compare Sources project tool.", [
+      action(input, "project.compare_sources", "Compare sources", "Use the read-only project comparison helper and show the result here. No Project Map, Project Memory, or Obsidian write happens.", {
+        modelRole: "project_synthesis",
+        fallbackLabel: "Deterministic project comparison",
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(find tensions)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.find_tensions", "Find tensions", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Run the existing Find Tensions project tool.", [
+      action(input, "project.find_tensions", "Find tensions", "Use the read-only project tensions helper and show possible tensions for review. No Project Map, Project Memory, or Obsidian write happens.", {
+        modelRole: "project_synthesis",
+        fallbackLabel: "Deterministic project tensions",
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (/\b(create synthesis preview|synthesis preview)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.create_synthesis_preview_unavailable", "Project synthesis preview", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Project synthesis preview stays in Projects for now.", [
+      future(input, "project.create_synthesis_preview_unavailable", "Project synthesis preview", "Use Projects for controlled synthesis previews. No Obsidian or memory write happened.", "unavailable_future", {
+        projectId: context.activeProjectId,
+      }),
+    ]);
+  }
+
+  if (/\b(trace( term)?|find .+ in (this )?project)\b/.test(clean)) {
+    const term = extractTraceTerm(clean);
+    if (!context.activeProjectId || !term) {
+      return route(input, "A project and term are needed first.", [
+        missingContext(input, "project.trace_term", "Trace term", !context.activeProjectId ? "No active project. Open Projects first." : "No term provided.", {
+          term,
+        }),
+      ], "medium", !term ? "Which term should Zayn trace?" : null);
+    }
+    return route(input, `Trace "${term}" in the active project.`, [
+      action(input, "project.trace_term", "Trace term", "Use the existing Trace Term project tool and show the result here.", {
+        modelRole: "fast_routing",
+        fallbackLabel: "Deterministic project trace",
+        payload: { projectId: context.activeProjectId, term },
+      }),
+    ]);
+  }
+
+  if (/\b(show note preview|open note preview|pending note|note preview center)\b/.test(clean)) {
+    return route(input, "Open Notes for preview/apply review.", [
+      action(input, "obsidian.open_preview_center", "Open note preview center", "Open Notes / Obsidian Preview. No vault write happens from navigation."),
+    ]);
+  }
+
+  if (/\b(apply this note|apply note|create this note in obsidian|write this preview)\b/.test(clean)) {
+    return route(input, "Applying notes requires the visible Notes confirmation.", [
+      action(input, "obsidian.apply_preview_requires_confirmation", "Apply from Notes", "Open Notes and use the explicit Apply button on a generated preview. Zayn will not write directly from this command.", {
+        safetyClass: "obsidian_preview_apply",
+      }),
+    ]);
+  }
+
+  if (/\b(discard preview|cancel note preview|throw away note preview)\b/.test(clean)) {
+    return route(input, "Discard note previews from the Notes surface.", [
+      action(input, "obsidian.open_preview_center", "Open Notes to discard preview", "Open Notes, where pending previews can be reviewed or discarded. No vault write happened."),
+    ]);
+  }
+
+  if (/\b(make this a note|save (this )?(to )?obsidian|create note|turn this into (an? )?note|save this explanation|save this project summary|save this trace result|save this day plan|save my morning briefing|knowledge note|create project note|create source note|create universal note|send this to my vault|knowledge weave this)\b/.test(clean)) {
+    const id: ZaynCommandActionId = /\b(project note)\b/.test(clean)
+      ? "obsidian.create_project_note_preview"
+      : /\b(source note)\b/.test(clean)
+        ? "obsidian.create_source_note_preview"
+        : /\b(universal note)\b/.test(clean)
+          ? "obsidian.create_universal_note_preview"
+          : "obsidian.create_note_preview";
+    return route(input, "Prepare an Obsidian preview action.", [
+      action(input, id, "Create note preview", "Open Notes with the available capture source. Zayn never writes to Obsidian without preview and confirmation.", {
+        safetyClass: "obsidian_preview_apply",
+      }),
+    ]);
+  }
+
+  if (/\b(search youtube|youtube|find a youtube video|search the web|learning material)\b/.test(clean)) {
+    return route(input, "Search learning is a later phase.", [
+      future(input, "youtube.search_future", "YouTube/search future", "Zayn will not browse or search without the later permissioned learning-search assistant.", "external_read_future", {
+        query: clean.replace(/\b(search youtube for|search youtube|find a youtube video|search the web for|search the web)\b/g, "").trim(),
+      }),
+    ]);
+  }
+
+  if (/\b(add calendar event|schedule|put on my calendar|calendar)\b/.test(clean)) {
+    return route(input, "Calendar actions are future and permissioned.", [
+      future(input, "calendar.create_event_future", "Calendar event future", "Zayn can later extract event details and ask for confirmation, but Calendar is not connected now.", "external_write_future", {
+        roughIntent: clean,
+      }),
+    ]);
+  }
+
+  if (/\b(notification|notify me|alert me)\b/.test(clean)) {
+    return route(input, "Notifications are future and permissioned.", [
+      future(input, "notification.schedule_future", "Notification future", "Zayn can later schedule local notifications after explicit opt-in. No notification was scheduled.", "external_write_future", {
+        roughIntent: clean,
+      }),
+    ]);
+  }
+
+  if (/\b(use voice|listen|push to talk|microphone)\b/.test(clean)) {
+    return route(input, "Voice is a later phase.", [
+      future(input, "voice.push_to_talk_future", "Push-to-talk future", "Text command routing comes first. No microphone permission was requested.", "unavailable_future"),
+    ]);
+  }
+
+  if (/\b(hey zayn|wake word|clap)\b/.test(clean)) {
+    return route(input, "Wake word and clap detection are optional future features.", [
+      future(input, "wake_word_future", "Wake word future", "Wake word or clap detection would require explicit opt-in and microphone permission later.", "unavailable_future"),
+    ]);
+  }
+
+  if (/\b(read my email|open mail|mail)\b/.test(clean)) {
+    return route(input, "Mail access is not connected.", [
+      future(input, "mail.read_future", "Mail future", "Mail access is a later permissioned integration. No Mail data was accessed.", "external_read_future"),
+    ]);
+  }
+
+  if (/\b(control browser|browser automation|open browser)\b/.test(clean)) {
+    return route(input, "Browser automation is not connected.", [
+      future(input, "browser.automation_future", "Browser automation future", "Browser control is a later permissioned integration. No browser was controlled.", "external_read_future"),
+    ]);
+  }
+
+  if (/\b(claude code|run codex|developer task)\b/.test(clean)) {
+    return route(input, "Developer task execution is not active.", [
+      future(input, "claude_code.spawn_future", "Developer action future", "Zayn may later prepare prompts first. It does not spawn developer tools now.", "external_write_future"),
+    ]);
+  }
+
+  return route(
+    input,
+    "Prepare a concise assistant answer.",
+    [
+      action(input, "assistant.answer_general", "Answer with Zayn Brain", "Use the configured serious reasoning role for a concise answer. No actions will be executed.", {
+        modelRole: "serious_reasoning",
+        payload: { question: input.command },
+      }),
+    ],
+    "medium",
+    "Try a command like 'open reader', 'trace term fiqh', or 'change voice'.",
+  );
+}

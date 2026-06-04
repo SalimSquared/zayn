@@ -15,6 +15,7 @@ import type {
   FilterSettings,
   HealthResponse,
   ImportDocumentResponse,
+  ImportTextDocumentRequest,
   ParserChoice,
   OcrCropMargins,
   ParserStatusResponse,
@@ -22,6 +23,7 @@ import type {
   DocumentAuditResponse,
   ReprocessDocumentResponse,
   SegmentsResponse,
+  TextDocumentSourceResponse,
   SectionParseResponse,
   PrepareFullDocumentResponse,
   SegmentTtsResponse,
@@ -29,9 +31,13 @@ import type {
   AssistantStatusResponse,
   AskDocumentRequest,
   AskDocumentResponse,
+  AskProjectRequest,
+  AskProjectResponse,
   ReadingProgress,
   AssistantMessage,
   ConversationMessagesResponse,
+  ProjectConversationMessagesResponse,
+  ProjectConversationsResponse,
   ConversationSummaryResponse,
   ConversationsResponse,
   ZaynConversation,
@@ -72,15 +78,33 @@ import type {
   LocalTaskPriority,
   LocalTaskStatus,
   TaskResponse,
+  TaskSummaryResponse,
   TasksResponse,
+  ClearCompletedTasksResponse,
   ZaynActionType,
   MorningBriefingResponse,
+  ModelRolesStatusResponse,
+  GeneralAskResponse,
   ObsidianSearchResponse,
   ObsidianCleanupResponse,
   KnowledgeWeaveApplyMode,
   KnowledgeWeaveApplyResponse,
+  KnowledgeWeaveHistoryResponse,
   KnowledgeWeavePreviewResponse,
   KnowledgeWeaveRequest,
+  ProjectInstructionsPreview,
+  ProjectListResponse,
+  ProjectMapApplyResponse,
+  ProjectMapPreviewResponse,
+  ProjectMemoryProposal,
+  ProjectMemoryProposalsResponse,
+  ProjectMemoryResponse,
+  ProjectResponse,
+  ProjectContextPackResponse,
+  ProjectSynthesisApplyResponse,
+  ProjectSynthesisPreviewResponse,
+  ProjectToolResponse,
+  ZaynProject,
 } from "../types";
 
 const API_BASE = "http://127.0.0.1:8765";
@@ -153,20 +177,408 @@ export function listDocuments(): Promise<DocumentSummary[]> {
 export function importDocument(
   file: File,
   parser: ParserChoice = "auto",
+  projectId?: string | null,
 ): Promise<ImportDocumentResponse> {
   const form = new FormData();
   form.append("file", file);
   form.append("parser", parser);
+  if (projectId) form.append("project_id", projectId);
   return request<ImportDocumentResponse>("/documents/import", {
     method: "POST",
     body: form,
   });
 }
 
+export function importTextDocument(
+  payload: ImportTextDocumentRequest,
+): Promise<ImportDocumentResponse> {
+  return request<ImportDocumentResponse>("/documents/import-text", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function listProjects(): Promise<ProjectListResponse> {
+  return request<ProjectListResponse>("/projects");
+}
+
+export function createProject(payload: {
+  title: string;
+  description?: string;
+}): Promise<ProjectResponse> {
+  return request<ProjectResponse>("/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateProject(
+  projectId: string,
+  payload: Partial<{
+    title: string;
+    description: string;
+    purpose_raw: string;
+    status: "active" | "archived";
+  }>,
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(`/projects/${encodeURIComponent(projectId)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function archiveProject(projectId: string): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/archive`,
+    { method: "PATCH" },
+  );
+}
+
+export function linkProjectSource(
+  projectId: string,
+  documentId: string,
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/sources`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ document_id: documentId }),
+    },
+  );
+}
+
+export function unlinkProjectSource(
+  projectId: string,
+  documentId: string,
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(documentId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function refreshProjectIntake(projectId: string): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/intake`,
+    { method: "POST" },
+  );
+}
+
+export function finalizeProject(projectId: string): Promise<{
+  status: string;
+  project: ZaynProject;
+  paths: Record<string, string | null>;
+}> {
+  return request(`/projects/${encodeURIComponent(projectId)}/finalize`, {
+    method: "POST",
+  });
+}
+
+export function generateProjectInstructions(
+  projectId: string,
+  purposeRaw: string,
+): Promise<ProjectInstructionsPreview> {
+  return request<ProjectInstructionsPreview>(
+    `/projects/${encodeURIComponent(projectId)}/instructions/generate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ purpose_raw: purposeRaw, mode: "generated" }),
+    },
+  );
+}
+
+export function saveProjectInstructions(
+  projectId: string,
+  payload: {
+    instructions: string;
+    purpose_raw: string;
+    mode: "generated" | "exact";
+  },
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/instructions`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function listProjectConversations(projectId: string): Promise<ProjectConversationsResponse> {
+  return request<ProjectConversationsResponse>(
+    `/projects/${encodeURIComponent(projectId)}/conversations`,
+  );
+}
+
+export function createProjectConversation(
+  projectId: string,
+  payload: { title?: string | null; active_document_id?: string | null } = {},
+): Promise<{ status: string; conversation: ZaynConversation }> {
+  return request<{ status: string; conversation: ZaynConversation }>(
+    `/projects/${encodeURIComponent(projectId)}/conversations`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function getProjectConversationMessages(
+  projectId: string,
+  conversationId: string,
+): Promise<ProjectConversationMessagesResponse> {
+  return request<ProjectConversationMessagesResponse>(
+    `/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+  );
+}
+
+export function sendProjectConversationMessage(
+  projectId: string,
+  conversationId: string,
+  payload: AskProjectRequest,
+): Promise<AskProjectResponse> {
+  return request<AskProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}/messages`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteProjectConversation(
+  projectId: string,
+  conversationId: string,
+): Promise<{ status: string; deleted: string }> {
+  return request<{ status: string; deleted: string }>(
+    `/projects/${encodeURIComponent(projectId)}/conversations/${encodeURIComponent(conversationId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function updateProjectActiveQuestion(
+  projectId: string,
+  activeQuestion: string,
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/active-question`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active_question: activeQuestion }),
+    },
+  );
+}
+
+export function updateProjectSourceRole(
+  projectId: string,
+  documentId: string,
+  sourceRole: string,
+): Promise<ProjectResponse> {
+  return request<ProjectResponse>(
+    `/projects/${encodeURIComponent(projectId)}/sources/${encodeURIComponent(documentId)}/role`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source_role: sourceRole }),
+    },
+  );
+}
+
+export function getProjectMemory(projectId: string): Promise<ProjectMemoryResponse> {
+  return request<ProjectMemoryResponse>(
+    `/projects/${encodeURIComponent(projectId)}/memory`,
+  );
+}
+
+export function listProjectMemoryProposals(
+  projectId: string,
+): Promise<ProjectMemoryProposalsResponse> {
+  return request<ProjectMemoryProposalsResponse>(
+    `/projects/${encodeURIComponent(projectId)}/memory/proposals`,
+  );
+}
+
+export function proposeProjectMemoryFromConversation(
+  projectId: string,
+  conversationId: string,
+): Promise<{ status: string; proposal: ProjectMemoryProposal }> {
+  return request<{ status: string; proposal: ProjectMemoryProposal }>(
+    `/projects/${encodeURIComponent(projectId)}/memory/proposals/from-conversation?conversation_id=${encodeURIComponent(conversationId)}`,
+    { method: "POST" },
+  );
+}
+
+export function acceptProjectMemoryProposal(
+  projectId: string,
+  proposalId: string,
+): Promise<{ status: string }> {
+  return request<{ status: string }>(
+    `/projects/${encodeURIComponent(projectId)}/memory/proposals/${encodeURIComponent(proposalId)}/accept`,
+    { method: "POST" },
+  );
+}
+
+export function rejectProjectMemoryProposal(
+  projectId: string,
+  proposalId: string,
+): Promise<{ status: string }> {
+  return request<{ status: string }>(
+    `/projects/${encodeURIComponent(projectId)}/memory/proposals/${encodeURIComponent(proposalId)}/reject`,
+    { method: "POST" },
+  );
+}
+
+export function previewProjectMap(
+  projectId: string,
+  focus = "",
+): Promise<ProjectMapPreviewResponse> {
+  return request<ProjectMapPreviewResponse>(
+    `/projects/${encodeURIComponent(projectId)}/map/preview`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ focus }),
+    },
+  );
+}
+
+export function applyProjectMap(
+  projectId: string,
+  markdown: string,
+): Promise<ProjectMapApplyResponse> {
+  return request<ProjectMapApplyResponse>(
+    `/projects/${encodeURIComponent(projectId)}/map/apply`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ markdown }),
+    },
+  );
+}
+
+export function summarizeProjectState(projectId: string): Promise<ProjectToolResponse> {
+  return request<ProjectToolResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/summarize-state`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) },
+  );
+}
+
+export function traceProjectTerm(
+  projectId: string,
+  term: string,
+): Promise<ProjectToolResponse> {
+  return request<ProjectToolResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/trace-term`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ term }),
+    },
+  );
+}
+
+export function compareProjectSources(
+  projectId: string,
+  payload: { source_ids?: string[]; question?: string },
+): Promise<ProjectToolResponse> {
+  return request<ProjectToolResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/compare-sources`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function findProjectTensions(
+  projectId: string,
+  payload: { source_ids?: string[]; question?: string },
+): Promise<ProjectToolResponse> {
+  return request<ProjectToolResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/find-tensions`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function previewProjectSynthesis(
+  projectId: string,
+  payload: { title_hint?: string; user_goal?: string; source_ids?: string[] },
+): Promise<ProjectSynthesisPreviewResponse> {
+  return request<ProjectSynthesisPreviewResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/create-synthesis-preview`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function applyProjectSynthesis(
+  projectId: string,
+  payload: { title: string; destination_path: string; markdown: string },
+): Promise<ProjectSynthesisApplyResponse> {
+  return request<ProjectSynthesisApplyResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/create-synthesis-apply`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function getProjectContextPack(projectId: string): Promise<ProjectContextPackResponse> {
+  return request<ProjectContextPackResponse>(
+    `/projects/${encodeURIComponent(projectId)}/context-pack`,
+  );
+}
+
+export function rebuildProjectContextPack(projectId: string): Promise<ProjectContextPackResponse> {
+  return request<ProjectContextPackResponse>(
+    `/projects/${encodeURIComponent(projectId)}/context-pack/rebuild`,
+    { method: "POST" },
+  );
+}
+
 export function deleteDocument(documentId: string): Promise<{ status: string; document_id: string; deleted: boolean }> {
   return request<{ status: string; document_id: string; deleted: boolean }>(
     `/documents/${encodeURIComponent(documentId)}`,
     { method: "DELETE" },
+  );
+}
+
+export function getTextDocumentSource(documentId: string): Promise<TextDocumentSourceResponse> {
+  return request<TextDocumentSourceResponse>(
+    `/documents/${encodeURIComponent(documentId)}/text`,
+  );
+}
+
+export function updateTextDocumentSource(
+  documentId: string,
+  payload: ImportTextDocumentRequest,
+): Promise<ImportDocumentResponse> {
+  return request<ImportDocumentResponse>(
+    `/documents/${encodeURIComponent(documentId)}/text`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
   );
 }
 
@@ -277,6 +689,10 @@ export function getTtsStatus(): Promise<TtsStatusResponse> {
   return request<TtsStatusResponse>("/tts/status");
 }
 
+export function getModelRolesStatus(): Promise<ModelRolesStatusResponse> {
+  return request<ModelRolesStatusResponse>("/settings/model-roles");
+}
+
 export function runTtsBenchmark(
   payload: Partial<TtsBenchmarkRequest> = {},
 ): Promise<TtsBenchmarkResponse> {
@@ -284,7 +700,7 @@ export function runTtsBenchmark(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      text: "The morning was quiet, and Zayn began to read.",
+    text: "Zayn voice check.",
       language: "en",
       provider: "azure_speech",
       voice_profile: "zayn",
@@ -318,6 +734,10 @@ export function applyKnowledgeWeave(
       confirm_overwrite: options.confirmOverwrite ?? false,
     }),
   });
+}
+
+export function getKnowledgeWeaveHistory(limit = 20): Promise<KnowledgeWeaveHistoryResponse> {
+  return request<KnowledgeWeaveHistoryResponse>(`/knowledge-weaving/history?limit=${encodeURIComponent(String(limit))}`);
 }
 
 export function testKnowledgeWeavingSettings(): Promise<TestSettingsResponse> {
@@ -392,6 +812,14 @@ export function reprocessDocument(
 
 export function getAssistantStatus(): Promise<AssistantStatusResponse> {
   return request<AssistantStatusResponse>("/assistant/status");
+}
+
+export function askGeneralAssistant(question: string): Promise<GeneralAskResponse> {
+  return request<GeneralAskResponse>("/assistant/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
 }
 
 export function getLearningProfilesStatus(): Promise<LearningProfilesStatusResponse> {
@@ -656,6 +1084,10 @@ export function listTasks(params: {
   return request<TasksResponse>(`${url.pathname}${url.search}`);
 }
 
+export function getTaskSummary(): Promise<TaskSummaryResponse> {
+  return request<TaskSummaryResponse>("/tasks/summary");
+}
+
 export function createTask(payload: {
   title: string;
   description?: string;
@@ -669,6 +1101,7 @@ export function createTask(payload: {
   source_message_ids?: string[];
   tags?: string[];
   metadata?: Record<string, unknown>;
+  mirror_to_obsidian?: boolean;
 }): Promise<TaskResponse> {
   return request<TaskResponse>("/tasks", {
     method: "POST",
@@ -690,11 +1123,30 @@ export function updateTask(taskId: string, payload: Partial<{
   source_message_ids: string[];
   tags: string[];
   metadata: Record<string, unknown>;
+  mirror_to_obsidian: boolean;
 }>): Promise<TaskResponse> {
   return request<TaskResponse>(`/tasks/${encodeURIComponent(taskId)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+}
+
+export function completeTask(taskId: string): Promise<TaskResponse> {
+  return request<TaskResponse>(`/tasks/${encodeURIComponent(taskId)}/complete`, {
+    method: "POST",
+  });
+}
+
+export function reopenTask(taskId: string): Promise<TaskResponse> {
+  return request<TaskResponse>(`/tasks/${encodeURIComponent(taskId)}/reopen`, {
+    method: "POST",
+  });
+}
+
+export function clearCompletedTasks(): Promise<ClearCompletedTasksResponse> {
+  return request<ClearCompletedTasksResponse>("/tasks/clear-completed", {
+    method: "POST",
   });
 }
 

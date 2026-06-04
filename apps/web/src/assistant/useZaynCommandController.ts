@@ -1,0 +1,465 @@
+import { useCallback, useRef, useState } from "react";
+import {
+  askGeneralAssistant,
+  clearCompletedTasks,
+  compareProjectSources,
+  completeTask,
+  createTask,
+  findProjectTensions,
+  getTaskSummary,
+  listTasks,
+  reopenTask,
+  runTtsBenchmark,
+  summarizeProjectState,
+  traceProjectTerm,
+} from "../api/client";
+import { messageOf } from "../format";
+import { routeAskZayn } from "./askZaynRouter";
+import {
+  createCaptureSourceFromAction,
+  createCaptureSourceFromContext,
+} from "./knowledgeCapture";
+import type {
+  ActiveSurface,
+  AskZaynRouteResult,
+  ContextSnapshot,
+  SettingsTarget,
+  ZaynCommandAction,
+} from "./actionTypes";
+import type { KnowledgeCaptureSource } from "../types";
+
+type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
+
+interface ZaynCommandControllerOptions {
+  sourceLabel: "typed_home" | "typed_companion" | "voice_transcript_future";
+  buildContextSnapshot: () => ContextSnapshot;
+  navigateToSurface: (surface: NavigableSurface) => void;
+  openSettingsSection: (target?: SettingsTarget) => void;
+  openTextImport: () => void;
+  openBriefing: () => void;
+  askDocumentAction: (question: string) => Promise<string>;
+  onPrepareKnowledgeCapture?: (source: KnowledgeCaptureSource) => void;
+  onLocalTasksChanged?: () => Promise<void> | void;
+  onNavigateHomeFromCompanion?: () => void;
+}
+
+function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | undefined {
+  const target = action.payload.target;
+  return typeof target === "string" ? target as SettingsTarget : undefined;
+}
+
+function isAutoAction(action: ZaynCommandAction): boolean {
+  return [
+    "nav.home",
+    "nav.reader",
+    "nav.projects",
+    "nav.notes",
+    "nav.tasks",
+    "nav.settings",
+    "settings.open",
+    "settings.open_models",
+    "settings.open_voice",
+    "settings.open_tts",
+    "settings.open_parsing",
+    "settings.open_obsidian",
+    "settings.open_privacy",
+    "settings.open_advanced",
+    "document.import_pdf_prompt",
+    "document.import_text_prompt",
+    "project.open",
+    "project.open_active_chat",
+    "task.list",
+    "task.show_today",
+    "task.show_overdue",
+    "obsidian.open_preview_center",
+    "obsidian.create_note_preview",
+    "obsidian.create_project_note_preview",
+    "obsidian.create_source_note_preview",
+    "obsidian.create_universal_note_preview",
+    "obsidian.apply_preview_requires_confirmation",
+  ].includes(action.id);
+}
+
+function actionKey(action: ZaynCommandAction): string {
+  return `${action.id}:${JSON.stringify(action.payload)}`;
+}
+
+function preferredObsidianDestination(action: ZaynCommandAction): KnowledgeCaptureSource["preferredDestinationId"] {
+  if (action.id === "obsidian.create_project_note_preview") return "project_note";
+  if (action.id === "obsidian.create_source_note_preview") return "source_note";
+  if (action.id === "obsidian.create_universal_note_preview") return "universal_knowledge";
+  return null;
+}
+
+function dayPlanMarkdown(summary: Awaited<ReturnType<typeof getTaskSummary>>["summary"]): string {
+  const lines = [
+    "# Local Day Plan",
+    "",
+    summary.overdue
+      ? `1. Clear the overdue queue: ${summary.overdue} local task${summary.overdue === 1 ? "" : "s"} need attention.`
+      : "1. No overdue local tasks. Keep the day light and intentional.",
+    summary.due_today
+      ? `2. Handle today's due tasks: ${summary.due_today} item${summary.due_today === 1 ? "" : "s"}.`
+      : "2. No local tasks are due today.",
+    summary.high_priority_open
+      ? `3. Protect time for ${summary.high_priority_open} high-priority open task${summary.high_priority_open === 1 ? "" : "s"}.`
+      : "3. Pick one small useful move and finish it.",
+    "",
+    "Suggested next moves:",
+    ...(summary.next_tasks.length
+      ? summary.next_tasks.map((task, index) => `- ${index + 1}. ${task.title} (${task.priority})`)
+      : ["- Add one local task if there is a real commitment to capture."]),
+    "",
+    "Calendar, Reminders, and notifications were not read or changed.",
+  ];
+  return lines.join("\n");
+}
+
+export function useZaynCommandController({
+  sourceLabel,
+  buildContextSnapshot,
+  navigateToSurface,
+  openSettingsSection,
+  openTextImport,
+  openBriefing,
+  askDocumentAction,
+  onPrepareKnowledgeCapture,
+  onLocalTasksChanged,
+  onNavigateHomeFromCompanion,
+}: ZaynCommandControllerOptions) {
+  const [result, setResult] = useState<AskZaynRouteResult | null>(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const lastCommandRef = useRef("");
+  const lastCaptureSourceRef = useRef<KnowledgeCaptureSource | null>(null);
+
+  const updateAction = useCallback((target: ZaynCommandAction, patch: Partial<ZaynCommandAction>) => {
+    setResult((current) =>
+      current
+        ? {
+            ...current,
+            actions: current.actions.map((item) =>
+              actionKey(item) === actionKey(target) ? { ...item, ...patch } : item,
+            ),
+          }
+        : current,
+    );
+  }, []);
+
+  const executeAction = useCallback(async (action: ZaynCommandAction) => {
+    if (!action.canExecute || !["ready", "needs_confirmation"].includes(action.status)) return;
+    setIsRunning(true);
+    updateAction(action, { status: "running" });
+
+    try {
+      if (action.id === "nav.home") {
+        navigateToSurface("home");
+        onNavigateHomeFromCompanion?.();
+        updateAction(action, { status: "completed", resultSummary: "Opened Home / Command Center." });
+      } else if (action.id === "nav.reader" || action.id === "document.import_pdf_prompt") {
+        navigateToSurface("reader");
+        updateAction(action, { status: "completed", resultSummary: "Opened Reader." });
+      } else if (action.id === "document.import_text_prompt") {
+        navigateToSurface("reader");
+        openTextImport();
+        updateAction(action, { status: "completed", resultSummary: "Opened the text import flow." });
+      } else if (action.id === "nav.projects" || action.id === "project.open" || action.id === "project.open_active_chat") {
+        navigateToSurface("projects");
+        updateAction(action, { status: "completed", resultSummary: "Opened Projects." });
+      } else if (action.id === "nav.notes" || action.id === "notes.open") {
+        navigateToSurface("notes");
+        updateAction(action, { status: "completed", resultSummary: "Opened Notes." });
+      } else if (action.id === "nav.tasks" || action.id === "task.list" || action.id === "task.show_today" || action.id === "task.show_overdue") {
+        navigateToSurface("tasks");
+        updateAction(action, { status: "completed", resultSummary: "Opened Tasks." });
+      } else if (action.id === "nav.settings" || action.id.startsWith("settings.")) {
+        openSettingsSection(settingsTargetFromAction(action));
+        updateAction(action, { status: "completed", resultSummary: "Opened Settings." });
+      } else if (action.id === "task.create_proposal") {
+        const title = typeof action.payload.title === "string" ? action.payload.title : "";
+        if (!title.trim()) throw new Error("Task title is required.");
+        const dueText = typeof action.payload.due_text === "string" ? action.payload.due_text : null;
+        const created = await createTask({
+          title,
+          kind: action.payload.kind === "follow_up" ? "follow_up" : "task",
+          priority: "normal",
+          tags: ["ask_zayn", "local", sourceLabel],
+          metadata: {
+            source: sourceLabel,
+            due_text: dueText,
+            context_surface: action.contextSnapshot.activeSurface,
+            active_document_id: action.contextSnapshot.activeDocumentId,
+            active_project_id: action.contextSnapshot.activeProjectId,
+            selected_passage_excerpt: action.contextSnapshot.selectedPassageText?.slice(0, 280) ?? null,
+            user_asked_for_system_reminder: action.payload.userAskedForReminder === true,
+          },
+          mirror_to_obsidian: false,
+        });
+        await onLocalTasksChanged?.();
+        updateAction(action, {
+          status: "completed",
+          safetyClass: "internal_write_completed",
+          resultSummary: `Created local task: ${created.task.title}`,
+          resultMarkdown: "Saved to Zayn's local task store only. No Obsidian, Calendar, Reminder, or notification write happened.",
+        });
+      } else if (action.id === "task.complete" || action.id === "task.reopen") {
+        const query = typeof action.payload.query === "string" ? action.payload.query.toLowerCase().trim() : "";
+        if (!query) throw new Error("A task title or phrase is required.");
+        const allTasks = (await listTasks({})).tasks;
+        const candidates = allTasks.filter((task) => {
+          const title = task.title.toLowerCase();
+          const statusOk = action.id === "task.complete"
+            ? task.status === "open" || task.status === "in_progress"
+            : task.status === "completed";
+          return statusOk && (title.includes(query) || query.includes(title));
+        });
+        if (candidates.length === 0) throw new Error(`No matching local task found for "${query}".`);
+        if (candidates.length > 1) throw new Error(`More than one task matched "${query}". Open Tasks and choose the exact item.`);
+        const updated = action.id === "task.complete"
+          ? await completeTask(candidates[0].id)
+          : await reopenTask(candidates[0].id);
+        await onLocalTasksChanged?.();
+        updateAction(action, {
+          status: "completed",
+          safetyClass: "internal_write_completed",
+          resultSummary: action.id === "task.complete"
+            ? `Completed: ${updated.task.title}`
+            : `Reopened: ${updated.task.title}`,
+          resultMarkdown: "Updated Zayn's local task store only.",
+        });
+      } else if (action.id === "task.clear_completed") {
+        const cleared = await clearCompletedTasks();
+        await onLocalTasksChanged?.();
+        updateAction(action, {
+          status: "completed",
+          safetyClass: "internal_write_completed",
+          resultSummary: `Archived ${cleared.archived_count} completed task${cleared.archived_count === 1 ? "" : "s"}.`,
+          resultMarkdown: "Completed tasks were moved out of the active list. No external writes happened.",
+        });
+      } else if (action.id === "day.plan") {
+        const summary = (await getTaskSummary()).summary;
+        const markdown = dayPlanMarkdown(summary);
+        updateAction(action, {
+          status: "completed",
+          resultSummary: "Prepared a local day plan.",
+          resultMarkdown: markdown,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: "Prepared a local day plan.",
+          resultMarkdown: markdown,
+        });
+      } else if (action.id === "day.morning_briefing") {
+        openBriefing();
+        updateAction(action, { status: "completed", resultSummary: "Opened local Morning Briefing." });
+      } else if (action.id === "project.summarize_state") {
+        const projectId = action.payload.projectId;
+        if (typeof projectId !== "string") throw new Error("No project id was available.");
+        const summary = await summarizeProjectState(projectId);
+        updateAction(action, {
+          status: "completed",
+          resultSummary: summary.title,
+          resultMarkdown: summary.markdown,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: summary.title,
+          resultMarkdown: summary.markdown,
+        });
+      } else if (action.id === "project.trace_term") {
+        const projectId = action.payload.projectId;
+        const term = action.payload.term;
+        if (typeof projectId !== "string" || typeof term !== "string") {
+          throw new Error("Project and term are required.");
+        }
+        const traced = await traceProjectTerm(projectId, term);
+        updateAction(action, {
+          status: "completed",
+          resultSummary: traced.title,
+          resultMarkdown: traced.markdown,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: traced.title,
+          resultMarkdown: traced.markdown,
+        });
+      } else if (action.id === "project.compare_sources" || action.id === "project.find_tensions") {
+        const projectId = action.payload.projectId;
+        if (typeof projectId !== "string") throw new Error("No project id was available.");
+        const toolResult = action.id === "project.compare_sources"
+          ? await compareProjectSources(projectId, {})
+          : await findProjectTensions(projectId, {});
+        updateAction(action, {
+          status: "completed",
+          resultSummary: toolResult.title,
+          resultMarkdown: toolResult.markdown,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: toolResult.title,
+          resultMarkdown: toolResult.markdown,
+        });
+      } else if (
+        action.id === "project.show_active_question" ||
+        action.id === "project.show_map" ||
+        action.id === "project.show_memory_proposals" ||
+        action.id === "project.create_synthesis_preview_unavailable"
+      ) {
+        navigateToSurface("projects");
+        updateAction(action, {
+          status: action.id === "project.create_synthesis_preview_unavailable" ? "unavailable" : "completed",
+          resultSummary: action.id === "project.show_active_question"
+            ? action.description
+            : "Opened Projects.",
+          resultMarkdown: "No Project Memory, Project Map, or Obsidian write was applied from this command.",
+        });
+      } else if (action.id === "document.explain_selection" || action.id === "document.summarize_current") {
+        const question = typeof action.payload.question === "string"
+          ? action.payload.question
+          : "Help with the current document.";
+        const answer = await askDocumentAction(question);
+        updateAction(action, {
+          status: "completed",
+          resultSummary: "Document assistant answered.",
+          resultMarkdown: answer,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: "Document assistant answered.",
+          resultMarkdown: answer,
+        });
+      } else if (action.id === "assistant.answer_general") {
+        const question = typeof action.payload.question === "string"
+          ? action.payload.question
+          : lastCommandRef.current;
+        const answer = await askGeneralAssistant(question);
+        updateAction(action, {
+          status: "completed",
+          resultSummary: `Answered with ${answer.provider} · ${answer.model}`,
+          resultMarkdown: answer.answer,
+        });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: `Answered with ${answer.provider} · ${answer.model}`,
+          resultMarkdown: answer.answer,
+        });
+      } else if (action.id === "tts.speak_selected") {
+        const text = (action.contextSnapshot.selectedPassageText || action.contextSnapshot.activeSegmentText || "").trim();
+        if (!text) throw new Error("Select a passage or active segment in Reader before using selected-text TTS.");
+        if (text.length > 1200) {
+          throw new Error("Selected text is too long for quick Microsoft TTS. Select 1200 characters or fewer.");
+        }
+        const tts = await runTtsBenchmark({
+          text,
+          language: "en",
+          provider: "azure_speech",
+          voice_profile: "zayn",
+        });
+        updateAction(action, {
+          status: "completed",
+          resultSummary: `Microsoft TTS audio ready (${tts.cached ? "cached" : "generated"}).`,
+          payload: { ...action.payload, ttsResult: tts, charCount: text.length },
+        });
+      } else if (action.id.startsWith("obsidian.")) {
+        if (action.id === "obsidian.apply_preview_requires_confirmation") {
+          navigateToSurface("notes");
+          updateAction(action, {
+            status: "completed",
+            resultSummary: "Opened Notes for explicit apply.",
+            resultMarkdown: "Use the Apply button inside Notes. Zayn did not write from this command.",
+          });
+          return;
+        }
+        const command = lastCommandRef.current.toLowerCase();
+        const prefersLastResult = /\b(explanation|project summary|trace|day plan|briefing|result|this answer)\b/.test(command);
+        const contextSource = createCaptureSourceFromContext(action.contextSnapshot, action.label);
+        const source = prefersLastResult
+          ? lastCaptureSourceRef.current ?? contextSource
+          : contextSource ?? lastCaptureSourceRef.current;
+        if (!source) {
+          updateAction(action, {
+            status: "missing_context",
+            disabledReason: "There is no selected passage, assistant result, project output, or day plan to turn into a note.",
+            resultSummary: "No note preview was created.",
+            resultMarkdown: "Try selecting text in Reader, running a project summary, tracing a term, planning the day, or typing the text you want to save.",
+          });
+          return;
+        }
+        onPrepareKnowledgeCapture?.({
+          ...source,
+          preferredDestinationId: preferredObsidianDestination(action) ?? source.preferredDestinationId ?? null,
+        });
+        navigateToSurface("notes");
+        updateAction(action, {
+          status: "completed",
+          resultSummary: "Prepared a reviewed Obsidian preview.",
+          resultMarkdown: `Opened Notes with "${source.title}". Choose a destination, generate the preview, then apply explicitly. No vault write happened.`,
+        });
+      } else {
+        updateAction(action, {
+          status: "unavailable",
+          disabledReason: "This action is not executable from this assistant surface yet.",
+        });
+      }
+    } catch (error) {
+      updateAction(action, {
+        status: "failed",
+        errorMessage: messageOf(error),
+      });
+    } finally {
+      setIsRunning(false);
+    }
+  }, [
+    askDocumentAction,
+    navigateToSurface,
+    onLocalTasksChanged,
+    onNavigateHomeFromCompanion,
+    openBriefing,
+    openSettingsSection,
+    openTextImport,
+    onPrepareKnowledgeCapture,
+    sourceLabel,
+    updateAction,
+  ]);
+
+  const submitCommand = useCallback((command: string, options: { autoExecute?: boolean } = {}) => {
+    const trimmed = command.trim();
+    if (!trimmed) return null;
+    lastCommandRef.current = trimmed;
+    const routed = routeAskZayn({
+      command: trimmed,
+      context: buildContextSnapshot(),
+    });
+    setResult(routed);
+    const autoAction = routed.actions.find(isAutoAction);
+    if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
+      window.setTimeout(() => void executeAction(autoAction), 0);
+    }
+    return routed;
+  }, [buildContextSnapshot, executeAction]);
+
+  const cancelAction = useCallback((action: ZaynCommandAction) => {
+    updateAction(action, {
+      status: "unavailable",
+      disabledReason: "Canceled. Nothing was written or executed.",
+    });
+  }, [updateAction]);
+
+  const clearResults = useCallback(() => setResult(null), []);
+
+  return {
+    result,
+    isRunning,
+    lastAssistantMessage: result?.assistantMessage ?? null,
+    submitCommand,
+    executeAction,
+    confirmAction: executeAction,
+    cancelAction,
+    clearResults,
+  };
+}

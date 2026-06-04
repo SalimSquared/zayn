@@ -34,6 +34,7 @@ export interface DocumentSummary {
   segment_count: number;
   parser: string;
   created_at: string;
+  source_kind?: "pdf" | "text";
   import_mode?: "normal" | "large_document";
   section_size_pages?: number;
   total_sections?: number;
@@ -48,6 +49,19 @@ export interface ImportDocumentResponse extends DocumentSummary {
   status: string;
   first_section_status?: DocumentSectionStatus;
   message?: string;
+}
+
+export interface ImportTextDocumentRequest {
+  title?: string;
+  text: string;
+  project_id?: string;
+}
+
+export interface TextDocumentSourceResponse {
+  document_id: string;
+  title: string;
+  text: string;
+  character_count: number;
 }
 
 /** A sentence-like reading unit from GET /documents/{id}/segments. */
@@ -355,6 +369,38 @@ export interface AssistantStatusResponse {
   reason: string;
 }
 
+export interface ModelRoleStatus {
+  role: string;
+  display_label: string;
+  preferred_label: string;
+  provider: string;
+  provider_label: string;
+  model: string;
+  configured: boolean;
+  requires_api_key: boolean;
+  status: "configured" | "missing_key" | "unavailable" | "error" | "fallback";
+  user_message: string;
+  fallback_available: boolean;
+  use_cases: string;
+}
+
+export interface ModelRolesStatusResponse {
+  status: string;
+  roles: ModelRoleStatus[];
+  summary: {
+    serious_reasoning_configured: boolean;
+    fast_routing_configured: boolean;
+    deterministic_fallback: boolean;
+  };
+}
+
+export interface GeneralAskResponse {
+  status: string;
+  answer: string;
+  provider: string;
+  model: string;
+}
+
 export type AssistantMode =
   | "ask"
   | "teach"
@@ -384,6 +430,14 @@ export interface AskDocumentRequest {
   selected_context?: ReaderSelection | null;
 }
 
+export interface AskProjectRequest {
+  question?: string;
+  mode: AssistantMode;
+  conversation_id?: string;
+  active_document_id?: string | null;
+  selected_context?: ReaderSelection | null;
+}
+
 export interface AskDocumentResponse {
   status: string;
   answer: string;
@@ -406,6 +460,12 @@ export interface AskDocumentResponse {
   context_trace?: ZaynContextTrace;
   provider: string;
   model: string;
+}
+
+export interface AskProjectResponse extends Omit<AskDocumentResponse, "document_id" | "active_segment_id"> {
+  scope: "project";
+  project_id: string;
+  active_document_id?: string | null;
 }
 
 export type LearningProfileId = "deep_learning" | "academic_study";
@@ -448,6 +508,9 @@ export interface DocumentLearningProfileResponse {
 export interface ZaynConversation {
   id: string;
   document_id: string;
+  scope?: "document" | "project" | string;
+  project_id?: string | null;
+  active_document_id?: string | null;
   title: string;
   created_at: string;
   updated_at: string;
@@ -540,7 +603,7 @@ export interface DrillItemResponse {
   trace: LearningTrace;
 }
 
-export type LocalTaskStatus = "open" | "in_progress" | "completed" | "canceled";
+export type LocalTaskStatus = "open" | "in_progress" | "completed" | "canceled" | "archived";
 export type LocalTaskPriority = "low" | "normal" | "high";
 export type LocalTaskKind = "task" | "follow_up";
 
@@ -608,6 +671,31 @@ export interface TasksResponse {
 export interface TaskResponse {
   status: string;
   task: LocalTask;
+}
+
+export interface TaskSummary {
+  total: number;
+  open: number;
+  completed: number;
+  archived: number;
+  due_today: number;
+  overdue: number;
+  upcoming: number;
+  high_priority_open: number;
+  next_tasks: LocalTask[];
+  due_today_tasks: LocalTask[];
+  overdue_tasks: LocalTask[];
+}
+
+export interface TaskSummaryResponse {
+  status: string;
+  summary: TaskSummary;
+}
+
+export interface ClearCompletedTasksResponse {
+  status: string;
+  archived_count: number;
+  tasks: LocalTask[];
 }
 
 export interface ActionsResponse {
@@ -725,12 +813,20 @@ export type KnowledgeWeaveDestinationHint =
   | "auto"
   | "document_notes"
   | "document_glossary"
+  | "project_source_note"
+  | "project_source_glossary"
+  | "project_synthesis"
+  | "project_question"
+  | "project_output"
+  | "universal_knowledge"
   | "knowledge_concepts"
   | "knowledge_claims"
   | "knowledge_questions"
   | "knowledge_bridges";
 
 export interface KnowledgeWeaveRequest {
+  project_id?: string | null;
+  active_document_id?: string | null;
   document_id?: string | null;
   conversation_id?: string | null;
   message_id?: string | null;
@@ -740,6 +836,78 @@ export interface KnowledgeWeaveRequest {
   destination_hint?: KnowledgeWeaveDestinationHint;
   include_vault_candidates?: boolean;
   allow_new_link_suggestions?: boolean;
+}
+
+export type KnowledgeCaptureSourceType =
+  | "reader_selection"
+  | "document_explanation"
+  | "document_summary"
+  | "project_summary"
+  | "trace_term_result"
+  | "project_synthesis"
+  | "day_plan"
+  | "morning_briefing"
+  | "task_note"
+  | "user_text"
+  | "companion_result"
+  | "home_result";
+
+export interface KnowledgeCaptureSource {
+  sourceId: string;
+  sourceType: KnowledgeCaptureSourceType;
+  title: string;
+  body: string;
+  excerpt?: string | null;
+  sourceDocumentId?: string | null;
+  sourceDocumentTitle?: string | null;
+  sourceProjectId?: string | null;
+  sourceProjectTitle?: string | null;
+  activeQuestion?: string | null;
+  traceTerm?: string | null;
+  createdAt: string;
+  modelRole?: string | null;
+  originatingSurface?: string | null;
+  actionResultId?: string | null;
+  preferredDestinationId?: ObsidianNoteDestinationId | null;
+}
+
+export type ObsidianNoteDestinationId =
+  | "source_note"
+  | "project_note"
+  | "project_question_note"
+  | "project_synthesis"
+  | "universal_knowledge"
+  | "daily_plan_note"
+  | "task_followup_note";
+
+export interface ObsidianNoteDestination {
+  id: ObsidianNoteDestinationId;
+  label: string;
+  description: string;
+  weaveDestinationHint: KnowledgeWeaveDestinationHint;
+  available: boolean;
+  unavailableReason?: string | null;
+}
+
+export interface KnowledgeWeaveHistoryItem {
+  id: string;
+  title: string;
+  sourceType?: string | null;
+  destination: string;
+  status: "previewed" | "applied" | "queued" | "discarded" | "failed";
+  createdAt: string;
+  appliedAt?: string | null;
+  vaultPath?: string | null;
+  sourceDocumentTitle?: string | null;
+  sourceProjectTitle?: string | null;
+  actionResultId?: string | null;
+  previewExcerpt: string;
+  errorMessage?: string | null;
+}
+
+export interface KnowledgeWeaveHistoryResponse {
+  status: string;
+  items: KnowledgeWeaveHistoryItem[];
 }
 
 export interface KnowledgeWeaveLink {
@@ -839,6 +1007,8 @@ export interface ConversationMessage {
   id: string;
   conversation_id: string;
   document_id: string;
+  scope?: "document" | "project" | string;
+  project_id?: string | null;
   role: "user" | "assistant" | "system";
   mode: string;
   content: string;
@@ -855,8 +1025,19 @@ export interface ConversationsResponse {
   conversations: ZaynConversation[];
 }
 
+export interface ProjectConversationsResponse {
+  project_id: string;
+  conversations: ZaynConversation[];
+}
+
 export interface ConversationMessagesResponse {
   document_id: string;
+  conversation: ZaynConversation;
+  messages: ConversationMessage[];
+}
+
+export interface ProjectConversationMessagesResponse {
+  project_id: string;
   conversation: ZaynConversation;
   messages: ConversationMessage[];
 }
@@ -1067,6 +1248,10 @@ export interface LocalSettings {
     auto_global_notes: boolean;
     require_preview: boolean;
   };
+  model_roles?: Record<string, {
+    provider: string;
+    model: string;
+  }>;
   learning_profiles: {
     default_learning_profile: LearningProfileId;
     deep_learning_path: string;
@@ -1185,6 +1370,199 @@ export interface CreateBookmarkFolderRequest {
 export interface UpdateBookmarkFolderRequest {
   name?: string | null;
   color?: string | null;
+}
+
+// --- Project Types ---
+
+export type ProjectInstructionMode = "generated" | "exact";
+export type ProjectStatus = "active" | "archived";
+
+export interface ProjectSourceSummary {
+  document_id: string;
+  title: string;
+  original_filename: string;
+  file_type: string;
+  stored_source_path: string;
+  source_type: string;
+  page_count: number | null;
+  parser: string | null;
+  segment_count: number | null;
+  detected_author: string;
+  short_description: string;
+  source_role: string;
+  rough_topic: string;
+  key_terms: string[];
+  source_note_path: string;
+  project_source_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ProjectMemoryType =
+  | "project_brief"
+  | "current_understanding"
+  | "distinction"
+  | "claim"
+  | "open_question"
+  | "decision"
+  | "source_role"
+  | "term_to_track"
+  | "concept_to_track"
+  | "output_goal"
+  | "user_preference"
+  | "caution"
+  | "todo";
+
+export type ProjectMemoryStatus = "active" | "tentative" | "contradicted" | "outdated" | "archived";
+export type ProjectMemoryConfidence = "high" | "medium" | "low";
+
+export interface ProjectMemorySourceRef {
+  document_id?: string | null;
+  source_title?: string | null;
+  page?: number | null;
+  segment_ids: string[];
+}
+
+export interface ProjectMemoryObject {
+  memory_id: string;
+  project_id: string;
+  type: ProjectMemoryType;
+  content: string;
+  status: ProjectMemoryStatus;
+  confidence: ProjectMemoryConfidence;
+  source: string;
+  source_refs: ProjectMemorySourceRef[];
+  conversation_id?: string | null;
+  created_at: string;
+  updated_at: string;
+  last_used_at?: string | null;
+}
+
+export interface ProjectMemoryProposalItem {
+  type: ProjectMemoryType;
+  content: string;
+  confidence: ProjectMemoryConfidence;
+  status: ProjectMemoryStatus;
+  reason: string;
+  source_refs: ProjectMemorySourceRef[];
+}
+
+export interface ProjectMemoryProposal {
+  proposal_id: string;
+  project_id: string;
+  conversation_id?: string | null;
+  created_from: string;
+  items: ProjectMemoryProposalItem[];
+  status: "pending" | "accepted" | "rejected" | "partially_accepted" | "archived";
+  generation_method: "heuristic" | "llm_refined";
+  summary: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectMemoryResponse {
+  status: string;
+  project_id: string;
+  memory: ProjectMemoryObject[];
+}
+
+export interface ProjectMemoryProposalsResponse {
+  status: string;
+  project_id: string;
+  proposals: ProjectMemoryProposal[];
+}
+
+export interface ProjectMapPreviewResponse {
+  status: string;
+  project_id: string;
+  markdown: string;
+  warnings: string[];
+}
+
+export interface ProjectMapApplyResponse {
+  status: string;
+  project_id: string;
+  project_map_path: string;
+  absolute_path?: string | null;
+}
+
+export interface ProjectToolResponse {
+  status: string;
+  project_id: string;
+  title: string;
+  markdown: string;
+  trace: Record<string, unknown>;
+}
+
+export interface ProjectSynthesisPreviewResponse {
+  status: string;
+  project_id: string;
+  title: string;
+  destination_path: string;
+  markdown: string;
+  sources_used: ProjectSourceSummary[];
+  warnings: string[];
+  confidence: "low" | "medium" | "high";
+  proposed_updates: Record<string, unknown>;
+}
+
+export interface ProjectSynthesisApplyResponse {
+  status: string;
+  project_id: string;
+  created_file?: string | null;
+  updated_files: string[];
+  already_exists: boolean;
+  warnings: string[];
+}
+
+export interface ProjectContextPackResponse {
+  status: string;
+  project_id: string;
+  context_pack: Record<string, unknown> | null;
+  state: "missing" | "current" | "stale";
+}
+
+export interface ZaynProject {
+  project_id: string;
+  title: string;
+  slug: string;
+  description: string;
+  purpose_raw: string;
+  instructions_mode: ProjectInstructionMode;
+  instructions: string;
+  status: ProjectStatus;
+  vault_path: string;
+  project_note_path: string;
+  instructions_path: string;
+  sources_index_path: string;
+  working_memory_path: string;
+  project_map_path: string;
+  context_pack_path: string;
+  active_question: string;
+  source_ids: string[];
+  source_summaries: ProjectSourceSummary[];
+  source_intake_summaries: ProjectSourceSummary[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectResponse {
+  status: string;
+  project: ZaynProject;
+}
+
+export interface ProjectListResponse {
+  status: string;
+  projects: ZaynProject[];
+}
+
+export interface ProjectInstructionsPreview {
+  status: string;
+  project_id: string;
+  instructions: string;
+  generated: boolean;
+  provider: string;
+  warning?: string | null;
 }
 
 /** Default filter settings, mirroring the backend defaults. */
