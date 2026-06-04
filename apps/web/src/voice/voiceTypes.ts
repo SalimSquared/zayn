@@ -36,11 +36,24 @@ export interface VoiceSafety {
 }
 
 export interface VoiceStatusResponse {
-  status: "ready" | "unavailable" | "error";
-  provider: string;
+  status: "ready" | "missing_key" | "unavailable" | "error";
+  provider: "none" | "openai" | "groq_future" | "local_whisper_future" | "custom_endpoint_future" | string;
   provider_label: string;
   configured: boolean;
   supports_transcription: boolean;
+  cloud?: boolean;
+  local?: boolean;
+  implemented?: boolean;
+  model?: string;
+  privacy_note?: string;
+  retention_note?: string;
+  supported_formats?: string[];
+  max_duration_seconds?: number;
+  max_audio_mb?: number;
+  supports_prompt?: boolean;
+  language?: string;
+  store_audio?: boolean;
+  show_provider_badge?: boolean;
   user_message: string;
   safety: VoiceSafety;
   retention?: {
@@ -50,9 +63,15 @@ export interface VoiceStatusResponse {
 }
 
 export interface VoiceTranscriptionResponse {
-  status: "ok" | "unavailable" | "error";
+  status: "completed" | "ok" | "unavailable" | "error";
   text: string;
   provider: string;
+  provider_label?: string;
+  model?: string;
+  detected_language?: string | null;
+  processing_ms?: number | null;
+  cloud?: boolean;
+  error_code?: string | null;
   confidence?: number | null;
   duration_ms?: number | null;
   source?: VoiceInputSource | string;
@@ -83,4 +102,3 @@ export const VOICE_SAFETY: VoiceSafety = {
   wake_word_enabled: false,
   clap_enabled: false,
 };
-

@@ -28,6 +28,7 @@ interface SidebarProps {
   onOpenProjects: () => void;
   onOpenNotes: () => void;
   onOpenTasks: () => void;
+  compact?: boolean;
 }
 
 export function Sidebar({
@@ -39,9 +40,10 @@ export function Sidebar({
   onOpenProjects,
   onOpenNotes,
   onOpenTasks,
+  compact = false,
 }: SidebarProps) {
   return (
-    <aside className="rail">
+    <aside className={`rail${compact ? " rail-compact" : ""}`}>
       <div className="rail-top">
         <div className="brand">
           <img className="brand-logo" src={zaynLogo} alt="Zayn" />
@@ -76,6 +78,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "home" ? " active" : ""}`}
             onClick={onOpenHome}
+            title="Home"
           >
             <span>Home</span>
             <small>Command Center</small>
@@ -84,6 +87,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "reader" ? " active" : ""}`}
             onClick={onOpenReader}
+            title="Reader"
           >
             <span>Reader</span>
             <small>Documents · TTS</small>
@@ -92,6 +96,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "projects" ? " active" : ""}`}
             onClick={onOpenProjects}
+            title="Projects"
           >
             <span>Projects</span>
             <small>Research workspaces</small>
@@ -100,6 +105,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "notes" ? " active" : ""}`}
             onClick={onOpenNotes}
+            title="Notes"
           >
             <span>Notes</span>
             <small>Obsidian preview</small>
@@ -108,6 +114,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "tasks" ? " active" : ""}`}
             onClick={onOpenTasks}
+            title="Tasks"
           >
             <span>Tasks</span>
             <small>Local follow-ups</small>
@@ -116,6 +123,7 @@ export function Sidebar({
             type="button"
             className={`rail-nav-btn${activeSurface === "settings" ? " active" : ""}`}
             onClick={onOpenSettings}
+            title="Settings"
           >
             <span>Settings</span>
             <small>Models · voice</small>

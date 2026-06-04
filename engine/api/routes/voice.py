@@ -6,14 +6,18 @@ and they do not call external STT services without an explicit provider.
 
 from __future__ import annotations
 
+import json
+from typing import Any
+
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from engine.voice.transcription import (
     VoiceTranscriptionError,
-    VoiceTranscriptionRequest,
     get_voice_status,
+    list_voice_providers,
     transcribe_audio,
 )
+from engine.voice.providers import TranscriptionError, TranscriptionRequest
 
 
 router = APIRouter(tags=["voice"])
@@ -25,6 +29,12 @@ def voice_status() -> dict:
     return get_voice_status()
 
 
+@router.get("/voice/providers")
+def voice_providers() -> dict:
+    """Return implemented and future voice transcription provider slots."""
+    return list_voice_providers()
+
+
 @router.post("/voice/transcribe")
 async def transcribe_voice_audio(
     audio: UploadFile = File(...),
@@ -32,20 +42,29 @@ async def transcribe_voice_audio(
     surface: str = Form("unknown"),
     duration_ms: int | None = Form(None),
     mime_type: str | None = Form(None),
+    context_json: str | None = Form(None),
 ) -> dict:
     """Validate uploaded audio and return transcription if a provider exists."""
     try:
+        context: dict[str, Any] | None = None
+        if context_json:
+            parsed = json.loads(context_json)
+            context = parsed if isinstance(parsed, dict) else None
         audio_bytes = await audio.read()
         return transcribe_audio(
-            VoiceTranscriptionRequest(
+            TranscriptionRequest(
                 filename=audio.filename or "push-to-talk",
                 content_type=mime_type or audio.content_type or "",
                 audio_bytes=audio_bytes,
                 source=source,
                 surface=surface,
                 duration_ms=duration_ms,
+                context=context,
             )
         )
-    except VoiceTranscriptionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
+    except (VoiceTranscriptionError, TranscriptionError, ValueError, json.JSONDecodeError) as exc:
+        error_code = getattr(exc, "error_code", "voice_transcription_error")
+        raise HTTPException(
+            status_code=400,
+            detail={"message": str(exc), "error_code": error_code},
+        ) from exc

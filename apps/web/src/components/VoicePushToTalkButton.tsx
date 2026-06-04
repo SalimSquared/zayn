@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getVoiceStatus, transcribeVoiceAudio } from "../api/client";
 import { messageOf } from "../format";
-import type { ActiveSurface } from "../assistant/actionTypes";
+import type { ActiveSurface, ContextSnapshot } from "../assistant/actionTypes";
 import type { VoiceStatusResponse, VoiceTranscript } from "../voice/voiceTypes";
 import { usePushToTalkRecorder } from "../voice/usePushToTalkRecorder";
 
+const TRANSCRIPTION_TIMEOUT_MS = 45_000;
+const STILL_TRANSCRIBING_MS = 20_000;
+
 interface VoicePushToTalkButtonProps {
   activeSurface: ActiveSurface;
+  contextSnapshot: ContextSnapshot;
   onTranscriptSubmit: (transcript: string) => void;
   onOpenVoiceSettings?: () => void;
 }
@@ -26,8 +30,21 @@ function surfaceSummary(surface: ActiveSurface): string {
   return "Current Zayn context";
 }
 
+function buildContextSnapshotSummary(snapshot: ContextSnapshot): Record<string, unknown> {
+  return {
+    activeSurface: snapshot.activeSurface,
+    activeDocumentTitle: snapshot.activeDocumentTitle,
+    activeProjectTitle: snapshot.activeProjectTitle,
+    activeQuestion: snapshot.activeQuestion,
+    activeSourceTitle: snapshot.activeSourceTitle,
+    selectedPassageText: snapshot.selectedPassageText?.slice(0, 500) ?? null,
+    activeSegmentText: snapshot.activeSegmentText?.slice(0, 500) ?? null,
+  };
+}
+
 export function VoicePushToTalkButton({
   activeSurface,
+  contextSnapshot,
   onTranscriptSubmit,
   onOpenVoiceSettings,
 }: VoicePushToTalkButtonProps) {
@@ -50,6 +67,26 @@ export function VoicePushToTalkButton({
   const [transcript, setTranscript] = useState<VoiceTranscript | null>(null);
   const [editedText, setEditedText] = useState("");
   const [isLoadingStatus, setIsLoadingStatus] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const timeoutRef = useRef<number | null>(null);
+  const stillTranscribingRef = useRef<number | null>(null);
+
+  function clearTranscriptionTimers() {
+    if (timeoutRef.current !== null) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    if (stillTranscribingRef.current !== null) {
+      window.clearTimeout(stillTranscribingRef.current);
+      stillTranscribingRef.current = null;
+    }
+  }
+
+  function abortTranscription() {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    clearTranscriptionTimers();
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -72,23 +109,50 @@ export function VoicePushToTalkButton({
     };
   }, []);
 
+  useEffect(() => () => {
+    abortTranscription();
+  }, []);
+
   useEffect(() => {
     if (!audioBlob || state !== "ready") return;
-    let cancelled = false;
+    let attemptActive = true;
+    const controller = new AbortController();
+    abortTranscription();
+    abortControllerRef.current = controller;
     setState("transcribing");
-    setStatusMessage("Transcribing...");
+    setStatusMessage(voiceStatus?.provider_label ? `Transcribing with ${voiceStatus.provider_label}...` : "Transcribing...");
+    stillTranscribingRef.current = window.setTimeout(() => {
+      if (attemptActive && !controller.signal.aborted) {
+        setStatusMessage("Still transcribing...");
+      }
+    }, STILL_TRANSCRIBING_MS);
+    timeoutRef.current = window.setTimeout(() => {
+      if (attemptActive && !controller.signal.aborted) {
+        controller.abort();
+        setTranscript(null);
+        setStatusMessage("Transcription timed out. Try again.");
+        setState("failed");
+      }
+    }, TRANSCRIPTION_TIMEOUT_MS);
     transcribeVoiceAudio(audioBlob, {
       source: "companion_push_to_talk",
       surface: activeSurface,
       durationMs: elapsedMs,
       mimeType,
-    })
+      contextSnapshotSummary: buildContextSnapshotSummary(contextSnapshot),
+    }, { signal: controller.signal })
       .then((response) => {
-        if (cancelled) return;
-        if (response.status !== "ok" || !response.text.trim()) {
+        if (!attemptActive || controller.signal.aborted) return;
+        if (!["ok", "completed"].includes(response.status)) {
           setTranscript(null);
           setStatusMessage(response.user_message || "No transcription provider is configured yet.");
           setState("unavailable");
+          return;
+        }
+        if (!response.text.trim()) {
+          setTranscript(null);
+          setStatusMessage(response.user_message || "I could not hear enough audio. Try again.");
+          setState("failed");
           return;
         }
         const nextTranscript: VoiceTranscript = {
@@ -99,7 +163,7 @@ export function VoicePushToTalkButton({
           confidence: response.confidence ?? null,
           durationMs: response.duration_ms ?? elapsedMs,
           createdAt: new Date().toISOString(),
-          provider: response.provider,
+          provider: response.provider_label ?? response.provider,
           source: "companion_push_to_talk",
           surface: activeSurface,
           contextSnapshotSummary: surfaceSummary(activeSurface),
@@ -111,29 +175,61 @@ export function VoicePushToTalkButton({
         setState("transcript_ready");
       })
       .catch((error) => {
-        if (!cancelled) {
+        if (attemptActive && !controller.signal.aborted) {
           setTranscript(null);
           setStatusMessage(messageOf(error));
           setState("failed");
         }
+      })
+      .finally(() => {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        if (attemptActive) {
+          clearTranscriptionTimers();
+        }
       });
     return () => {
-      cancelled = true;
+      attemptActive = false;
+      if (abortControllerRef.current === controller) {
+        controller.abort();
+        abortControllerRef.current = null;
+      }
+      clearTranscriptionTimers();
     };
-  }, [activeSurface, audioBlob, elapsedMs, mimeType, setState, state]);
+  }, [audioBlob]);
 
   const providerLabel = useMemo(() => {
     if (isLoadingStatus) return "Checking voice input...";
     if (!voiceStatus) return statusMessage ?? "Voice input status unavailable.";
     return voiceStatus.configured
       ? `Provider: ${voiceStatus.provider_label}`
-      : "Transcription provider not configured";
+      : voiceStatus.provider === "openai"
+        ? "OpenAI needs a transcription key"
+        : "No transcription provider configured";
   }, [isLoadingStatus, statusMessage, voiceStatus]);
 
   function resetForRetry() {
+    abortTranscription();
     setTranscript(null);
     setEditedText("");
     setStatusMessage(voiceStatus?.user_message ?? null);
+    reset();
+  }
+
+  function beginRecording() {
+    abortTranscription();
+    setTranscript(null);
+    setEditedText("");
+    setStatusMessage(null);
+    void startRecording();
+  }
+
+  function cancelTranscription() {
+    abortTranscription();
+    setTranscript(null);
+    setEditedText("");
+    setStatusMessage("Transcription cancelled.");
     reset();
   }
 
@@ -155,14 +251,17 @@ export function VoicePushToTalkButton({
   }
 
   const isRecording = state === "recording";
+  const isTranscribing = state === "transcribing";
   const isBusy = ["requesting_permission", "stopping", "transcribing", "submitting"].includes(state);
   const hasTranscript = Boolean(transcript);
+  const transcriptionReady = voiceStatus?.supports_transcription === true;
+  const isExpanded = isRecording || isTranscribing || hasTranscript || state === "failed" || Boolean(error);
 
   return (
-    <div className="voice-ptt" aria-label="Push-to-talk voice input">
+    <div className={`voice-ptt${isExpanded ? " voice-ptt-expanded" : " voice-ptt-compact"}`} aria-label="Push-to-talk voice input">
       <div className="voice-ptt-head">
         <div>
-          <span className="voice-ptt-kicker">Voice input</span>
+          <span className="voice-ptt-kicker">Voice</span>
           <strong>{providerLabel}</strong>
         </div>
         <span className={`voice-ptt-status voice-ptt-status-${state}`}>
@@ -170,23 +269,33 @@ export function VoicePushToTalkButton({
         </span>
       </div>
 
-      <p className="voice-ptt-help">
+      {isExpanded && <p className="voice-ptt-help">
         Press Talk to record. Zayn shows the transcript before it acts.
-      </p>
+      </p>}
 
       {!hasTranscript && (
         <div className="voice-ptt-controls">
           <button
             type="button"
             className={`voice-ptt-talk${isRecording ? " recording" : ""}`}
-            onClick={isRecording ? stopRecording : startRecording}
-            disabled={isBusy || state === "unavailable" && !supported}
+            onClick={isRecording ? stopRecording : beginRecording}
+            disabled={isBusy || (state === "unavailable" && !supported) || (!isRecording && voiceStatus !== null && !transcriptionReady)}
           >
             {isRecording ? "Stop" : state === "requesting_permission" ? "Allow mic..." : "Talk"}
           </button>
           {isRecording && (
             <button type="button" className="voice-ptt-secondary" onClick={cancelRecording}>
               Cancel
+            </button>
+          )}
+          {isTranscribing && (
+            <button type="button" className="voice-ptt-secondary" onClick={cancelTranscription}>
+              Cancel
+            </button>
+          )}
+          {state === "failed" && (
+            <button type="button" className="voice-ptt-secondary" onClick={resetForRetry}>
+              Retry
             </button>
           )}
           {!isRecording && statusMessage && onOpenVoiceSettings && (

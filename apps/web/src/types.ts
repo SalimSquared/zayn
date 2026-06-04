@@ -251,11 +251,24 @@ export interface TtsBenchmarkResponse {
 }
 
 export interface VoiceStatusResponse {
-  status: "ready" | "unavailable" | "error";
-  provider: string;
+  status: "ready" | "missing_key" | "unavailable" | "error";
+  provider: "none" | "openai" | "groq_future" | "local_whisper_future" | "custom_endpoint_future" | string;
   provider_label: string;
   configured: boolean;
   supports_transcription: boolean;
+  cloud?: boolean;
+  local?: boolean;
+  implemented?: boolean;
+  model?: string;
+  privacy_note?: string;
+  retention_note?: string;
+  supported_formats?: string[];
+  max_duration_seconds?: number;
+  max_audio_mb?: number;
+  supports_prompt?: boolean;
+  language?: string;
+  store_audio?: boolean;
+  show_provider_badge?: boolean;
   user_message: string;
   safety: {
     explicit_user_initiated: boolean;
@@ -272,9 +285,15 @@ export interface VoiceStatusResponse {
 }
 
 export interface VoiceTranscriptionResponse {
-  status: "ok" | "unavailable" | "error";
+  status: "completed" | "ok" | "unavailable" | "error";
   text: string;
   provider: string;
+  provider_label?: string;
+  model?: string;
+  detected_language?: string | null;
+  processing_ms?: number | null;
+  cloud?: boolean;
+  error_code?: string | null;
   confidence?: number | null;
   duration_ms?: number | null;
   source?: string;
@@ -1309,6 +1328,17 @@ export interface LocalSettings {
     chatterbox: {
       enabled: boolean;
     };
+  };
+  voice_input: {
+    voice_transcription_provider: "none" | "openai" | "groq_future" | "local_whisper_future" | "custom_endpoint_future";
+    openai_transcription_api_key?: string;
+    openai_transcription_api_key_configured?: boolean;
+    openai_transcription_model: "gpt-4o-transcribe" | "gpt-4o-mini-transcribe" | string;
+    openai_transcription_prompt_enabled: boolean;
+    voice_transcription_language: string;
+    voice_transcription_max_duration_seconds: number;
+    voice_transcription_store_audio: boolean;
+    voice_transcription_show_provider_badge: boolean;
   };
   exports: {
     markdown_export_dir: string;

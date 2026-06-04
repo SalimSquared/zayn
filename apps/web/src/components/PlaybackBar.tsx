@@ -3,13 +3,27 @@
 import type { ChangeEvent } from "react";
 import { PLAYBACK_RATES } from "../usePlayback";
 import type { PlaybackController } from "../usePlayback";
+import type { DocumentSummary } from "../types";
 
 interface PlaybackBarProps {
   playback: PlaybackController;
+  document?: DocumentSummary | null;
+  isLoadingDocument?: boolean;
 }
 
-function statusText(p: PlaybackController): string {
-  if (p.totalSegments === 0) return "Import or select a document to listen";
+function statusText(
+  p: PlaybackController,
+  hasDocument: boolean,
+  isLoadingDocument: boolean,
+): string {
+  if (p.totalSegments === 0) {
+    if (hasDocument) {
+      return isLoadingDocument
+        ? "Loading document audio…"
+        : "No readable segments ready";
+    }
+    return "Import or select a document to listen";
+  }
   if (p.playbackError) return "Playback error";
   if (p.isGeneratingAudio) return "Preparing Zayn audio…";
   if (p.isPlaying) {
@@ -32,9 +46,14 @@ function rateLabel(rate: number): string {
   return `${rate.toFixed(2).replace(/0$/, "")}×`;
 }
 
-export function PlaybackBar({ playback }: PlaybackBarProps) {
+export function PlaybackBar({
+  playback,
+  document = null,
+  isLoadingDocument = false,
+}: PlaybackBarProps) {
   const p = playback;
   const idle = p.totalSegments === 0;
+  const hasDocument = Boolean(document);
   const busy = p.isGeneratingAudio;
   const progress =
     p.totalSegments > 0 && p.activeIndex >= 0
@@ -91,7 +110,7 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
               p.playbackError ? "playbar-status error" : "playbar-status"
             }
           >
-            {statusText(p)}
+            {statusText(p, hasDocument, isLoadingDocument)}
           </span>
           {hint && (
             <span className="playbar-preload">

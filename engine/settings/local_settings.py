@@ -99,6 +99,16 @@ DEFAULT_SETTINGS = {
             "enabled": True
         }
     },
+    "voice_input": {
+        "voice_transcription_provider": "none",
+        "openai_transcription_api_key": "",
+        "openai_transcription_model": "gpt-4o-transcribe",
+        "openai_transcription_prompt_enabled": True,
+        "voice_transcription_language": "",
+        "voice_transcription_max_duration_seconds": 90,
+        "voice_transcription_store_audio": False,
+        "voice_transcription_show_provider_badge": True
+    },
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
         "obsidian_vault_path": "/Users/salim/Zayn Vault",
@@ -136,7 +146,7 @@ def get_settings() -> Dict[str, Any]:
     
     # 1. File settings
     file_settings = load_settings_file()
-    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "exports"]:
+    for section in ["llm", "docling", "mistral_ocr", "knowledge_weaving", "model_roles", "learning_profiles", "personal_context", "apple_integrations", "tts", "voice_input", "exports"]:
         if section in file_settings and isinstance(file_settings[section], dict):
             for k, v in file_settings[section].items():
                 if (
@@ -215,6 +225,16 @@ def get_settings() -> Dict[str, Any]:
             "api_key": os.environ.get("ZAYN_AZURE_SPEECH_KEY"),
             "region": os.environ.get("ZAYN_AZURE_SPEECH_REGION"),
             "voice": os.environ.get("ZAYN_AZURE_SPEECH_VOICE"),
+        },
+        "voice_input": {
+            "voice_transcription_provider": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_PROVIDER"),
+            "openai_transcription_api_key": os.environ.get("ZAYN_OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_API_KEY"),
+            "openai_transcription_model": os.environ.get("ZAYN_OPENAI_TRANSCRIPTION_MODEL"),
+            "openai_transcription_prompt_enabled": os.environ.get("ZAYN_OPENAI_TRANSCRIPTION_PROMPT_ENABLED"),
+            "voice_transcription_language": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_LANGUAGE"),
+            "voice_transcription_max_duration_seconds": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_MAX_DURATION_SECONDS"),
+            "voice_transcription_store_audio": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_STORE_AUDIO"),
+            "voice_transcription_show_provider_badge": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_SHOW_PROVIDER_BADGE"),
         }
     }
     
@@ -238,9 +258,15 @@ def get_settings() -> Dict[str, Any]:
                     (section == "personal_context" and k == "enabled")
                     or (section == "mistral_ocr" and k == "enabled")
                     or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
+                    or (section == "voice_input" and k in {"openai_transcription_prompt_enabled", "voice_transcription_store_audio", "voice_transcription_show_provider_badge"})
                     or section == "apple_integrations"
                 ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
+                elif section == "voice_input" and k == "voice_transcription_max_duration_seconds":
+                    try:
+                        active[section][k] = int(v)
+                    except ValueError:
+                        pass
                 else:
                     active[section][k] = v
                 
@@ -275,5 +301,11 @@ def get_public_settings() -> Dict[str, Any]:
     azure["api_key_configured"] = bool(azure_key and azure_key.strip())
     if "api_key" in azure:
         del azure["api_key"]
+
+    voice_input = settings.get("voice_input", {})
+    openai_key = voice_input.get("openai_transcription_api_key", "")
+    voice_input["openai_transcription_api_key_configured"] = bool(openai_key and openai_key.strip())
+    if "openai_transcription_api_key" in voice_input:
+        del voice_input["openai_transcription_api_key"]
         
     return settings

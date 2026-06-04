@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyDocumentFilters,
   askDocument,
-  deleteDocument,
   documentPagePreviewUrl,
   estimateCloudParse,
   getDocumentAudit,
   getDocumentFilters,
-  getDocumentSegments,
   getSectionSegments,
   getHealth,
   getParserStatus,
@@ -25,6 +23,7 @@ import {
 import { messageOf } from "./format";
 import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
 import { usePlayback } from "./usePlayback";
+import { useReaderController } from "./reader/useReaderController";
 import {
   DEFAULT_FILTER_SETTINGS,
   type AssistantStatusResponse,
@@ -38,7 +37,6 @@ import {
   type ParserChoice,
   type ParserStatusResponse,
   type OcrCropMargins,
-  type ReaderSelection,
   type Segment,
   type KnowledgeCaptureSource,
 } from "./types";
@@ -137,8 +135,9 @@ function isRecommendedCleanupActive(settings: FilterSettings): boolean {
 function shouldShowPlaybackBar(
   surface: AppSurface,
   playback: ReturnType<typeof usePlayback>,
+  readerMode: "library" | "reading" | "study",
 ): boolean {
-  if (surface === "reader") return true;
+  if (surface === "reader") return readerMode !== "library";
   return Boolean(
     playback.activeSegmentId ||
       playback.isPlaying ||
@@ -164,13 +163,6 @@ function shouldShowCompanion(
 
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
-  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
-  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
-    null,
-  );
-  const [segments, setSegments] = useState<Segment[]>([]);
-  const [sections, setSections] = useState<DocumentSection[]>([]);
-  const [activeSection, setActiveSection] = useState<DocumentSection | null>(null);
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     DEFAULT_FILTER_SETTINGS,
   );
@@ -192,7 +184,6 @@ export default function App() {
   const [notebookTab, setNotebookTab] = useState<NotebookTab>("search");
   const [isBriefingOpen, setIsBriefingOpen] = useState(false);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
-  const [isLoadingSegments, setIsLoadingSegments] = useState(false);
   const [isApplyingFilters, setIsApplyingFilters] = useState(false);
   const [isCloudParsing, setIsCloudParsing] = useState(false);
   const [cloudParseRequest, setCloudParseRequest] =
@@ -205,7 +196,6 @@ export default function App() {
   ] = useState<Record<string, boolean>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [selectedReaderContext, setSelectedReaderContext] = useState<ReaderSelection | null>(null);
   const [isBookmarkLibraryOpen, setIsBookmarkLibraryOpen] = useState(false);
   const [bookmarkSaveTarget, setBookmarkSaveTarget] = useState<{ segment: Segment; document: DocumentSummary } | null>(null);
   const [textDocumentModal, setTextDocumentModal] = useState<{
@@ -222,13 +212,60 @@ export default function App() {
     useState<KnowledgeCaptureSource | null>(null);
   const [activeView, setActiveView] = useState<Extract<AppSurface, "home" | "reader" | "projects" | "notes" | "tasks">>("home");
   const pendingNavigationRef = useRef<string | null>(null);
+  const reader = useReaderController({
+    onOpenStart: (documentId) => {
+      setActiveView("reader");
+      setFilterSettings(DEFAULT_FILTER_SETTINGS);
+      setDocumentAudit(null);
+      setRecommendedCleanupAppliedByDoc((current) => ({
+        ...current,
+        [documentId]: false,
+      }));
+      setCleanupRecommendationDismissedByDoc((current) => ({
+        ...current,
+        [documentId]: false,
+      }));
+      setErrorMessage(null);
+      setOpenDocumentTool(null);
+      setIsAuditing(true);
+    },
+    onClearActiveDocument: () => {
+      setDocumentAudit(null);
+      setHighlights([]);
+      setOpenDocumentTool(null);
+    },
+    onError: setErrorMessage,
+  });
+
+  const {
+    documents,
+    setDocuments,
+    selectedDocumentId,
+    selectedDocument,
+    segments,
+    setSegments,
+    sections,
+    setSections,
+    activeSection,
+    setActiveSection,
+    selectedReaderContext,
+    setSelectedReaderContext,
+    mode: readerMode,
+    lastDocument,
+    isLoadingDocument: isLoadingSegments,
+    setIsLoadingDocument: setIsLoadingSegments,
+    openDocument,
+    goToLibraryMode,
+    continueLastDocument,
+    refreshDocuments,
+    deleteDocument: deleteReaderDocument,
+  } = reader;
 
   const playback = usePlayback(selectedDocumentId, segments);
-
-  const refreshDocuments = useCallback(async () => {
-    const docs = await listDocuments();
-    setDocuments(docs);
-  }, []);
+  const activeReaderSelection =
+    selectedReaderContext?.document_id === selectedDocumentId
+      ? selectedReaderContext
+      : null;
 
   // After navigating to a bookmarked document, jump to the target segment once segments load.
   useEffect(() => {
@@ -237,12 +274,6 @@ export default function App() {
     pendingNavigationRef.current = null;
     playback.selectSegment(segId);
   }, [segments]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const selectedDocument = useMemo(
-    () =>
-      documents.find((doc) => doc.document_id === selectedDocumentId) ?? null,
-    [documents, selectedDocumentId],
-  );
 
   const recommendedCleanupApplied =
     selectedDocumentId !== null &&
@@ -255,15 +286,6 @@ export default function App() {
   // backend and poll until it answers; in the browser, a single health check.
   useEffect(() => {
     let cancelled = false;
-
-    async function loadDocuments(): Promise<void> {
-      try {
-        const docs = await listDocuments();
-        if (!cancelled) setDocuments(docs);
-      } catch (error) {
-        if (!cancelled) setErrorMessage(messageOf(error));
-      }
-    }
 
     async function waitForHealth(timeoutMs: number): Promise<boolean> {
       const deadline = Date.now() + timeoutMs;
@@ -302,7 +324,11 @@ export default function App() {
         if (cancelled) return;
       }
       setBackendStatus("connected");
-      await loadDocuments();
+      try {
+        await refreshDocuments();
+      } catch (error) {
+        if (!cancelled) setErrorMessage(messageOf(error));
+      }
       getParserStatus().then(setParserStatus).catch(() => {});
       getAssistantStatus().then(setAssistantStatus).catch(() => {});
     })();
@@ -310,7 +336,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshDocuments]);
 
   // Auto-dismiss success messages; errors stay until the next action.
   useEffect(() => {
@@ -328,59 +354,6 @@ export default function App() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  const openDocument = useCallback(async (documentId: string) => {
-    setActiveView("reader");
-    setSelectedDocumentId(documentId);
-    setSegments([]);
-    setSections([]);
-    setActiveSection(null);
-    setFilterSettings(DEFAULT_FILTER_SETTINGS);
-    setDocumentAudit(null);
-    setRecommendedCleanupAppliedByDoc((current) => ({
-      ...current,
-      [documentId]: false,
-    }));
-    setCleanupRecommendationDismissedByDoc((current) => ({
-      ...current,
-      [documentId]: false,
-    }));
-    setErrorMessage(null);
-    setSelectedReaderContext(null);
-    setOpenDocumentTool(null);
-    setIsLoadingSegments(true);
-    setIsAuditing(true);
-    try {
-      const result = await getDocumentSegments(documentId);
-      setSegments(result.segments);
-      setSections(result.sections ?? []);
-      setActiveSection(result.section ?? null);
-    } catch (error) {
-      setErrorMessage(messageOf(error));
-    } finally {
-      setIsLoadingSegments(false);
-    }
-
-    try {
-      const filters = await getDocumentFilters(documentId);
-      setFilterSettings(filters.settings);
-      setRecommendedCleanupAppliedByDoc((current) => ({
-        ...current,
-        [documentId]: isRecommendedCleanupActive(filters.settings),
-      }));
-    } catch {
-      setFilterSettings(DEFAULT_FILTER_SETTINGS);
-    }
-
-    try {
-      const audit = await getDocumentAudit(documentId);
-      setDocumentAudit(audit);
-    } catch {
-      // A background audit failure should not break the reader.
-    } finally {
-      setIsAuditing(false);
-    }
   }, []);
 
   const handleUpload = useCallback(
@@ -485,27 +458,56 @@ export default function App() {
   );
 
   const handleDeleteDocument = useCallback(async (documentId: string) => {
-    const doc = documents.find((item) => item.document_id === documentId);
-    const title = doc?.original_filename ?? "this document";
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      await deleteDocument(documentId);
-      setDocuments((current) => current.filter((item) => item.document_id !== documentId));
-      if (selectedDocumentId === documentId) {
-        setSelectedDocumentId(null);
-        setSegments([]);
-        setSections([]);
-        setActiveSection(null);
-        setDocumentAudit(null);
-        setHighlights([]);
-        setOpenDocumentTool(null);
-      }
+      const { title } = await deleteReaderDocument(documentId);
       setSuccessMessage(`Removed "${title}" from Zayn.`);
     } catch (error) {
       setErrorMessage(messageOf(error));
     }
-  }, [documents, selectedDocumentId]);
+  }, [deleteReaderDocument]);
+
+  useEffect(() => {
+    if (!selectedDocumentId) {
+      setFilterSettings(DEFAULT_FILTER_SETTINGS);
+      setDocumentAudit(null);
+      setIsAuditing(false);
+      return;
+    }
+    const documentId = selectedDocumentId;
+    let cancelled = false;
+
+    async function loadDocumentMetadata() {
+      setIsAuditing(true);
+      try {
+        const filters = await getDocumentFilters(documentId);
+        if (!cancelled) {
+          setFilterSettings(filters.settings);
+          setRecommendedCleanupAppliedByDoc((current) => ({
+            ...current,
+            [documentId]: isRecommendedCleanupActive(filters.settings),
+          }));
+        }
+      } catch {
+        if (!cancelled) setFilterSettings(DEFAULT_FILTER_SETTINGS);
+      }
+
+      try {
+        const audit = await getDocumentAudit(documentId);
+        if (!cancelled) setDocumentAudit(audit);
+      } catch {
+        // A background audit failure should not break the reader.
+      } finally {
+        if (!cancelled) setIsAuditing(false);
+      }
+    }
+
+    void loadDocumentMetadata();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDocumentId]);
 
   const handleReprocess = useCallback(
     async (parser: ParserChoice) => {
@@ -838,6 +840,11 @@ export default function App() {
     setActiveView("tasks");
   };
 
+  const openReaderLibrary = () => {
+    goToLibraryMode();
+    setActiveView("reader");
+  };
+
   const openMissListNotebook = () => {
     setNotebookTab("miss_list");
     setOpenDocumentTool("notebook");
@@ -856,7 +863,7 @@ export default function App() {
       mode: "ask",
       question,
       active_segment_id: playback.activeSegmentId ?? undefined,
-      selected_context: selectedReaderContext ?? undefined,
+      selected_context: activeReaderSelection ?? undefined,
     });
     return result.answer;
   };
@@ -872,20 +879,24 @@ export default function App() {
           : openDocumentTool === "notebook" && notebookTab === "notes"
             ? "notes"
             : activeView;
-  const showPlaybackBar = shouldShowPlaybackBar(activeSurface, playback);
+  const showPlaybackBar = shouldShowPlaybackBar(activeSurface, playback, readerMode);
   const showCompanion = shouldShowCompanion(activeSurface, {
     hasDocument: selectedDocument !== null,
-    hasSelection: selectedReaderContext !== null,
+    hasSelection: activeReaderSelection !== null,
     hasProject: activeProject !== null,
   });
+  const readerFocusShell =
+    activeView === "reader" &&
+    (readerMode === "reading" || readerMode === "study");
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${readerFocusShell ? " app-shell--focus-reader" : ""}`}>
       <Sidebar
         activeSurface={activeSurface}
         backendStatus={backendStatus}
+        compact={readerFocusShell}
         onOpenHome={() => setActiveView("home")}
-        onOpenReader={() => setActiveView("reader")}
+        onOpenReader={openReaderLibrary}
         onOpenSettings={() => openSettingsTarget()}
         onOpenProjects={() => setActiveView("projects")}
         onOpenNotes={() => setActiveView("notes")}
@@ -897,11 +908,11 @@ export default function App() {
           documents={documents}
           segments={segments}
           selectedDocument={selectedDocument}
-          selectedReaderContext={selectedReaderContext}
+          selectedReaderContext={activeReaderSelection}
           activeProject={activeProject}
           playback={playback}
           assistantStatus={assistantStatus}
-          onOpenReader={() => setActiveView("reader")}
+          onOpenReader={openReaderLibrary}
           onOpenDocument={openDocument}
           onOpenProjects={() => setActiveView("projects")}
           onOpenNotes={() => setActiveView("notes")}
@@ -910,7 +921,7 @@ export default function App() {
           onOpenCommand={() => setIsCommandOpen(true)}
           onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
           onOpenBriefing={() => setIsBriefingOpen(true)}
-          onOpenZayn={() => setActiveView("reader")}
+          onOpenZayn={openReaderLibrary}
           onImportText={handleOpenTextImport}
           onAskDocumentAction={handleAskZaynDocumentAction}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
@@ -918,7 +929,9 @@ export default function App() {
       ) : activeView === "projects" ? (
         <ProjectsWorkspace
           parserStatus={parserStatus}
-          onDocumentsChanged={refreshDocuments}
+          onDocumentsChanged={async () => {
+            await refreshDocuments();
+          }}
           onActiveProjectChange={setActiveProject}
           onProjectSaved={(project: ZaynProject) => {
             setActiveProject(project.status === "active" ? project : null);
@@ -929,7 +942,7 @@ export default function App() {
         <NotesWorkspace
           pendingCapture={pendingKnowledgeCapture}
           onClearPendingCapture={() => setPendingKnowledgeCapture(null)}
-          onOpenReader={() => setActiveView("reader")}
+          onOpenReader={openReaderLibrary}
           onOpenProjects={() => setActiveView("projects")}
           onOpenSettings={() => openSettingsTarget("obsidian")}
         />
@@ -942,15 +955,19 @@ export default function App() {
         <ReaderWorkspace
           backendStatus={backendStatus}
           documents={documents}
+          readerMode={readerMode}
           selectedDocument={selectedDocument}
           selectedDocumentId={selectedDocumentId}
-          selectedReaderContext={selectedReaderContext}
+          lastDocument={lastDocument}
+          selectedReaderContext={activeReaderSelection}
           isUploading={isUploading}
           parserStatus={parserStatus}
           playback={playback}
           onUpload={handleUpload}
           onImportText={handleOpenTextImport}
           onSelectDocument={openDocument}
+          onContinueLastDocument={continueLastDocument}
+          onBackToLibrary={goToLibraryMode}
           onDeleteDocument={handleDeleteDocument}
           onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
           onOpenReadingSetup={() => setOpenDocumentTool("reading_setup")}
@@ -988,7 +1005,7 @@ export default function App() {
         <CompanionShell
           activeSurface={activeSurface}
           document={selectedDocument}
-          selectedContext={selectedReaderContext}
+          selectedContext={activeReaderSelection}
           activeProject={activeProject}
           activeSegmentId={playback.activeSegmentId}
           segments={segments}
@@ -997,7 +1014,7 @@ export default function App() {
           workspaceOpen={false}
           navigateToSurface={(surface) => {
             if (surface === "home") setActiveView("home");
-            if (surface === "reader") setActiveView("reader");
+            if (surface === "reader") openReaderLibrary();
             if (surface === "projects") setActiveView("projects");
             if (surface === "notes") setActiveView("notes");
             if (surface === "tasks") openTasksSurface();
@@ -1009,7 +1026,13 @@ export default function App() {
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
         />
       )}
-      {showPlaybackBar && <PlaybackBar playback={playback} />}
+      {showPlaybackBar && (
+        <PlaybackBar
+          playback={playback}
+          document={selectedDocument}
+          isLoadingDocument={isLoadingSegments}
+        />
+      )}
 
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status">
@@ -1079,7 +1102,7 @@ export default function App() {
           }}
           onOpenZayn={() => {
             setIsCommandOpen(false);
-            setActiveView("reader");
+            openReaderLibrary();
           }}
           onContinueRecentDocument={() => {
             setIsCommandOpen(false);

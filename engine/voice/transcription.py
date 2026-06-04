@@ -1,91 +1,133 @@
-"""Safe push-to-talk transcription status and provider boundary.
-
-Phase I intentionally does not invent a speech-to-text provider. The API
-surface is real, but transcription stays unavailable until a configured STT
-provider is added in a later phase.
-"""
+"""Safe push-to-talk transcription provider dispatch."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
+from engine.settings.local_settings import get_settings
+from engine.voice import openai_provider
+from engine.voice.providers import (
+    TranscriptionError,
+    TranscriptionRequest,
+    future_provider_status,
+)
 
-ALLOWED_AUDIO_MIME_TYPES = {
-    "audio/webm",
-    "audio/webm;codecs=opus",
-    "audio/mp4",
-    "audio/mpeg",
-    "audio/ogg",
-    "audio/wav",
-    "audio/x-wav",
-}
 
 MAX_AUDIO_BYTES = 25 * 1024 * 1024
 
 
-class VoiceTranscriptionError(ValueError):
-    """User-safe transcription request error."""
+class VoiceTranscriptionError(TranscriptionError):
+    """Backward-compatible user-safe transcription request error."""
 
 
-@dataclass(frozen=True)
-class VoiceTranscriptionRequest:
-    filename: str
-    content_type: str
-    audio_bytes: bytes
-    source: str = "companion_push_to_talk"
-    surface: str = "unknown"
-    duration_ms: int | None = None
+def _voice_settings() -> dict[str, Any]:
+    data = get_settings().get("voice_input", {})
+    return data if isinstance(data, dict) else {}
+
+
+def _provider_id(settings: dict[str, Any]) -> str:
+    provider = str(settings.get("voice_transcription_provider") or "none").strip().lower()
+    if provider in {"none", "openai", "groq_future", "local_whisper_future", "custom_endpoint_future"}:
+        return provider
+    return "none"
+
+
+def list_voice_providers() -> dict[str, Any]:
+    settings = _voice_settings()
+    current = _provider_id(settings)
+    providers = [
+        {
+            "provider": "none",
+            "provider_label": "None",
+            "implemented": True,
+            "cloud": False,
+            "local": True,
+            "user_message": "No speech-to-text provider is configured.",
+        },
+        openai_provider.provider_status(settings),
+        future_provider_status("groq_future", "Groq"),
+        future_provider_status("local_whisper_future", "Local Whisper"),
+        future_provider_status("custom_endpoint_future", "Custom endpoint"),
+    ]
+    return {"current_provider": current, "providers": providers}
+
+
+def _base_safety() -> dict[str, Any]:
+    return {
+        "explicit_user_initiated": True,
+        "background_listening": False,
+        "transcript_preview_required": True,
+        "auto_execute": False,
+        "wake_word_enabled": False,
+        "clap_enabled": False,
+    }
 
 
 def get_voice_status() -> dict[str, Any]:
     """Return public voice-input status without exposing provider secrets."""
+    settings = _voice_settings()
+    provider = _provider_id(settings)
+    if provider == "openai":
+        status = openai_provider.provider_status(settings)
+    elif provider == "groq_future":
+        status = future_provider_status("groq_future", "Groq")
+    elif provider == "local_whisper_future":
+        status = future_provider_status("local_whisper_future", "Local Whisper")
+    elif provider == "custom_endpoint_future":
+        status = future_provider_status("custom_endpoint_future", "Custom endpoint")
+    else:
+        status = {
+            "provider": "none",
+            "provider_label": "Not configured",
+            "configured": False,
+            "status": "unavailable",
+            "supports_transcription": False,
+            "cloud": False,
+            "local": True,
+            "implemented": True,
+            "model": "",
+            "privacy_note": "No audio leaves Zayn because no provider is configured.",
+            "retention_note": "No audio is stored by the push-to-talk foundation.",
+            "supported_formats": [],
+            "max_duration_seconds": 0,
+            "max_audio_mb": 0,
+            "supports_prompt": False,
+            "language": "",
+            "store_audio": False,
+            "show_provider_badge": True,
+            "user_message": "No transcription provider is configured yet.",
+        }
     return {
-        "status": "unavailable",
-        "provider": "not_configured",
-        "provider_label": "Not configured",
-        "configured": False,
-        "supports_transcription": False,
-        "user_message": "No transcription provider is configured yet.",
-        "safety": {
-            "explicit_user_initiated": True,
-            "background_listening": False,
-            "transcript_preview_required": True,
-            "auto_execute": False,
-            "wake_word_enabled": False,
-            "clap_enabled": False,
-        },
+        **status,
+        "safety": _base_safety(),
         "retention": {
-            "audio_saved_permanently": False,
+            "audio_saved_permanently": bool(status.get("store_audio", False)),
             "transcript_treated_like_typed_command": True,
         },
     }
 
 
-def transcribe_audio(request: VoiceTranscriptionRequest) -> dict[str, Any]:
-    """Validate an audio upload and return a truthful unavailable response."""
-    audio = request.audio_bytes or b""
-    if not audio:
-        raise VoiceTranscriptionError("Audio was empty. Try push-to-talk again.")
-    if len(audio) > MAX_AUDIO_BYTES:
-        raise VoiceTranscriptionError("Audio is too large for this push-to-talk request.")
-
-    content_type = (request.content_type or "").split(";")[0].strip().lower()
-    full_content_type = (request.content_type or "").strip().lower()
-    if content_type not in ALLOWED_AUDIO_MIME_TYPES and full_content_type not in ALLOWED_AUDIO_MIME_TYPES:
-        raise VoiceTranscriptionError(
-            "Unsupported audio format. Zayn accepts WebM, MP4, Ogg, MPEG, or WAV audio."
-        )
-
-    status = get_voice_status()
-    return {
-        "status": status["status"],
-        "text": "",
-        "provider": status["provider"],
-        "confidence": None,
-        "duration_ms": request.duration_ms,
-        "source": request.source,
-        "surface": request.surface,
-        "user_message": status["user_message"],
-    }
+def transcribe_audio(request: TranscriptionRequest) -> dict[str, Any]:
+    """Transcribe push-to-talk audio through the configured provider."""
+    settings = _voice_settings()
+    provider = _provider_id(settings)
+    if provider == "none":
+        status = get_voice_status()
+        return {
+            "status": status["status"],
+            "text": "",
+            "provider": status["provider"],
+            "provider_label": status["provider_label"],
+            "confidence": None,
+            "duration_ms": request.duration_ms,
+            "source": request.source,
+            "surface": request.surface,
+            "user_message": status["user_message"],
+        }
+    if provider == "openai":
+        return openai_provider.transcribe(request, settings)
+    raise VoiceTranscriptionError(
+        f"{get_voice_status()['provider_label']} is planned but not implemented yet.",
+        error_code=f"{provider}_unavailable",
+    )
 

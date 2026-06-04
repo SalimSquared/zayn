@@ -706,7 +706,9 @@ export function transcribeVoiceAudio(
     surface: string;
     durationMs?: number | null;
     mimeType?: string | null;
+    contextSnapshotSummary?: Record<string, unknown> | null;
   },
+  options?: { signal?: AbortSignal },
 ): Promise<VoiceTranscriptionResponse> {
   const form = new FormData();
   const mimeType = metadata.mimeType || audioBlob.type || "audio/webm";
@@ -717,9 +719,13 @@ export function transcribeVoiceAudio(
   if (metadata.durationMs !== null && metadata.durationMs !== undefined) {
     form.append("duration_ms", String(Math.round(metadata.durationMs)));
   }
+  if (metadata.contextSnapshotSummary) {
+    form.append("context_json", JSON.stringify(metadata.contextSnapshotSummary));
+  }
   return request<VoiceTranscriptionResponse>("/voice/transcribe", {
     method: "POST",
     body: form,
+    signal: options?.signal,
   });
 }
 

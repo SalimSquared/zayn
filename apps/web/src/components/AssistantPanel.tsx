@@ -973,7 +973,7 @@ export function AssistantPanel({
             <h3>Start a thread with Zayn</h3>
             <p>
               Ask about this document, challenge an argument, turn a section into notes,
-              or dictate a question with Wispr Flow.
+              or dictate a question from Companion voice.
             </p>
             <div className="zayn-suggestion-row">
               <button
@@ -1419,7 +1419,7 @@ export function AssistantPanel({
           </button>
         </div>
         <div className="zayn-composer-hint">
-          Shift+Enter for newline · Works with Wispr Flow
+          Shift+Enter for newline · Voice input runs through Companion
         </div>
       </form>
       {taskComposer && (

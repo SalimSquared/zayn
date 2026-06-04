@@ -294,6 +294,16 @@ export function AppSettingsModal({
         delete payload.tts.azure_speech.api_key;
       }
     }
+    if (payload.voice_input) {
+      delete payload.voice_input.openai_transcription_api_key_configured;
+      if (!payload.voice_input.openai_transcription_api_key) {
+        delete payload.voice_input.openai_transcription_api_key;
+      }
+      payload.voice_input.voice_transcription_max_duration_seconds = Math.min(
+        360,
+        Math.max(1, Number(payload.voice_input.voice_transcription_max_duration_seconds) || 90),
+      );
+    }
     if (payload.mistral_ocr) {
       delete payload.mistral_ocr.api_key_configured;
       if (!payload.mistral_ocr.api_key) {
@@ -310,6 +320,7 @@ export function AppSettingsModal({
     try {
       const data = await updateSettings(payload);
       setSettings(data);
+      void handleRefreshVoiceInputStatus();
       setSuccess("Settings saved.");
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
@@ -557,6 +568,11 @@ export function AppSettingsModal({
     settings.tts.azure_speech.api_key_configured
       || settings.tts.azure_speech.api_key,
   );
+  const voiceInput = settings.voice_input;
+  const openaiVoiceConfigured = Boolean(
+    voiceInput.openai_transcription_api_key_configured
+      || voiceInput.openai_transcription_api_key,
+  );
 
   return (
     <div
@@ -714,20 +730,157 @@ export function AppSettingsModal({
                 <div>
                   <span className="field-label">Voice Input / Push-to-Talk</span>
                   <strong>
-                    {voiceInputStatus?.configured
-                      ? voiceInputStatus.provider_label
-                      : "Missing transcription provider"}
+                    {voiceInputStatus?.status === "ready"
+                      ? `${voiceInputStatus.provider_label} ready`
+                      : voiceInputStatus?.user_message ?? "Missing transcription provider"}
                   </strong>
                   <p>
                     {voiceInputStatus?.user_message
                       ?? "Zayn checks push-to-talk status from the local backend."}
                   </p>
                 </div>
+                <div className="settings-grid">
+                  <label className="settings-field">
+                    <span className="field-label">Transcription Provider</span>
+                    <select
+                      className="field"
+                      value={voiceInput.voice_transcription_provider}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_input: {
+                            ...voiceInput,
+                            voice_transcription_provider: e.target.value as typeof voiceInput.voice_transcription_provider,
+                          },
+                        })
+                      }
+                    >
+                      <option value="none">None</option>
+                      <option value="openai">OpenAI</option>
+                      <option value="groq_future" disabled>Groq — coming later</option>
+                      <option value="local_whisper_future" disabled>Local Whisper — coming later</option>
+                    </select>
+                  </label>
+                  <label className="settings-field">
+                    <span className="field-label">
+                      OpenAI Transcription Key
+                      {openaiVoiceConfigured && <span className="field-badge">Configured</span>}
+                    </span>
+                    <input
+                      type="password"
+                      className="field"
+                      placeholder={openaiVoiceConfigured ? "•••••••• (leave blank to keep existing)" : "Enter OpenAI API key"}
+                      value={voiceInput.openai_transcription_api_key || ""}
+                      disabled={voiceInput.voice_transcription_provider !== "openai"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_input: {
+                            ...voiceInput,
+                            openai_transcription_api_key: e.target.value,
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span className="field-label">Transcription Model</span>
+                    <select
+                      className="field"
+                      value={voiceInput.openai_transcription_model}
+                      disabled={voiceInput.voice_transcription_provider !== "openai"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_input: {
+                            ...voiceInput,
+                            openai_transcription_model: e.target.value,
+                          },
+                        })
+                      }
+                    >
+                      <option value="gpt-4o-transcribe">gpt-4o-transcribe</option>
+                      <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe</option>
+                    </select>
+                  </label>
+                  <label className="settings-field">
+                    <span className="field-label">Language</span>
+                    <input
+                      type="text"
+                      className="field"
+                      placeholder="blank = auto"
+                      value={voiceInput.voice_transcription_language}
+                      disabled={voiceInput.voice_transcription_provider !== "openai"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_input: {
+                            ...voiceInput,
+                            voice_transcription_language: e.target.value.trim().toLowerCase(),
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="settings-field">
+                    <span className="field-label">Max Duration Seconds</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={360}
+                      className="field"
+                      value={voiceInput.voice_transcription_max_duration_seconds}
+                      disabled={voiceInput.voice_transcription_provider !== "openai"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_input: {
+                            ...voiceInput,
+                            voice_transcription_max_duration_seconds: Number(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <label className="settings-checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={voiceInput.openai_transcription_prompt_enabled}
+                    disabled={voiceInput.voice_transcription_provider !== "openai"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_input: {
+                          ...voiceInput,
+                          openai_transcription_prompt_enabled: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Use a short Zayn context prompt for names, project titles, Islamic terms, and common commands.</span>
+                </label>
+                <label className="settings-checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={voiceInput.voice_transcription_show_provider_badge}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_input: {
+                          ...voiceInput,
+                          voice_transcription_show_provider_badge: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Show provider badge in Companion.</span>
+                </label>
                 <div className="voice-input-safety-list" aria-label="Voice input safety">
                   <span>Zayn only listens when you press Talk.</span>
                   <span>Transcripts are shown before they run.</span>
-                  <span>Wake word and clap are not enabled.</span>
-                  <span>Audio is not saved permanently by this Phase I voice loop.</span>
+                  <span>Cloud transcription sends audio to the selected provider.</span>
+                  <span>No wake word or background listening is enabled.</span>
                 </div>
                 <button
                   type="button"

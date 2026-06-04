@@ -7,18 +7,19 @@ interface CompanionQuickActionsProps {
 
 const QUICK_ACTIONS: Partial<Record<ActiveSurface, Array<{ label: string; command: string }>>> = {
   reader: [
-    { label: "Explain passage", command: "Explain this passage" },
+    { label: "Summarize document", command: "Summarize current document" },
     { label: "Read aloud", command: "Read this aloud" },
-    { label: "Summarize", command: "Summarize current document" },
-    { label: "Reading task", command: "Add task from this reading" },
-    { label: "Note preview", command: "Save this to Obsidian" },
+    { label: "Ask about this document", command: "What is this document really about?" },
+    { label: "Make reading task", command: "Add task from this reading" },
+    { label: "Explain selection", command: "Explain this passage" },
+    { label: "Save as note", command: "Save this to Obsidian" },
   ],
   projects: [
-    { label: "Summarize", command: "Summarize this project" },
+    { label: "Summarize project", command: "Summarize this project" },
     { label: "Trace term", command: "Trace term " },
-    { label: "Question", command: "Show active question" },
-    { label: "Follow-up", command: "Add follow-up for this project" },
-    { label: "Note preview", command: "Save this to Obsidian" },
+    { label: "Compare sources", command: "Compare sources" },
+    { label: "Find tensions", command: "Find tensions" },
+    { label: "Create synthesis", command: "Create synthesis preview" },
   ],
   tasks: [
     { label: "Add task", command: "Add task " },
@@ -27,8 +28,8 @@ const QUICK_ACTIONS: Partial<Record<ActiveSurface, Array<{ label: string; comman
     { label: "Show tasks", command: "Show tasks" },
   ],
   notes: [
-    { label: "Obsidian settings", command: "Obsidian settings" },
-    { label: "Preview safety", command: "Save this to Obsidian" },
+    { label: "Create note preview", command: "Save this to Obsidian" },
+    { label: "Open Obsidian settings", command: "Obsidian settings" },
     { label: "Open notes", command: "Open notes" },
   ],
   settings: [
@@ -45,17 +46,15 @@ export function CompanionQuickActions({ activeSurface, onSubmitCommand }: Compan
   if (!actions.length) return null;
 
   return (
-    <div className="companion-actions" aria-label="Companion quick actions">
+    <div className="companion-actions companion-action-chips" aria-label="Companion quick actions">
       {actions.map((action) => (
         <button
           type="button"
           key={`${activeSurface}-${action.label}`}
-          className="companion-action-card companion-action-available"
+          className="companion-action-chip"
           onClick={() => onSubmitCommand(action.command)}
         >
-          <span className="companion-action-status">Route</span>
-          <strong>{action.label}</strong>
-          <small>{action.command.trim() || action.command}</small>
+          {action.label}
         </button>
       ))}
     </div>

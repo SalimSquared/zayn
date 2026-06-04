@@ -171,7 +171,6 @@ export function CompanionShell({
         <CompanionPanel
           activeSurface={activeSurface}
           contextSnapshot={contextSnapshot}
-          visualState={visualState}
           command={command}
           result={commandController.result}
           helperCopy={helperCopy()}
