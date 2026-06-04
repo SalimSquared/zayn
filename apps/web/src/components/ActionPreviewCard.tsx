@@ -1,5 +1,6 @@
 import type { ZaynCommandAction } from "../assistant/actionTypes";
 import { isExecutableAction } from "../assistant/actionTypes";
+import { getActionSafetyCopyForClass } from "../assistant/actionRegistry";
 import { ContextSnapshotChips } from "./ContextSnapshotChips";
 import { VoicePlaybackResult } from "./VoicePlaybackResult";
 import type { TtsBenchmarkResponse } from "../types";
@@ -81,6 +82,9 @@ export function ActionPreviewCard({ action, compact = false, onExecute, onCancel
       </div>
 
       <p>{action.description}</p>
+      <small className="action-safety-copy">
+        {getActionSafetyCopyForClass(action.safetyClass)}
+      </small>
       {(action.modelRole || action.voiceProvider || action.fallbackLabel) && (
         <div className="action-capability-row">
           {action.modelRole && <span>Role: {action.modelRole.replace(/_/g, " ")}</span>}

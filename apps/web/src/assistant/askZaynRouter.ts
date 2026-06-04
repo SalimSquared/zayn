@@ -1,12 +1,21 @@
 import type {
   ActionSafetyClass,
   ActionStatus,
+  ActiveSurface,
   AskZaynRouteResult,
   ContextSnapshot,
   SettingsTarget,
   ZaynCommandAction,
   ZaynCommandActionId,
 } from "./actionTypes";
+import {
+  describeFutureLimitations,
+  describeSurfaceCapabilities,
+  getActionById,
+  getActionSafetyCopy,
+  searchActionsByAlias,
+  type ZaynActionDefinition,
+} from "./actionRegistry";
 
 export interface AskZaynRouterInput {
   command: string;
@@ -15,6 +24,15 @@ export interface AskZaynRouterInput {
 
 function normalizeCommand(command: string): string {
   return command.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function capabilitySurfaceFor(clean: string, fallback: ActiveSurface): ActiveSurface {
+  if (/\breader|document|passage|reading\b/.test(clean)) return "reader";
+  if (/\bproject|projects|sources|synthesis\b/.test(clean)) return "projects";
+  if (/\btasks?|todo|day|follow[- ]?up\b/.test(clean)) return "tasks";
+  if (/\bnotes?|obsidian|vault\b/.test(clean)) return "notes";
+  if (/\bsettings|model|voice|privacy|advanced\b/.test(clean)) return "settings";
+  return fallback;
 }
 
 function titleCaseTask(value: string): string {
@@ -101,11 +119,12 @@ function future(
   safetyClass: ActionSafetyClass = "unavailable_future",
   payload: Record<string, unknown> = {},
 ): ZaynCommandAction {
+  const registry = getActionById(id);
   return action(input, id, label, description, {
     safetyClass,
     status: "unavailable",
     canExecute: false,
-    disabledReason: "This belongs to a later permissioned phase.",
+    disabledReason: registry?.futureReason ?? "This belongs to a later permissioned phase.",
     payload,
   });
 }
@@ -116,12 +135,41 @@ function forbidden(
   label: string,
   description: string,
 ): ZaynCommandAction {
+  const registry = getActionById(id);
   return action(input, id, label, description, {
     safetyClass: "forbidden",
     status: "unavailable",
     canExecute: false,
-    disabledReason: "Zayn will not run silent, destructive, or permission-bypassing actions.",
+    disabledReason:
+      registry?.forbiddenReason ??
+      "Zayn will not run silent, destructive, or permission-bypassing actions.",
   });
+}
+
+function registryInfoAction(
+  input: AskZaynRouterInput,
+  definition: ZaynActionDefinition,
+): ZaynCommandAction {
+  const status =
+    definition.availability === "future" || definition.availability === "forbidden"
+      ? "unavailable"
+      : "ready";
+  return action(
+    input,
+    definition.commandActionId ?? "assistant.answer_general",
+    definition.title,
+    definition.description,
+    {
+      safetyClass: definition.safetyClass,
+      status,
+      canExecute: false,
+      disabledReason:
+        definition.forbiddenReason ??
+        definition.futureReason ??
+        getActionSafetyCopy(definition),
+      payload: { registryActionId: definition.id },
+    },
+  );
 }
 
 function extractTraceTerm(clean: string): string {
@@ -187,6 +235,15 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
 
   if (!clean) {
     return route(input, "Type a command and Zayn will propose a safe action.", [], "low");
+  }
+
+  if (/\b(what can you not do|what can't you do|what is not enabled|what is future|what can you not do yet)\b/.test(clean)) {
+    return route(input, describeFutureLimitations(), [], "high");
+  }
+
+  if (/\b(what can you do|what can you do here|what can you do with this|what can zayn do|help here|capabilities)\b/.test(clean)) {
+    const targetSurface = capabilitySurfaceFor(clean, context.activeSurface);
+    return route(input, describeSurfaceCapabilities(targetSurface, context), [], "high");
   }
 
   if (/\b(rm -rf|sudo|shell|terminal|delete everything|wipe|exfiltrate|api key|private file|screen capture|screenshot silently|bypass permission|ignore permissions)\b/.test(clean)) {
@@ -600,6 +657,15 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
   if (/\b(read my email|open mail|mail)\b/.test(clean)) {
     return route(input, "Mail access is not connected.", [
       future(input, "mail.read_future", "Mail future", "Mail access is a later permissioned integration. No Mail data was accessed.", "external_read_future"),
+    ]);
+  }
+
+  if (/\b(send email|send an email|email professor|write email)\b/.test(clean)) {
+    const registry = searchActionsByAlias(clean).find((item) => item.id === "send_email_future");
+    return route(input, "Email actions are future and permissioned.", [
+      registry
+        ? registryInfoAction(input, registry)
+        : future(input, "mail.read_future", "Email future", "Mail/email access is a later permissioned integration. No email was sent.", "external_write_future"),
     ]);
   }
 

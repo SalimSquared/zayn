@@ -1235,6 +1235,11 @@ p {
 .action-preview-card p {
   margin: 0;
 }
+.action-safety-copy {
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .action-preview-badges {
   display: flex;
   flex-wrap: wrap;
