@@ -60,13 +60,14 @@ def _candidate_paths(spec: ProfileSpec) -> list[Path]:
     if explicit:
         candidates.append(Path(explicit).expanduser())
 
+    candidates.append(PROFILE_DIR / spec.filename)
     vault = settings.get("exports", {}).get("obsidian_vault_path", "")
     if vault:
+        # Legacy fallback only. New installs keep private profile files outside
+        # Obsidian so the vault stays a learning space, not an app config store.
         vault_path = Path(vault).expanduser()
         candidates.append(vault_path / "Zayn System" / "Learning Profiles" / spec.filename)
         candidates.append(vault_path / spec.filename)
-
-    candidates.append(PROFILE_DIR / spec.filename)
     candidates.append(REPO_ROOT / spec.filename)
     candidates.append(REPO_ROOT / "docs" / spec.filename)
     candidates.append(REPO_ROOT / "data" / spec.filename)

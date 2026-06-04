@@ -28,8 +28,14 @@ def _candidate_paths() -> list[Path]:
     if explicit:
         candidates.append(Path(explicit).expanduser())
 
+    candidates.extend([
+        CONTEXT_DIR / FILENAME,
+    ])
+
     vault = settings.get("exports", {}).get("obsidian_vault_path", "")
     if vault:
+        # Legacy fallback only. Keep this personal profile outside Obsidian by
+        # default so it does not appear as a random vault note.
         vault_path = Path(vault).expanduser()
         candidates.extend([
             vault_path / "Zayn System" / FILENAME,
@@ -38,7 +44,6 @@ def _candidate_paths() -> list[Path]:
         ])
 
     candidates.extend([
-        CONTEXT_DIR / FILENAME,
         REPO_ROOT / FILENAME,
         REPO_ROOT / "docs" / FILENAME,
         REPO_ROOT / "data" / FILENAME,
