@@ -27,8 +27,6 @@ import { ensureBackendStarted, isDesktopApp } from "./desktop/tauriBackend";
 import { usePlayback } from "./usePlayback";
 import {
   DEFAULT_FILTER_SETTINGS,
-  type AssistantMode,
-  type AskDocumentResponse,
   type AssistantStatusResponse,
   type BackendStatus,
   type CloudParseEstimateResponse,
@@ -49,7 +47,6 @@ import type { Bookmark } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { ReaderView } from "./components/ReaderView";
 import { ReaderWorkspace } from "./components/ReaderWorkspace";
-import { WorkspacePanel } from "./components/WorkspacePanel";
 import { PlaybackBar } from "./components/PlaybackBar";
 import { AppSettingsModal } from "./components/AppSettingsModal";
 import { SettingsPanel } from "./components/SettingsPanel";
@@ -159,14 +156,10 @@ function shouldShowCompanion(
     hasProject: boolean;
   },
 ): boolean {
-  if (surface === "reader") return context.hasDocument || context.hasSelection;
+  if (surface === "reader") return true;
   if (surface === "projects") return context.hasProject;
   if (surface === "tasks" || surface === "notes") return true;
   return false;
-}
-
-function shouldShowAssistantDrawer(surface: AppSurface): boolean {
-  return surface === "reader";
 }
 
 export default function App() {
@@ -197,7 +190,6 @@ export default function App() {
   const [openDocumentTool, setOpenDocumentTool] =
     useState<DocumentTool | null>(null);
   const [notebookTab, setNotebookTab] = useState<NotebookTab>("search");
-  const [isZaynOpen, setIsZaynOpen] = useState(false);
   const [isBriefingOpen, setIsBriefingOpen] = useState(false);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [isLoadingSegments, setIsLoadingSegments] = useState(false);
@@ -356,7 +348,6 @@ export default function App() {
     }));
     setErrorMessage(null);
     setSelectedReaderContext(null);
-    setIsZaynOpen(false);
     setOpenDocumentTool(null);
     setIsLoadingSegments(true);
     setIsAuditing(true);
@@ -509,7 +500,6 @@ export default function App() {
         setDocumentAudit(null);
         setHighlights([]);
         setOpenDocumentTool(null);
-        setIsZaynOpen(false);
       }
       setSuccessMessage(`Removed "${title}" from Zayn.`);
     } catch (error) {
@@ -556,21 +546,6 @@ export default function App() {
       setIsSettingUpDocling(false);
     }
   }, []);
-
-  const handleAsk = useCallback(
-    async (mode: AssistantMode, question: string, conversationId: string) => {
-      if (!selectedDocumentId) return "";
-      const result = await askDocument(selectedDocumentId, {
-        mode,
-        question,
-        conversation_id: conversationId,
-        active_segment_id: playback.activeSegmentId ?? undefined,
-        selected_context: selectedReaderContext ?? undefined,
-      });
-      return result as AskDocumentResponse;
-    },
-    [selectedDocumentId, playback.activeSegmentId, selectedReaderContext],
-  );
 
   const handleFilterSettingsChange = useCallback(
     (nextSettings: FilterSettings) => {
@@ -903,7 +878,6 @@ export default function App() {
     hasSelection: selectedReaderContext !== null,
     hasProject: activeProject !== null,
   });
-  const showAssistantDrawer = shouldShowAssistantDrawer(activeSurface);
 
   return (
     <div className="app-shell">
@@ -936,7 +910,7 @@ export default function App() {
           onOpenCommand={() => setIsCommandOpen(true)}
           onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
           onOpenBriefing={() => setIsBriefingOpen(true)}
-          onOpenZayn={() => setIsZaynOpen(true)}
+          onOpenZayn={() => setActiveView("reader")}
           onImportText={handleOpenTextImport}
           onAskDocumentAction={handleAskZaynDocumentAction}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
@@ -998,7 +972,6 @@ export default function App() {
               setNotebookTab("search");
               setOpenDocumentTool("notebook");
             }}
-            onOpenZayn={() => setIsZaynOpen(true)}
             onEditTextDocument={handleOpenTextEdit}
             onLoadSection={loadSection}
             onPrepareSection={prepareSection}
@@ -1011,21 +984,6 @@ export default function App() {
           />
         </ReaderWorkspace>
       )}
-      {showAssistantDrawer && (
-        <WorkspacePanel
-          documentSelected={selectedDocumentId !== null}
-          documentId={selectedDocumentId}
-          activeSegmentId={playback.activeSegmentId}
-          assistantStatus={assistantStatus}
-          isOpen={isZaynOpen}
-          onOpen={() => setIsZaynOpen(true)}
-          onClose={() => setIsZaynOpen(false)}
-          onAsk={handleAsk}
-          onAssistantAudioPlay={playback.pause}
-          selectedContext={selectedReaderContext}
-          onClearSelection={() => setSelectedReaderContext(null)}
-        />
-      )}
       {showCompanion && (
         <CompanionShell
           activeSurface={activeSurface}
@@ -1036,7 +994,7 @@ export default function App() {
           segments={segments}
           playback={playback}
           assistantStatus={assistantStatus}
-          workspaceOpen={showAssistantDrawer && isZaynOpen}
+          workspaceOpen={false}
           navigateToSurface={(surface) => {
             if (surface === "home") setActiveView("home");
             if (surface === "reader") setActiveView("reader");
@@ -1121,7 +1079,7 @@ export default function App() {
           }}
           onOpenZayn={() => {
             setIsCommandOpen(false);
-            setIsZaynOpen(true);
+            setActiveView("reader");
           }}
           onContinueRecentDocument={() => {
             setIsCommandOpen(false);

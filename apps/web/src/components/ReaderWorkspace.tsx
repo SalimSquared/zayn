@@ -72,7 +72,9 @@ export function ReaderWorkspace({
   children,
 }: ReaderWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const lastDocumentIdRef = useRef<string | null>(selectedDocumentId);
   const [parserMode, setParserMode] = useState<ParserChoice>("auto");
+  const [isPanelExpanded, setIsPanelExpanded] = useState(() => !selectedDocumentId);
   const [pendingDeleteDocumentId, setPendingDeleteDocumentId] = useState<string | null>(null);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [bookmarkError, setBookmarkError] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function ReaderWorkspace({
   const uploadDisabled = isUploading || backendStatus !== "connected";
   const mistralAvailable = parserStatus?.mistral_ocr.available ?? false;
   const recentDocuments = documents.slice(0, 8);
+  const hasActiveDocument = Boolean(selectedDocument);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +107,12 @@ export function ReaderWorkspace({
       cancelled = true;
     };
   }, [backendStatus, selectedDocumentId]);
+
+  useEffect(() => {
+    if (lastDocumentIdRef.current === selectedDocumentId) return;
+    lastDocumentIdRef.current = selectedDocumentId;
+    setIsPanelExpanded(!selectedDocumentId);
+  }, [selectedDocumentId]);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -201,29 +210,82 @@ export function ReaderWorkspace({
   }
 
   return (
-    <main className={`reader-workspace${selectedDocument ? " has-document" : ""}`}>
-      <section className="reader-workspace-panel" aria-label="Reading controls">
-        <div className="reader-workspace-head">
-          <p className="home-kicker">Reader</p>
-          <h1>Reading &amp; Comprehension</h1>
-          <p>Import, clean, listen, explain, and study documents with Zayn.</p>
+    <main
+      className={[
+        "reader-workspace",
+        hasActiveDocument ? "reader-workspace--focused has-document" : "reader-workspace--setup",
+        isPanelExpanded ? "reader-workspace--panel-expanded" : "reader-workspace--panel-collapsed",
+      ].join(" ")}
+    >
+      <section
+        className="reader-workspace-panel reader-sidepanel"
+        aria-label="Reading controls"
+        aria-expanded={isPanelExpanded}
+      >
+        <div className="reader-sidepanel-rail" aria-label="Reader quick controls">
+          <button
+            type="button"
+            className="reader-panel-toggle"
+            onClick={() => setIsPanelExpanded((current) => !current)}
+            aria-label={isPanelExpanded ? "Collapse Reader panel" : "Expand Reader panel"}
+            aria-expanded={isPanelExpanded}
+          >
+            {isPanelExpanded ? "‹" : "›"}
+          </button>
+          <button type="button" onClick={() => setIsPanelExpanded(true)} title="Library">
+            <span>Lib</span>
+          </button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploadDisabled} title="Import PDF">
+            <span>PDF</span>
+          </button>
+          <button type="button" onClick={onImportText} disabled={uploadDisabled} title="Import Text">
+            <span>Text</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsPanelExpanded(true);
+              if (selectedReaderContext) simulateAskCommand("Explain this selected passage.");
+            }}
+            className={selectedReaderContext ? "has-selection" : ""}
+            title={selectedReaderContext ? "Selected passage actions" : "No passage selected"}
+          >
+            <span>Pass</span>
+          </button>
+          <button type="button" onClick={onOpenReadingSetup} disabled={!selectedDocument} title="Reading setup">
+            <span>Set</span>
+          </button>
+          <button type="button" onClick={onOpenBookmarks} title="Saved passages">
+            <span>Save</span>
+          </button>
         </div>
 
-        {askResult && (
-          <article className="reader-workspace-card" role="status" aria-live="polite">
-            <div className="home-card-head">
-              <span>Ask Zayn Action</span>
-              <button type="button" onClick={() => setAskResult(null)}>Close</button>
-            </div>
-            <ActionResultStack
-              result={askResult}
-              onExecute={(action) => void runAskZaynAction(action)}
-              onCancel={(action) => updateAction(action, { status: "unavailable", disabledReason: "Canceled." })}
-            />
-          </article>
-        )}
+        <div className="reader-sidepanel-content">
+          <div className="reader-workspace-head">
+            <p className="home-kicker">Reader</p>
+            <h1>Reading &amp; Comprehension</h1>
+            <p>
+              {hasActiveDocument
+                ? "Library, selected passage, import, and setup stay tucked beside the reading canvas."
+                : "Import, clean, listen, explain, and study documents with Zayn."}
+            </p>
+          </div>
 
-        <article className="reader-workspace-card">
+          {askResult && (
+            <article className="reader-workspace-card" role="status" aria-live="polite">
+              <div className="home-card-head">
+                <span>Ask Zayn Action</span>
+                <button type="button" onClick={() => setAskResult(null)}>Close</button>
+              </div>
+              <ActionResultStack
+                result={askResult}
+                onExecute={(action) => void runAskZaynAction(action)}
+                onCancel={(action) => updateAction(action, { status: "unavailable", disabledReason: "Canceled." })}
+              />
+            </article>
+          )}
+
+          <article className="reader-workspace-card">
           <div className="home-card-head">
             <span>Import</span>
             <small>{isUploading ? "Working" : "PDF or text"}</small>
@@ -242,9 +304,9 @@ export function ReaderWorkspace({
               Import Text
             </button>
           </div>
-          <details className="reader-advanced" style={{ marginTop: "1rem" }}>
+          <details className="reader-advanced">
             <summary>Advanced parser options</summary>
-            <p className="reader-muted" style={{ margin: "0.5rem 0" }}>
+            <p className="reader-muted">
               Auto chooses the safest available parser for this document. Advanced controls are optional.
             </p>
             <label className="reader-field">
@@ -279,9 +341,9 @@ export function ReaderWorkspace({
             hidden
             onChange={handleFileChange}
           />
-        </article>
+          </article>
 
-        <article className="reader-workspace-card">
+          <article className="reader-workspace-card">
           <div className="home-card-head">
             <span>Current Document</span>
             <small>{selectedDocument ? documentMeta(selectedDocument) : "None"}</small>
@@ -308,9 +370,9 @@ export function ReaderWorkspace({
               Summarize document
             </button>
           </div>
-        </article>
+          </article>
 
-        <article className="reader-workspace-card">
+          <article className="reader-workspace-card">
           <div className="home-card-head">
             <span>Selected Passage</span>
             <small>{selectedReaderContext ? `${selectedReaderContext.char_count} chars` : "Reader"}</small>
@@ -340,9 +402,9 @@ export function ReaderWorkspace({
           ) : (
             <p className="reader-muted">Select text in the reader to explain or hear it.</p>
           )}
-        </article>
+          </article>
 
-        <article className="reader-workspace-card reader-library-card">
+          <article className="reader-workspace-card reader-library-card">
           <div className="home-card-head">
             <span>Library</span>
             <small>{documents.length}</small>
@@ -401,9 +463,9 @@ export function ReaderWorkspace({
               })}
             </div>
           )}
-        </article>
+          </article>
 
-        <article className="reader-workspace-card">
+          <article className="reader-workspace-card">
           <div className="home-card-head">
             <span>Saved Passages</span>
             <small>{bookmarks.length ? `${bookmarks.length} recent` : "Reader"}</small>
@@ -436,7 +498,8 @@ export function ReaderWorkspace({
           <button type="button" onClick={onOpenBookmarks}>
             Open saved passages
           </button>
-        </article>
+          </article>
+        </div>
       </section>
 
       <section className="reader-workspace-main" aria-label="Reader canvas">

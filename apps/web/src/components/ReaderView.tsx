@@ -27,7 +27,6 @@ interface ReaderViewProps {
   highlights?: Highlight[];
   onOpenReadingSetup?: () => void;
   onOpenNotebook?: () => void;
-  onOpenZayn?: () => void;
   onEditTextDocument?: () => void;
   onLoadSection?: (section: DocumentSection) => void;
   onPrepareSection?: (section: DocumentSection) => void;
@@ -97,7 +96,6 @@ export function ReaderView({
   highlights = [],
   onOpenReadingSetup,
   onOpenNotebook,
-  onOpenZayn,
   onEditTextDocument,
   onLoadSection,
   onPrepareSection,
@@ -310,29 +308,6 @@ export function ReaderView({
               {prettyTitle(document.original_filename)}
             </h2>
             <div className="reader-tools" aria-label="Document tools">
-              <button
-                type="button"
-                className="reader-tool-btn"
-                onClick={onOpenReadingSetup}
-              >
-                Setup
-              </button>
-              <button
-                type="button"
-                className="reader-tool-btn"
-                onClick={onOpenNotebook}
-              >
-                Notebook
-              </button>
-              {document.source_kind === "text" && onEditTextDocument && (
-                <button
-                  type="button"
-                  className="reader-tool-btn"
-                  onClick={onEditTextDocument}
-                >
-                  Edit Text
-                </button>
-              )}
               {activeSegmentId && onBookmarkSegment && (
                 <button
                   type="button"
@@ -346,13 +321,34 @@ export function ReaderView({
                   Bookmark
                 </button>
               )}
-              <button
-                type="button"
-                className="reader-tool-btn primary"
-                onClick={onOpenZayn}
-              >
-                Zayn
-              </button>
+              <details className="reader-actions-menu">
+                <summary className="reader-tool-btn primary">Document</summary>
+                <div className="reader-actions-popover" role="menu" aria-label="Document actions">
+                  <button type="button" role="menuitem" onClick={onOpenReadingSetup}>
+                    Setup and parser
+                  </button>
+                  <button type="button" role="menuitem" onClick={onOpenNotebook}>
+                    Notebook
+                  </button>
+                  {document.source_kind === "text" && onEditTextDocument && (
+                    <button type="button" role="menuitem" onClick={onEditTextDocument}>
+                      Edit text source
+                    </button>
+                  )}
+                  {activeSegmentId && onBookmarkSegment && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const seg = segments.find((s) => s.id === activeSegmentId);
+                        if (seg) onBookmarkSegment(seg);
+                      }}
+                    >
+                      Bookmark current segment
+                    </button>
+                  )}
+                </div>
+              </details>
             </div>
           </div>
           {isLargeDocument && activeSection && (

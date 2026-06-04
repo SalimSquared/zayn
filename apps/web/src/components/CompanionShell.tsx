@@ -145,7 +145,7 @@ export function CompanionShell({
 
   function helperCopy(): string {
     if (activeSurface === "reader") {
-      return "I can help explain, summarize, read aloud, or prepare a note from this document.";
+      return "I can explain, summarize, read aloud, create note previews, or add follow-ups from this document.";
     }
     if (activeSurface === "projects") {
       return "I can help summarize, trace terms, inspect project state, or prepare note previews.";
