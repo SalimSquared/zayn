@@ -30,6 +30,7 @@ class TaskCreateRequest(BaseModel):
     source_message_ids: list[str] = []
     tags: list[str] = []
     metadata: dict[str, Any] = {}
+    mirror_to_obsidian: bool = False
 
 
 class TaskPatchRequest(BaseModel):
@@ -45,6 +46,7 @@ class TaskPatchRequest(BaseModel):
     source_message_ids: Optional[list[str]] = None
     tags: Optional[list[str]] = None
     metadata: Optional[dict[str, Any]] = None
+    mirror_to_obsidian: Optional[bool] = None
 
 
 class ActionProposalRequest(BaseModel):
@@ -81,6 +83,10 @@ def _mirror_activity() -> None:
         logger.exception("Failed to mirror activity to Obsidian")
 
 
+def _task_payload(payload: TaskCreateRequest | TaskPatchRequest) -> dict[str, Any]:
+    return payload.model_dump(exclude_unset=True, exclude={"mirror_to_obsidian"})
+
+
 @router.get("/tasks")
 def list_tasks(
     status: Optional[str] = None,
@@ -99,9 +105,14 @@ def list_tasks(
     }
 
 
+@router.get("/tasks/summary")
+def get_task_summary() -> dict:
+    return {"status": "ok", "summary": task_store.task_summary()}
+
+
 @router.post("/tasks")
 def create_task(payload: TaskCreateRequest) -> dict:
-    task = task_store.create_task(**payload.model_dump())
+    task = task_store.create_task(**_task_payload(payload))
     activity_store.record_activity(
         event_type="task_created",
         title=f"Task created: {task.get('title')}",
@@ -115,7 +126,8 @@ def create_task(payload: TaskCreateRequest) -> dict:
         metadata={"kind": task.get("kind"), "priority": task.get("priority")},
         status="completed",
     )
-    _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
+    if payload.mirror_to_obsidian:
+        _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
     _mirror_activity()
     return {"status": "ok", "task": task}
 
@@ -130,7 +142,7 @@ def get_task(task_id: str) -> dict:
 
 @router.patch("/tasks/{task_id}")
 def update_task(task_id: str, payload: TaskPatchRequest) -> dict:
-    task = task_store.update_task(task_id, payload.model_dump(exclude_unset=True))
+    task = task_store.update_task(task_id, _task_payload(payload))
     if not task:
         raise HTTPException(status_code=404, detail="Task not found.")
     if task.get("status") == "completed":
@@ -140,9 +152,54 @@ def update_task(task_id: str, payload: TaskPatchRequest) -> dict:
             source={"document_id": task.get("document_id"), "conversation_id": task.get("conversation_id"), "task_id": task.get("id")},
             status="completed",
         )
-    _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
+    if payload.mirror_to_obsidian:
+        _mirror_tasks(task_store.list_tasks(), task.get("document_id"))
     _mirror_activity()
     return {"status": "ok", "task": task}
+
+
+@router.post("/tasks/{task_id}/complete")
+def complete_task(task_id: str) -> dict:
+    task = task_store.complete_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    activity_store.record_activity(
+        event_type="task_completed",
+        title=f"Task completed: {task.get('title')}",
+        source={"document_id": task.get("document_id"), "conversation_id": task.get("conversation_id"), "task_id": task.get("id")},
+        status="completed",
+    )
+    _mirror_activity()
+    return {"status": "ok", "task": task}
+
+
+@router.post("/tasks/{task_id}/reopen")
+def reopen_task(task_id: str) -> dict:
+    task = task_store.reopen_task(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    activity_store.record_activity(
+        event_type="task_created",
+        title=f"Task reopened: {task.get('title')}",
+        source={"document_id": task.get("document_id"), "conversation_id": task.get("conversation_id"), "task_id": task.get("id")},
+        status="completed",
+    )
+    _mirror_activity()
+    return {"status": "ok", "task": task}
+
+
+@router.post("/tasks/clear-completed")
+def clear_completed_tasks() -> dict:
+    archived = task_store.archive_completed_tasks()
+    if archived:
+        activity_store.record_activity(
+            event_type="task_completed",
+            title=f"Archived {len(archived)} completed task{'s' if len(archived) != 1 else ''}",
+            metadata={"archived_count": len(archived)},
+            status="completed",
+        )
+        _mirror_activity()
+    return {"status": "ok", "archived_count": len(archived), "tasks": archived}
 
 
 @router.delete("/tasks/{task_id}")
@@ -254,9 +311,9 @@ def confirm_action(action_id: str) -> dict:
             metadata={"kind": task.get("kind"), "priority": task.get("priority")},
             status="completed",
         )
-    tasks = task_store.list_tasks()
     document_id = (action.get("source") or {}).get("document_id") or (action.get("payload") or {}).get("document_id")
-    _mirror_tasks(tasks, document_id)
+    if (action.get("payload") or {}).get("mirror_to_obsidian"):
+        _mirror_tasks(task_store.list_tasks(), document_id)
     _mirror_activity()
     return {"status": "ok", "action": completed, "result": result}
 

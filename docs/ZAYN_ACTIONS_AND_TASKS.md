@@ -67,10 +67,10 @@ immediately.
 
 ## Obsidian Mirroring
 
-If Obsidian writing is enabled, Zayn mirrors tasks to:
+Local tasks live in App Support by default. If the advanced task mirror is
+explicitly enabled in Settings, Zayn mirrors tasks to:
 
 ```text
-{Obsidian Vault}/Zayn System/Tasks.md
 {Obsidian Vault}/Documents/{Document}/Tasks.md
 ```
 

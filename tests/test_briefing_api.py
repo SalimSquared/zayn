@@ -59,7 +59,7 @@ def main() -> int:
         check("briefing save returns 200", save_resp.status_code == 200)
         saved_path = Path(save_resp.json()["obsidian_path"])
         check("briefing markdown written", saved_path.exists())
-        check("briefing saved under Zayn System", "Zayn System" in str(saved_path))
+        check("briefing saved under Assistant folder", "Assistant" in str(saved_path))
         check("obsidian search returns 200", search_resp.status_code == 200)
         check("obsidian search found result", len(search_resp.json()["results"]) == 1)
 

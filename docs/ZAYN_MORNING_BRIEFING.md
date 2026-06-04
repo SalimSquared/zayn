@@ -69,7 +69,7 @@ the normal TTS configuration error.
 When Obsidian writing is enabled, saved briefings go to:
 
 ```text
-{Obsidian Vault}/Zayn System/Briefings/YYYY-MM-DD Morning Briefing.md
+{Obsidian Vault}/Assistant/Briefings/YYYY-MM-DD Morning Briefing.md
 ```
 
 The file contains frontmatter:

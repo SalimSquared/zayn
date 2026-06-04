@@ -19,7 +19,7 @@ from engine.paths import DATA_DIR
 TASKS_DIR = DATA_DIR / "tasks"
 TASKS_PATH = TASKS_DIR / "tasks.json"
 
-TASK_STATUSES = {"open", "in_progress", "completed", "canceled"}
+TASK_STATUSES = {"open", "in_progress", "completed", "canceled", "archived"}
 TASK_PRIORITIES = {"low", "normal", "high"}
 TASK_KINDS = {"task", "follow_up"}
 
@@ -95,6 +95,58 @@ def list_tasks(
         normalized_kind = _normalize_kind(kind)
         tasks = [item for item in tasks if item.get("kind") == normalized_kind]
     return tasks
+
+
+def task_summary() -> dict[str, Any]:
+    today = datetime.now(timezone.utc).date()
+    tasks = _all_tasks()
+    open_tasks = [item for item in tasks if item.get("status") in {"open", "in_progress"}]
+    completed = [item for item in tasks if item.get("status") == "completed"]
+    archived = [item for item in tasks if item.get("status") == "archived"]
+    due_today: list[dict[str, Any]] = []
+    overdue: list[dict[str, Any]] = []
+    upcoming: list[dict[str, Any]] = []
+
+    for task in open_tasks:
+        due_raw = task.get("due_date")
+        if not due_raw:
+            continue
+        try:
+            due = datetime.fromisoformat(str(due_raw).replace("Z", "+00:00")).date()
+        except ValueError:
+            try:
+                due = datetime.strptime(str(due_raw), "%Y-%m-%d").date()
+            except ValueError:
+                continue
+        if due < today:
+            overdue.append(task)
+        elif due == today:
+            due_today.append(task)
+        else:
+            upcoming.append(task)
+
+    next_tasks = sorted(
+        open_tasks,
+        key=lambda item: (
+            0 if item.get("priority") == "high" else 1 if item.get("priority") == "normal" else 2,
+            item.get("due_date") or "9999-12-31",
+            item.get("updated_at") or "",
+        ),
+    )[:5]
+
+    return {
+        "total": len(tasks),
+        "open": len(open_tasks),
+        "completed": len(completed),
+        "archived": len(archived),
+        "due_today": len(due_today),
+        "overdue": len(overdue),
+        "upcoming": len(upcoming),
+        "high_priority_open": len([task for task in open_tasks if task.get("priority") == "high"]),
+        "next_tasks": next_tasks,
+        "due_today_tasks": due_today[:8],
+        "overdue_tasks": overdue[:8],
+    }
 
 
 def get_task(task_id: str) -> dict[str, Any] | None:
@@ -187,3 +239,16 @@ def delete_task(task_id: str) -> bool:
 
 def complete_task(task_id: str) -> dict[str, Any] | None:
     return update_task(task_id, {"status": "completed"})
+
+
+def reopen_task(task_id: str) -> dict[str, Any] | None:
+    return update_task(task_id, {"status": "open"})
+
+
+def archive_completed_tasks() -> list[dict[str, Any]]:
+    archived: list[dict[str, Any]] = []
+    for task in list_tasks(status="completed"):
+        updated = update_task(task["id"], {"status": "archived"})
+        if updated:
+            archived.append(updated)
+    return archived
