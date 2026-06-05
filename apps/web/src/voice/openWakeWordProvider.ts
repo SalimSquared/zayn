@@ -4,6 +4,7 @@ import {
   resumeOpenWakeWordProvider,
   startOpenWakeWordProvider,
   stopOpenWakeWordProvider,
+  showMainWindow,
 } from "../api/client";
 import type { WakeProvider, WakeProviderOptions, WakeProviderStatus } from "./voicePresenceTypes";
 
@@ -76,7 +77,9 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
         const status = await getOpenWakeWordStatus();
         
         if (status.status === "detected") {
-          // Detected!
+          // Detected! Focus the app if hidden
+          showMainWindow().catch(console.error);
+          
           this.updateStatus("detected");
           this.options?.onDetected({
             phrase: status.model_label || this.options.phrase,

@@ -33,6 +33,11 @@ interface CompanionPanelProps {
     bargeInMode?: "off" | "stop_button_only" | "planned";
     isSpeaking?: boolean;
     memory?: ConversationMemory | null;
+    globalWake?: {
+      enabled: boolean;
+      paused: boolean;
+      keepAlive: boolean;
+    };
   } | null;
   handsFreeReview?: {
     enabled: boolean;
@@ -161,6 +166,16 @@ export function CompanionPanel({
                 <div className="memory-item">
                   <span className="memory-label">Target</span>
                   <span className="memory-value">Refers to "{conversation.memory.unresolvedFollowUpTarget}"</span>
+                </div>
+              )}
+              {conversation.globalWake && (
+                <div className="memory-item">
+                  <span className="memory-label">Global</span>
+                  <span className="memory-value">
+                    {conversation.globalWake.enabled 
+                      ? (conversation.globalWake.paused ? "Background Wake Paused" : "Global Wake Active · No buffering")
+                      : "Background Wake Off"}
+                  </span>
                 </div>
               )}
             </div>

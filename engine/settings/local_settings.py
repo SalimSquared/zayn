@@ -125,7 +125,14 @@ DEFAULT_SETTINGS = {
         "store_transcript_previews": True,
         "store_full_voice_transcripts": False,
         "local_wake_detection_enabled": False,
-        "global_wake_enabled": False,
+        "global_wake": {
+            "enabled": False,
+            "pause_when_speaking": True,
+            "keep_app_alive_in_menu_bar": False,
+            "show_menu_bar_status": True,
+            "start_at_login": False,
+            "no_command_buffering": True
+        },
         "conversation_mode": {
             "enabled": True,
             "default_mode": "single_turn",
@@ -321,7 +328,10 @@ def get_settings() -> Dict[str, Any]:
             "store_transcript_previews": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_TRANSCRIPT_PREVIEWS"),
             "store_full_voice_transcripts": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_FULL_TRANSCRIPTS"),
             "local_wake_detection_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_LOCAL_WAKE_ENABLED"),
-            "global_wake_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_GLOBAL_WAKE_ENABLED"),
+        },
+        "voice_presence.global_wake": {
+            "enabled": os.environ.get("ZAYN_VOICE_PRESENCE_GLOBAL_WAKE_ENABLED"),
+            "keep_app_alive_in_menu_bar": os.environ.get("ZAYN_VOICE_PRESENCE_KEEP_APP_ALIVE"),
         },
         "voice_presence.conversation_mode": {
             "enabled": os.environ.get("ZAYN_CONVERSATION_MODE_ENABLED"),
@@ -389,7 +399,8 @@ def get_settings() -> Dict[str, Any]:
                     or (section == "mistral_ocr" and k == "enabled")
                     or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
                     or (section == "voice_input" and k in {"openai_transcription_prompt_enabled", "voice_transcription_store_audio", "voice_transcription_show_provider_badge"})
-                    or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled", "global_wake_enabled"})
+                    or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled"})
+                    or (section == "voice_presence.global_wake" and k in {"enabled", "pause_when_speaking", "keep_app_alive_in_menu_bar", "show_menu_bar_status", "start_at_login", "no_command_buffering"})
                     or section == "apple_integrations"
                 ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}

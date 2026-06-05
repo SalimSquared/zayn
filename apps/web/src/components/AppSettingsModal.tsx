@@ -52,6 +52,7 @@ import {
   startOpenWakeWordCalibration,
   resetOpenWakeWordCalibration,
   stopOpenWakeWordProvider,
+  setGlobalWakeEnabled,
 } from "../api/client";
 import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
@@ -1044,7 +1045,14 @@ export function AppSettingsModal({
                             store_transcript_previews: true,
                             store_full_voice_transcripts: false,
                             local_wake_detection_enabled: false,
-                            global_wake_enabled: false,
+                            global_wake: {
+                              enabled: false,
+                              pause_when_speaking: true,
+                              keep_app_alive_in_menu_bar: false,
+                              show_menu_bar_status: true,
+                              start_at_login: false,
+                              no_command_buffering: true
+                            },
                             conversation_mode: {
                               enabled: true,
                               default_mode: "single_turn",
@@ -1531,7 +1539,14 @@ export function AppSettingsModal({
                             store_transcript_previews: true,
                             store_full_voice_transcripts: false,
                             local_wake_detection_enabled: false,
-                            global_wake_enabled: false,
+                            global_wake: {
+                              enabled: false,
+                              pause_when_speaking: true,
+                              keep_app_alive_in_menu_bar: false,
+                              show_menu_bar_status: true,
+                              start_at_login: false,
+                              no_command_buffering: true
+                            },
                           };
                           setSettings({
                             ...settings,
@@ -1794,6 +1809,54 @@ export function AppSettingsModal({
                   />
                   <span>Enable conversational study mode (Interactive quizzes)</span>
                 </label>
+
+                <div className="settings-section-divider" />
+                <strong>Global Wake / Menu Bar (GW-2)</strong>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.global_wake?.enabled ?? false}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      const enabled = e.target.checked;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          global_wake: {
+                            ...(vp.global_wake || {} as any),
+                            enabled,
+                          },
+                        },
+                      });
+                      setGlobalWakeEnabled(enabled).catch(console.error);
+                    }}
+                  />
+                  <span>Enable background wake word detection</span>
+                </label>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.global_wake?.keep_app_alive_in_menu_bar ?? false}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          global_wake: {
+                            ...(vp.global_wake || {} as any),
+                            keep_app_alive_in_menu_bar: e.target.checked,
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Keep Zayn running in menu bar when window closes</span>
+                </label>
+                <div className="settings-hint" style={{ fontSize: "11px", color: "var(--text-dim)", marginTop: "4px" }}>
+                  Wake detection stays local. Zayn does not record your command until the app is visible.
+                </div>
 
                 <div className="settings-section-divider" />
                 <strong>Hands-Free Read-Only</strong>

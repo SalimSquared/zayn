@@ -1493,7 +1493,14 @@ export interface LocalSettings {
     store_transcript_previews: boolean;
     store_full_voice_transcripts: boolean;
     local_wake_detection_enabled: boolean;
-    global_wake_enabled: boolean;
+    global_wake?: {
+      enabled: boolean;
+      pause_when_speaking: boolean;
+      keep_app_alive_in_menu_bar: boolean;
+      show_menu_bar_status: boolean;
+      start_at_login: boolean;
+      no_command_buffering: boolean;
+    };
     conversation_mode?: {
       enabled: boolean;
       default_mode: "single_turn" | "conversation";

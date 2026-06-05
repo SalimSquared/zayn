@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus } from "../api/client";
+import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus, setGlobalWakeEnabled } from "../api/client";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
 import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
@@ -101,6 +101,13 @@ export function CompanionShell({
   useEffect(() => {
     wakePresence.conversation.updateStudySession(studyMode.state.isActive ? studyMode.state : null);
   }, [studyMode.state, wakePresence.conversation]);
+
+  // Sync global wake state to Rust (for close-to-hide)
+  useEffect(() => {
+    if (settings?.voice_presence?.global_wake) {
+      setGlobalWakeEnabled(settings.voice_presence.global_wake.enabled).catch(console.error);
+    }
+  }, [settings?.voice_presence?.global_wake?.enabled]);
 
   // Handle spoken study feedback
   useEffect(() => {
@@ -532,6 +539,11 @@ export function CompanionShell({
             bargeInMode: settings?.voice_presence?.conversation_mode?.barge_in_mode ?? "stop_button_only",
             isSpeaking: wakePresence.speech.isSpeaking || wakePresence.state === "result_speaking" || wakePresence.state === "speaking",
             memory: wakePresence.conversation.buildConversationMemory(),
+            globalWake: {
+              enabled: settings?.voice_presence?.global_wake?.enabled ?? false,
+              paused: wakePresence.state === "paused",
+              keepAlive: settings?.voice_presence?.global_wake?.keep_app_alive_in_menu_bar ?? false,
+            }
           } : null}
           onEndConversation={() => endConversationFromVoice("user_said_stop")}
           onPauseConversation={wakePresence.pauseConversation}

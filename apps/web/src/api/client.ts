@@ -116,8 +116,33 @@ import type {
   ProjectToolResponse,
   ZaynProject,
 } from "../types";
+import { invoke } from "@tauri-apps/api/core";
 
 const API_BASE = "http://127.0.0.1:8765";
+
+export async function showMainWindow(): Promise<void> {
+  try {
+    await invoke("show_main_window");
+  } catch (err) {
+    console.error("Failed to show main window", err);
+  }
+}
+
+export async function hideMainWindow(): Promise<void> {
+  try {
+    await invoke("hide_main_window");
+  } catch (err) {
+    console.error("Failed to hide main window", err);
+  }
+}
+
+export async function setGlobalWakeEnabled(enabled: boolean): Promise<void> {
+  try {
+    await invoke("set_global_wake_enabled", { enabled });
+  } catch (err) {
+    console.error("Failed to set global wake enabled", err);
+  }
+}
 
 export class ApiError extends Error {
   detail: unknown;

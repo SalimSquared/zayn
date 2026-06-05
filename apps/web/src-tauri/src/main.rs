@@ -7,18 +7,124 @@
 
 mod backend;
 
-use tauri::Manager;
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Manager,
+};
+use std::sync::Mutex;
+
+#[derive(Default)]
+struct GlobalWakeState {
+    enabled: Mutex<bool>,
+}
+
+#[tauri::command]
+fn show_main_window(handle: tauri::AppHandle) {
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+fn hide_main_window(handle: tauri::AppHandle) {
+    if let Some(window) = handle.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
+#[tauri::command]
+fn set_global_wake_enabled(state: tauri::State<'_, GlobalWakeState>, enabled: bool) {
+    if let Ok(mut guard) = state.enabled.lock() {
+        *guard = enabled;
+        println!("[Zayn] Global wake state updated in Rust: {}", enabled);
+    }
+}
 
 fn main() {
     tauri::Builder::default()
         .manage(backend::BackendManager::default())
-        .invoke_handler(tauri::generate_handler![backend::ensure_backend_started])
+        .manage(GlobalWakeState::default())
+        .invoke_handler(tauri::generate_handler![
+            backend::ensure_backend_started,
+            show_main_window,
+            hide_main_window,
+            set_global_wake_enabled,
+        ])
+        .setup(|app| {
+            let quit_i = MenuItem::with_id(app, "quit", "Quit Zayn", true, None::<&str>)?;
+            let show_i = MenuItem::with_id(app, "show", "Show Zayn", true, None::<&str>)?;
+            let hide_i = MenuItem::with_id(app, "hide", "Hide Window", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &hide_i, &quit_i])?;
+
+            let _tray = TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .menu(&menu)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "quit" => {
+                        app.exit(0);
+                    }
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    "hide" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("error while building the Zayn desktop app")
         .run(|app_handle, event| {
-            // When the app exits, stop the backend — but only if we launched it.
-            if let tauri::RunEvent::Exit = event {
-                backend::shutdown(&app_handle.state::<backend::BackendManager>());
+            match event {
+                tauri::RunEvent::Exit => {
+                    backend::shutdown(&app_handle.state::<backend::BackendManager>());
+                }
+                tauri::RunEvent::WindowEvent {
+                    label,
+                    event: tauri::WindowEvent::CloseRequested { api, .. },
+                    ..
+                } => {
+                    if label == "main" {
+                        let state = app_handle.state::<GlobalWakeState>();
+                        let enabled = if let Ok(guard) = state.enabled.lock() {
+                            *guard
+                        } else {
+                            false
+                        };
+
+                        if enabled {
+                            if let Some(window) = app_handle.get_webview_window("main") {
+                                let _ = window.hide();
+                            }
+                            api.prevent_close();
+                        }
+                    }
+                }
+                _ => {}
             }
         });
 }
