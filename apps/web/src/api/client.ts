@@ -755,6 +755,16 @@ export function getWakeStatus(): Promise<WakeStatusResponse> {
   return request<WakeStatusResponse>("/voice/wake/status");
 }
 
+export interface PorcupineCredentials {
+  access_key: string;
+  keyword_model_filename: string;
+  sensitivity: number;
+}
+
+export function getPorcupineCredentials(): Promise<PorcupineCredentials> {
+  return request<PorcupineCredentials>("/voice/wake/porcupine-credentials");
+}
+
 export function updatePicovoiceKey(accessKey: string): Promise<{ status: string }> {
   const form = new FormData();
   form.append("access_key", accessKey);

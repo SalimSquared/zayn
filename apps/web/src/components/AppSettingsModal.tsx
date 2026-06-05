@@ -1205,6 +1205,66 @@ export function AppSettingsModal({
                         Upload your "Hey Zayn" .ppn model file for Web.
                       </div>
                     </label>
+
+                    <label className="settings-field">
+                      <span className="field-label">Sensitivity ({settings.voice_presence?.porcupine?.sensitivity ?? 0.5})</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.1"
+                        className="field"
+                        style={{ padding: 0 }}
+                        value={settings.voice_presence?.porcupine?.sensitivity ?? 0.5}
+                        onChange={(e) => {
+                          const vp = settings.voice_presence || {
+                            enabled: false,
+                            mode: "push_to_talk",
+                            wake_provider: "manual_test",
+                            wake_phrase: "Hey Zayn",
+                            greeting_style: "casual",
+                            spoken_acknowledgements_enabled: true,
+                            spoken_progress_enabled: true,
+                            followup_listening_enabled: true,
+                            transcript_preview_required: true,
+                            store_audio: false,
+                            store_transcript_previews: true,
+                            store_full_voice_transcripts: false,
+                            local_wake_detection_enabled: false,
+                            global_wake_enabled: false,
+                          };
+                          setSettings({
+                            ...settings,
+                            voice_presence: {
+                              ...vp,
+                              porcupine: {
+                                ...(vp.porcupine || {
+                                  access_key: "",
+                                  keyword_model_path: "",
+                                  keyword_model_label: "",
+                                  keyword_model_configured: false,
+                                  access_key_configured: false,
+                                  sensitivity: 0.5
+                                }),
+                                sensitivity: parseFloat(e.target.value)
+                              }
+                            }
+                          });
+                        }}
+                      />
+                      <div className="field-hint">
+                        Higher values make it easier to trigger but may cause false positives.
+                      </div>
+                    </label>
+                  </div>
+
+                  <div className="provider-status-row" style={{ marginTop: "1rem" }}>
+                    <span>Provider Status:</span>
+                    {settings.voice_presence.porcupine?.access_key_configured && settings.voice_presence.porcupine?.keyword_model_configured ? (
+                      <span className="status-badge status-ready">Ready to listen</span>
+                    ) : (
+                      <span className="status-badge status-warning">Setup required</span>
+                    )}
                   </div>
                 </div>
               )}

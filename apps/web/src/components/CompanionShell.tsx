@@ -297,8 +297,13 @@ export function CompanionShell({
     if (state === "followup_endpoint_waiting") return "Finishing...";
     if (state === "transcribing" || state === "followup_transcribing") return "Transcribing...";
     if (state === "transcript_ready" || state === "followup_preview") return "Check transcript";
-    if (state === "error" || state === "unavailable") return "Voice capture issue";
-    if (wakePresence.isListening) return "Waiting for Hey Zayn";
+    if (state === "error") return "Voice capture issue";
+    if (state === "unavailable") return "Wake engine needs setup";
+    if (wakePresence.isListening) {
+      return settings?.voice_presence?.wake_provider === "manual_test"
+        ? "Manual wake trigger active"
+        : `Listening for "${settings?.voice_presence?.wake_phrase || "Hey Zayn"}"`;
+    }
     if (isOpen) return "Companion open";
     if (document) return "Use current context";
     return "Companion";

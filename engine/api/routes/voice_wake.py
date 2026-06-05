@@ -14,6 +14,26 @@ from engine.settings.local_settings import get_settings, save_settings_file
 router = APIRouter(tags=["voice"])
 
 
+@router.get("/voice/wake/porcupine-credentials")
+def porcupine_credentials() -> dict:
+    """Return AccessKey and model URL for Porcupine Web (local only)."""
+    settings = get_settings()
+    voice_presence = settings.get("voice_presence", {})
+    porcupine = voice_presence.get("porcupine", {})
+    
+    access_key = porcupine.get("access_key", "")
+    model_path = porcupine.get("keyword_model_path", "")
+    
+    if not access_key or not model_path:
+        raise HTTPException(status_code=400, detail="Porcupine is not fully configured.")
+        
+    return {
+        "access_key": access_key,
+        "keyword_model_filename": model_path,
+        "sensitivity": porcupine.get("sensitivity", 0.5)
+    }
+
+
 @router.get("/voice/wake/status")
 def wake_status() -> dict:
     """Return configured wake word provider status."""

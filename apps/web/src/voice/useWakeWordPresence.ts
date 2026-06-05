@@ -223,7 +223,7 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
     state,
     setState, // Allow external override
     isListening: state === "wake_listening",
-    isUnavailable: provider.kind === "manual_test",
+    isUnavailable: state === "unavailable" || (provider.kind === "manual_test" && mode === "in_app_wake"),
     lastGreeting,
     lastResultContext,
     audioBlob: commandCapture.audioBlob,
@@ -234,7 +234,13 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
     stopWakeListening,
     resetToListening,
     speakActionResult,
-    testWake: () => provider.triggerWake?.()
+    testWake: () => {
+      if (provider.triggerWake) {
+        provider.triggerWake();
+      } else {
+        console.warn("Current wake provider does not support manual triggering.");
+      }
+    }
   };
 }
 
