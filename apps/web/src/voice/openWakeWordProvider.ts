@@ -1,4 +1,10 @@
-import { startOpenWakeWordProvider, stopOpenWakeWordProvider } from "../api/client";
+import {
+  getOpenWakeWordStatus,
+  pauseOpenWakeWordProvider,
+  resumeOpenWakeWordProvider,
+  startOpenWakeWordProvider,
+  stopOpenWakeWordProvider,
+} from "../api/client";
 import type { WakeProvider, WakeProviderOptions, WakeProviderStatus } from "./voicePresenceTypes";
 
 export class OpenWakeWordLocalProvider implements WakeProvider {
@@ -6,6 +12,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   kind = "local_python" as const;
 
   private options?: WakeProviderOptions;
+  private pollId: number | null = null;
 
   async start(options: WakeProviderOptions): Promise<void> {
     this.options = options;
@@ -15,6 +22,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
       const result = await startOpenWakeWordProvider();
       if (result.status === "listening") {
         this.updateStatus("listening");
+        this.startPolling();
         return;
       }
       this.updateStatus("unavailable");
@@ -25,6 +33,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   }
 
   async stop(): Promise<void> {
+    this.stopPolling();
     try {
       await stopOpenWakeWordProvider();
     } finally {
@@ -34,14 +43,61 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   }
 
   async pause(): Promise<void> {
-    this.updateStatus("paused");
+    this.stopPolling();
+    try {
+      await pauseOpenWakeWordProvider();
+    } finally {
+      this.updateStatus("paused");
+    }
   }
 
   async resume(): Promise<void> {
-    this.updateStatus("unavailable");
+    try {
+      const result = await resumeOpenWakeWordProvider();
+      if (result.status === "listening") {
+        this.updateStatus("listening");
+        this.startPolling();
+        return;
+      }
+      this.updateStatus("unavailable");
+    } catch {
+      this.updateStatus("error");
+    }
   }
 
   private updateStatus(status: WakeProviderStatus) {
     this.options?.onStatus?.(status);
+  }
+
+  private startPolling() {
+    this.stopPolling();
+    this.pollId = window.setInterval(async () => {
+      try {
+        const status = await getOpenWakeWordStatus();
+        if (status.status === "detected" || status.listening === false && status.last_detection_at) {
+          this.stopPolling();
+          this.updateStatus("detected");
+          this.options?.onDetected({
+            phrase: this.options.phrase,
+            at: status.last_detection_at || new Date().toISOString(),
+          });
+        } else if (status.listening) {
+          this.updateStatus("listening");
+        } else if (!status.ready) {
+          this.stopPolling();
+          this.updateStatus("unavailable");
+        }
+      } catch {
+        this.stopPolling();
+        this.updateStatus("error");
+      }
+    }, 500);
+  }
+
+  private stopPolling() {
+    if (this.pollId !== null) {
+      window.clearInterval(this.pollId);
+      this.pollId = null;
+    }
   }
 }

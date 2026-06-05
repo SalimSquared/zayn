@@ -1142,7 +1142,7 @@ export function AppSettingsModal({
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
                   <strong>openWakeWord Local Prototype</strong>
                   <p className="settings-help">
-                    Local/open wake path. V-7C adds the provider shell and readiness checks; it does not fake wake detections.
+                    Local/open wake path. V-7D checks bundled Python dependencies, local audio, and model readiness; it does not fake wake detections.
                   </p>
                   <div className="provider-status-row" style={{ marginTop: "0.75rem" }}>
                     <span>Provider Status:</span>
@@ -1164,8 +1164,26 @@ export function AppSettingsModal({
                       ))}
                     </div>
                   )}
+                  {wakeStatus?.openwakeword && (
+                    <div className="settings-mini-grid" style={{ marginTop: "0.75rem" }}>
+                      <span>Audio: {wakeStatus.openwakeword.audio_status || "unknown"}</span>
+                      <span>
+                        Runtime models: {wakeStatus.openwakeword.runtime_models_configured ? "installed" : "missing"}
+                      </span>
+                      <span>
+                        Wake model: {wakeStatus.openwakeword.model_configured ? wakeStatus.openwakeword.model_label || "configured" : "missing"}
+                      </span>
+                      <span>Threshold: {wakeStatus.openwakeword.threshold ?? 0.5}</span>
+                    </div>
+                  )}
+                  {wakeStatus?.openwakeword?.audio_devices?.length ? (
+                    <p className="field-hint">
+                      Local input available: {wakeStatus.openwakeword.audio_devices.slice(0, 2).map((device) => device.name).join(", ")}
+                      {wakeStatus.openwakeword.audio_devices.length > 2 ? "…" : ""}
+                    </p>
+                  ) : null}
                   <p className="field-hint">
-                    Models should live in Zayn App Support as user-provided .onnx files. Do not commit model files.
+                    Models should live in Zayn App Support as user-provided .onnx files. A real Hey Zayn model is still required; default/demo models are not claimed as Hey Zayn.
                   </p>
                 </div>
               )}

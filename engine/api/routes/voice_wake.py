@@ -84,10 +84,32 @@ def start_openwakeword() -> dict:
     return openwakeword_provider.start(config)
 
 
+@router.get("/voice/wake/openwakeword/status")
+def openwakeword_status() -> dict:
+    """Return detailed local openWakeWord provider status."""
+    settings = get_settings()
+    config = settings.get("voice_presence", {}).get("openwakeword", {})
+    return openwakeword_provider.get_status(config).model_dump()
+
+
 @router.post("/voice/wake/openwakeword/stop")
 def stop_openwakeword() -> dict:
     """Stop the local openWakeWord provider."""
     return openwakeword_provider.stop()
+
+
+@router.post("/voice/wake/openwakeword/pause")
+def pause_openwakeword() -> dict:
+    """Pause the local openWakeWord provider."""
+    return openwakeword_provider.pause()
+
+
+@router.post("/voice/wake/openwakeword/resume")
+def resume_openwakeword() -> dict:
+    """Resume the local openWakeWord provider if setup is ready."""
+    settings = get_settings()
+    config = settings.get("voice_presence", {}).get("openwakeword", {})
+    return openwakeword_provider.resume(config)
 
 
 @router.post("/voice/wake/picovoice-key")

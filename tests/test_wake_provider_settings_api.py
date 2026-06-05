@@ -68,15 +68,46 @@ def test_wake_status_lists_provider_pivot():
     assert body["providers"]["porcupine_web"]["status"] in {"ready", "setup_required"}
     assert body["providers"]["openwakeword_local"]["status"] in {
         "ready",
+        "audio_unavailable",
         "dependency_missing",
         "model_missing",
+        "runtime_model_missing",
     }
     assert body["providers"]["sherpa_onnx_future"]["status"] == "future"
     assert "access_key" not in body["porcupine"]
     print("test_wake_status_lists_provider_pivot passed")
+
+def test_openwakeword_routes_are_safe_without_worker():
+    from fastapi.testclient import TestClient
+    from engine.api.main import app
+
+    client = TestClient(app)
+    status_resp = client.get("/voice/wake/openwakeword/status")
+    assert status_resp.status_code == 200
+    status_body = status_resp.json()
+    assert status_body["status"] in {
+        "ready",
+        "audio_unavailable",
+        "dependency_missing",
+        "model_missing",
+        "runtime_model_missing",
+    }
+    assert "access_key" not in json.dumps(status_body).lower()
+
+    for route in [
+        "/voice/wake/openwakeword/start",
+        "/voice/wake/openwakeword/pause",
+        "/voice/wake/openwakeword/resume",
+        "/voice/wake/openwakeword/stop",
+    ]:
+        resp = client.post(route)
+        assert resp.status_code == 200
+        assert "access_key" not in resp.text.lower()
+    print("test_openwakeword_routes_are_safe_without_worker passed")
 
 if __name__ == "__main__":
     test_wake_provider_settings_defaults()
     test_model_store_basics()
     test_invalid_model_extension()
     test_wake_status_lists_provider_pivot()
+    test_openwakeword_routes_are_safe_without_worker()

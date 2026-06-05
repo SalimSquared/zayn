@@ -757,8 +757,15 @@ export interface WakeStatusResponse {
     ready: boolean;
     message: string;
     dependency_status?: Record<string, boolean>;
+    audio_status?: string;
+    audio_devices?: WakeAudioDevice[];
     model_configured?: boolean;
+    runtime_models_configured?: boolean;
     model_label?: string;
+    threshold?: number;
+    listening?: boolean;
+    last_detection_at?: string;
+    last_error?: string;
   }>;
   porcupine: {
     access_key_configured: boolean;
@@ -770,8 +777,15 @@ export interface WakeStatusResponse {
     status: string;
     ready: boolean;
     dependency_status: Record<string, boolean>;
+    audio_status: string;
+    audio_devices: WakeAudioDevice[];
     model_configured: boolean;
+    runtime_models_configured: boolean;
     model_label: string;
+    threshold: number;
+    listening: boolean;
+    last_detection_at: string;
+    last_error: string;
     message: string;
   };
   available_models: Array<{
@@ -781,8 +795,20 @@ export interface WakeStatusResponse {
   }>;
 }
 
+export interface WakeAudioDevice {
+  index: number;
+  name: string;
+  hostapi: number;
+  max_input_channels: number;
+  default_samplerate: number;
+}
+
 export function getWakeStatus(): Promise<WakeStatusResponse> {
   return request<WakeStatusResponse>("/voice/wake/status");
+}
+
+export function getOpenWakeWordStatus(): Promise<NonNullable<WakeStatusResponse["openwakeword"]>> {
+  return request<NonNullable<WakeStatusResponse["openwakeword"]>>("/voice/wake/openwakeword/status");
 }
 
 export function startOpenWakeWordProvider(): Promise<{
@@ -801,6 +827,24 @@ export function stopOpenWakeWordProvider(): Promise<{
   message: string;
 }> {
   return request("/voice/wake/openwakeword/stop", { method: "POST" });
+}
+
+export function pauseOpenWakeWordProvider(): Promise<{
+  status: string;
+  ready: boolean;
+  listening?: boolean;
+  message: string;
+}> {
+  return request("/voice/wake/openwakeword/pause", { method: "POST" });
+}
+
+export function resumeOpenWakeWordProvider(): Promise<{
+  status: string;
+  ready: boolean;
+  listening?: boolean;
+  message: string;
+}> {
+  return request("/voice/wake/openwakeword/resume", { method: "POST" });
 }
 
 export interface PorcupineCredentials {
