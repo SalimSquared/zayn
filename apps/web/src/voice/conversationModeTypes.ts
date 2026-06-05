@@ -62,6 +62,9 @@ export interface ConversationContextSummary {
   lastActionId?: string;
   lastPlanId?: string;
   lastSpokenSummary?: string;
+  lastReadPassage?: string;
+  currentSegmentId?: string | null;
+  playbackState?: "playing" | "paused" | "stopped";
 }
 
 export interface ConversationSession {
@@ -87,6 +90,7 @@ export interface ConversationMemory {
   lastSafetyDecision?: string;
   activeProjectId?: string | null;
   activeDocumentId?: string | null;
+  lastReadPassage?: string;
   unresolvedFollowUpTarget?: string; // e.g. "that", "it"
   turnHistory: Array<{
     user: string;

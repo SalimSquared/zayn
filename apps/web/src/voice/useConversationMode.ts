@@ -208,6 +208,11 @@ export function useConversationMode(settings: LocalSettings | null) {
           lastPlanId: action.planId ?? undefined,
           lastResultSummary: (action.resultSummary || action.label).slice(0, 220),
           lastSpokenSummary: (action.resultSummary || action.label).slice(0, 140),
+          lastReadPassage: (action.id === "tts.speak_selected" || action.id === "reader.previous")
+            ? (action.contextSnapshot.selectedPassageText || action.contextSnapshot.activeSegmentText)?.slice(0, 100)
+            : current.contextSummary?.lastReadPassage,
+          currentSegmentId: action.contextSnapshot.activeSegmentId,
+          playbackState: action.contextSnapshot.playbackActive ? "playing" : "stopped",
         },
         updatedAt: new Date().toISOString(),
       };

@@ -57,6 +57,7 @@ def build_voice_context_prompt(context: dict[str, Any] | None, settings: dict[st
     conv_mem = context.get("conversationMemory") or {}
     current_topic = _clean(conv_mem.get("currentTopic"), 100)
     unresolved_target = _clean(conv_mem.get("unresolvedFollowUpTarget"), 100)
+    last_read = _clean(conv_mem.get("lastReadPassage") or context.get("lastReadPassage"), 240)
 
     lines = [
         "Transcribe a spoken Zayn command accurately.",
@@ -72,6 +73,8 @@ def build_voice_context_prompt(context: dict[str, Any] | None, settings: dict[st
         lines.append(f"Current topic: {current_topic}.")
     if unresolved_target:
         lines.append(f"Referring to: {unresolved_target}.")
+    if last_read:
+        lines.append(f"Last read passage excerpt: {last_read}")
     if source_title:
         lines.append(f"Active source: {source_title}.")
     if active_question:

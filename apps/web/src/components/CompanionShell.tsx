@@ -284,7 +284,7 @@ export function CompanionShell({
     onNavigateHomeFromCompanion: () => setIsOpen(false),
     onEvent: (type, label, options) => {
       wakePresence.events.appendEvent(type as any, label, options);
-      
+
       // Spoken responses for early action milestones
       if (settings?.voice_presence?.spoken_progress_enabled) {
         if (type === "voice.confirmation.required") {
@@ -295,11 +295,11 @@ export function CompanionShell({
       }
     },
     onActionResult: (action) => {
-      wakePresence.conversation.registerActionStart(action);
       if (settings?.voice_presence?.spoken_progress_enabled) {
         wakePresence.speakActionResult(action).catch(console.error);
       }
-    }
+    },
+    playback,
   });
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"

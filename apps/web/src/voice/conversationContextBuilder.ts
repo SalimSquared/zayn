@@ -13,6 +13,7 @@ export function buildConversationMemory(session: ConversationSession | null): Co
     lastActionId: session.contextSummary?.lastActionId,
     activeProjectId: session.contextSummary?.activeProjectId,
     activeDocumentId: session.contextSummary?.activeDocumentId,
+    lastReadPassage: session.contextSummary?.lastReadPassage,
     unresolvedFollowUpTarget: session.unresolvedFollowUpTarget,
     turnHistory: turns.slice(-5).map(t => ({
       user: t.reviewedTranscript || t.transcript || "",
@@ -52,7 +53,7 @@ export function resolveFollowUp(command: string, session: ConversationSession | 
   if (!session || !clean) return { isFollowUp: false };
 
   // Patterns for follow-ups
-  if (/^(explain more|more details|elaborate|tell me more|what do you mean)$/i.test(clean)) {
+  if (/^(explain (that|this|more)|more details|elaborate|tell me more|what do you mean|what does (this|that|the author) mean)$/i.test(clean)) {
     return { 
       isFollowUp: true, 
       inferredIntent: "explain_more",
@@ -60,15 +61,27 @@ export function resolveFollowUp(command: string, session: ConversationSession | 
     };
   }
 
-  if (/^(continue|keep going|next)$/i.test(clean)) {
+  if (/^(continue|keep going|next|read the next part)$/i.test(clean)) {
     return { isFollowUp: true, inferredIntent: "continue" };
+  }
+
+  if (/^(pause|stop reading|pause reading|hold on)$/i.test(clean)) {
+    return { isFollowUp: true, inferredIntent: "pause_reading" };
+  }
+
+  if (/^(resume|resume reading|start reading again)$/i.test(clean)) {
+    return { isFollowUp: true, inferredIntent: "resume_reading" };
+  }
+
+  if (/^(repeat (that|this)|read (that|this) again|go back)$/i.test(clean)) {
+    return { isFollowUp: true, inferredIntent: "repeat" };
   }
 
   if (/^(save that|save it|save to obsidian|make it a note)$/i.test(clean)) {
     return { isFollowUp: true, inferredIntent: "save_result" };
   }
 
-  if (/^(read it aloud|read that|speak it|speak that)$/i.test(clean)) {
+  if (/^(read it aloud|read that|speak it|speak that|read this)$/i.test(clean)) {
     return { isFollowUp: true, inferredIntent: "read_aloud" };
   }
 
@@ -80,8 +93,8 @@ export function resolveFollowUp(command: string, session: ConversationSession | 
     return { isFollowUp: true, inferredIntent: "retry" };
   }
 
-  // Anaphora detection: "it", "that", "this source", etc.
-  if (/\b(it|that|this source|the second part|what about the document)\b/.test(clean)) {
+  // Anaphora detection: "it", "that", "that part", "this source", etc.
+  if (/\b(it|that|that part|this source|the second part|what about the document)\b/.test(clean)) {
     return { isFollowUp: true };
   }
 

@@ -77,6 +77,10 @@ export type ZaynCommandActionId =
   | "document.summarize_current"
   | "document.read_aloud_selection"
   | "document.open_current"
+  | "reader.pause"
+  | "reader.resume"
+  | "reader.next"
+  | "reader.previous"
   | "project.open"
   | "project.summarize_state"
   | "project.trace_term"
@@ -181,6 +185,7 @@ export interface ContextSnapshot {
   nextTaskTitle: string | null;
   timestamp: string;
   conversationMemory?: ConversationMemory | null;
+  lastReadPassage?: string | null;
 }
 
 export interface ZaynCommandAction {

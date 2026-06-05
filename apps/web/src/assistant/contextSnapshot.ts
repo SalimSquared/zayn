@@ -91,5 +91,6 @@ export function createContextSnapshot(input: {
     nextTaskTitle: input.taskContext?.nextTaskTitle ?? null,
     timestamp: new Date().toISOString(),
     conversationMemory: input.conversationMemory ?? null,
+    lastReadPassage: input.conversationMemory?.lastReadPassage ?? null,
   };
 }

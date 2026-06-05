@@ -10,6 +10,9 @@ export type ResearchIntent =
   | "document_question"
   | "save_last_result"
   | "read_relevant_passage"
+  | "pause_reading"
+  | "resume_reading"
+  | "repeat"
   | "explain_more"
   | "continue"
   | "retry"
@@ -89,8 +92,14 @@ export function resolveResearchIntent(
     intent = "project_summary";
   } else if (/\b(what does this document say|what does the document say|summarize this section|explain this passage|explain the passage|what about the document)\b/.test(clean)) {
     intent = "document_question";
-  } else if (/\b(read the relevant|read the most relevant|read this passage|read it aloud)\b/.test(clean)) {
+  } else if (/\b(read the relevant|read the most relevant|read this passage|read it aloud|read this)\b/.test(clean)) {
     intent = "read_relevant_passage";
+  } else if (/\b(pause|stop reading|pause reading|hold on)\b/.test(clean)) {
+    intent = "pause_reading";
+  } else if (/\b(resume|resume reading|start reading again)\b/.test(clean)) {
+    intent = "resume_reading";
+  } else if (/\b(repeat (that|this)|read (that|this) again|go back)\b/.test(clean)) {
+    intent = "repeat";
   }
 
   const needsProject = [

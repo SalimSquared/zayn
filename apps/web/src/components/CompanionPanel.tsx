@@ -137,6 +137,24 @@ export function CompanionPanel({
                   </span>
                 </div>
               )}
+              {contextSnapshot.hasUsableSelection && (
+                <div className="memory-item">
+                  <span className="memory-label">Context</span>
+                  <span className="memory-value">Using selected passage</span>
+                </div>
+              )}
+              {conversation.memory.lastReadPassage && (
+                <div className="memory-item">
+                  <span className="memory-label">Reading</span>
+                  <span className="memory-value">Last: {conversation.memory.lastReadPassage}</span>
+                </div>
+              )}
+              {contextSnapshot.playbackActive && (
+                <div className="memory-item">
+                  <span className="memory-label">State</span>
+                  <span className="memory-value">{contextSnapshot.ttsState}</span>
+                </div>
+              )}
               {conversation.memory.unresolvedFollowUpTarget && (
                 <div className="memory-item">
                   <span className="memory-label">Target</span>

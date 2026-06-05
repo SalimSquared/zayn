@@ -48,6 +48,7 @@ import type {
   ZaynActionPermissionSettings,
 } from "../types";
 import { isActionHandsFreeReadOnlyEligible } from "./handsFreeEligibility";
+import type { PlaybackController } from "../usePlayback";
 
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
@@ -64,6 +65,7 @@ interface ZaynCommandControllerOptions {
   onNavigateHomeFromCompanion?: () => void;
   onEvent?: (type: string, label: string, options?: any) => void;
   onActionResult?: (action: ZaynCommandAction) => void;
+  playback?: PlaybackController;
 }
 
 function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | undefined {
@@ -119,6 +121,10 @@ function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissi
     "obsidian.create_source_note_preview",
     "obsidian.create_universal_note_preview",
     "obsidian.apply_preview_requires_confirmation",
+    "reader.pause",
+    "reader.resume",
+    "reader.next",
+    "reader.previous",
   ].includes(action.id);
 }
 
@@ -180,6 +186,7 @@ export function useZaynCommandController({
   onNavigateHomeFromCompanion,
   onEvent,
   onActionResult,
+  playback,
 }: ZaynCommandControllerOptions) {
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -302,6 +309,22 @@ export function useZaynCommandController({
         openSettingsSection(settingsTargetFromAction(action));
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Settings." });
         onEvent?.("voice.action.succeeded", "Opened Settings", { level: "success" });
+      } else if (action.id === "reader.pause") {
+        playback?.pause();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Paused reading." });
+        onEvent?.("voice.action.succeeded", "Paused", { level: "success" });
+      } else if (action.id === "reader.resume") {
+        playback?.togglePlay();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Resumed reading." });
+        onEvent?.("voice.action.succeeded", "Resumed", { level: "success" });
+      } else if (action.id === "reader.next") {
+        playback?.next();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Reading next part." });
+        onEvent?.("voice.action.succeeded", "Continuing", { level: "success" });
+      } else if (action.id === "reader.previous") {
+        playback?.previous();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Repeating last part." });
+        onEvent?.("voice.action.succeeded", "Repeating", { level: "success" });
       } else if (action.id === "voice.open_push_to_talk") {
         if (action.contextSnapshot.activeSurface === "home" || action.contextSnapshot.activeSurface === "settings") {
           openSettingsSection("voice");

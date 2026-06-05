@@ -290,6 +290,24 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
+  if (research.intent === "pause_reading") {
+    return route(input, "Pausing the reading.", [
+      action(input, "reader.pause", "Pause reading", "Pause the current text-to-speech playback."),
+    ]);
+  }
+
+  if (research.intent === "resume_reading") {
+    return route(input, "Resuming the reading.", [
+      action(input, "reader.resume", "Resume reading", "Resume the current text-to-speech playback."),
+    ]);
+  }
+
+  if (research.intent === "repeat") {
+    return route(input, "Repeating that part for you.", [
+      action(input, "reader.previous", "Repeat / Go back", "Repeat the previous segment or go back in the document."),
+    ]);
+  }
+
   if (research.intent === "recall_first_point") {
     const firstTurn = context.conversationMemory?.turnHistory[0];
     return route(input, firstTurn ? `The first thing we discussed was: "${firstTurn.user}".` : "I don't have a record of the start of our conversation in this session.", [
@@ -501,31 +519,39 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(explain this|explain selected passage|explain this passage|what does this mean)\b/.test(clean)) {
-    if (!context.selectedPassageText) {
-      return route(input, "A passage is needed first.", [
-        missingContext(input, "document.explain_selection", "Explain selected passage", "No passage selected. Open Reader and select text first."),
+  if (/\b(explain this|explain selected passage|explain this passage|what does this mean|explain that part)\b/.test(clean)) {
+    const targetText = context.selectedPassageText || context.lastReadPassage || context.activeSegmentText;
+    if (!targetText) {
+      return route(input, "I need an active document or selected passage first.", [
+        missingContext(input, "document.explain_selection", "Explain selected passage", "No passage selected or active segment found. Open Reader and select text first."),
       ], "medium");
     }
-    return route(input, "Explain the selected passage using the existing document assistant.", [
-      action(input, "document.explain_selection", "Explain selected passage", "Use the selected passage as visible context. No note will be written.", {
+    return route(input, "Explain the context using the document assistant.", [
+      action(input, "document.explain_selection", "Explain that part", `Explaining: "${targetText.slice(0, 50)}..."`, {
         modelRole: "document_explanation",
-        payload: { question: "Explain this selected passage." },
+        payload: { 
+          question: `Explain this passage: "${targetText}"`,
+          targetText
+        },
       }),
     ]);
   }
 
   if (research.intent === "document_question") {
-    if (!context.activeDocumentId && !context.selectedPassageText) {
+    if (!context.activeDocumentId && !context.selectedPassageText && !context.lastReadPassage) {
       return route(input, "A document is needed first.", [
         missingContext(input, "document.answer_question", "Ask current document", "Open Reader and select a document or passage first."),
       ], "medium");
     }
+    const targetText = context.selectedPassageText || context.lastReadPassage || context.activeSegmentText;
     const question = research.question || "Answer from the current document.";
     return route(input, "Ask the current document with visible context.", [
       action(input, "document.answer_question", "Ask current document", "Use the active document or selected passage as context. No note will be written.", {
         modelRole: "document_explanation",
-        payload: { question },
+        payload: { 
+          question,
+          contextText: targetText 
+        },
       }),
     ]);
   }

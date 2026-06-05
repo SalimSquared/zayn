@@ -86,6 +86,14 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Done. I updated your tasks.";
       } else if (action.id.startsWith("nav.") || action.id.startsWith("settings.")) {
         phrase = "Done.";
+      } else if (action.id === "reader.pause") {
+        phrase = "Paused.";
+      } else if (action.id === "reader.resume") {
+        phrase = "Resuming.";
+      } else if (action.id === "reader.next") {
+        phrase = "Continuing to the next part.";
+      } else if (action.id === "reader.previous") {
+        phrase = "Repeating that part.";
       } else if (action.id === "document.summarize_current") {
         phrase = "Done. I summarized the document.";
       } else if (action.id === "document.explain_selection") {
