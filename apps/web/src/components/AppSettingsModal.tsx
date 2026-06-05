@@ -41,6 +41,10 @@ import {
   testKnowledgeWeavingSettings,
   cleanupGeneratedObsidian,
   testExportPath,
+  updatePicovoiceKey,
+  deletePicovoiceKey,
+  uploadKeywordModel,
+  deleteKeywordModel,
 } from "../api/client";
 import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
@@ -1093,11 +1097,117 @@ export function AppSettingsModal({
                     value={settings.voice_presence?.wake_phrase || "Hey Zayn"}
                     disabled
                   />
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Wake Engine Provider</span>
+                  <select
+                    className="field"
+                    value={settings.voice_presence?.wake_provider || "manual_test"}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {} as any),
+                          wake_provider: e.target.value as any,
+                        },
+                      })
+                    }
+                  >
+                    <option value="manual_test">Manual Test Provider (No real mic trigger)</option>
+                    <option value="porcupine_web">Porcupine Web (WASM / Local)</option>
+                    <option value="openwakeword_future" disabled>openWakeWord (Future)</option>
+                    <option value="sherpa_onnx_future" disabled>sherpa-onnx (Future)</option>
+                  </select>
                   <div className="field-hint">
-                    Experimental. The current wake trigger uses a manual test provider. After wake, Zayn can listen for a command, transcribe it, and show a preview. Real local wake-word detection is still pending engine integration.
+                    Choose the local engine that will listen for "{settings.voice_presence?.wake_phrase || "Hey Zayn"}".
                   </div>
                 </label>
               </div>
+
+              {settings.voice_presence?.wake_provider === "porcupine_web" && (
+                <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                  <strong>Porcupine Web Configuration</strong>
+                  <p className="settings-help">
+                    Requires a Picovoice AccessKey and a .ppn keyword model file.
+                  </p>
+                  
+                  <div className="settings-grid">
+                    <label className="settings-field">
+                      <span className="field-label">Picovoice AccessKey</span>
+                      <div className="field-group-row">
+                        <input
+                          type="password"
+                          className="field"
+                          placeholder={settings.voice_presence.porcupine?.access_key_configured ? "********" : "Enter AccessKey"}
+                          onBlur={(e) => {
+                            if (e.target.value) {
+                              updatePicovoiceKey(e.target.value).then(() => {
+                                loadSettings();
+                                e.target.value = "";
+                              }).catch(console.error);
+                            }
+                          }}
+                        />
+                        {settings.voice_presence.porcupine?.access_key_configured && (
+                          <button 
+                            type="button" 
+                            className="btn btn-sm"
+                            onClick={() => deletePicovoiceKey().then(() => loadSettings())}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <div className="field-hint">
+                        Get a free key at <a href="https://console.picovoice.ai/" target="_blank" rel="noreferrer">Picovoice Console</a>.
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span className="field-label">Keyword Model (.ppn)</span>
+                      <div className="field-group-row">
+                        <input
+                          type="text"
+                          className="field"
+                          value={settings.voice_presence.porcupine?.keyword_model_label || "No model uploaded"}
+                          disabled
+                        />
+                        <button 
+                          type="button" 
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const input = document.createElement("input");
+                            input.type = "file";
+                            input.accept = ".ppn";
+                            input.onchange = (e) => {
+                              const file = (e.target as HTMLInputElement).files?.[0];
+                              if (file) {
+                                uploadKeywordModel(file).then(() => loadSettings()).catch(console.error);
+                              }
+                            };
+                            input.click();
+                          }}
+                        >
+                          {settings.voice_presence.porcupine?.keyword_model_configured ? "Change" : "Upload"}
+                        </button>
+                        {settings.voice_presence.porcupine?.keyword_model_configured && (
+                          <button 
+                            type="button" 
+                            className="btn btn-sm"
+                            onClick={() => deleteKeywordModel().then(() => loadSettings())}
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <div className="field-hint">
+                        Upload your "Hey Zayn" .ppn model file for Web.
+                      </div>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               {settings.voice_presence?.enabled && settings.voice_presence.mode === "in_app_wake" && (
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>

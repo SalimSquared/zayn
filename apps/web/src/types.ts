@@ -1418,6 +1418,7 @@ export interface LocalSettings {
   voice_presence?: {
     enabled: boolean;
     mode: "push_to_talk" | "conversation" | "in_app_wake" | "global";
+    wake_provider: "manual_test" | "porcupine_web" | "openwakeword_future" | "sherpa_onnx_future";
     preferred_input_device_id?: string;
     preferred_input_device_label?: string;
     wake_phrase: string;
@@ -1431,6 +1432,14 @@ export interface LocalSettings {
     store_full_voice_transcripts: boolean;
     local_wake_detection_enabled: boolean;
     global_wake_enabled: boolean;
+    porcupine?: {
+      access_key?: string;
+      access_key_configured: boolean;
+      keyword_model_path: string;
+      keyword_model_label: string;
+      keyword_model_configured: boolean;
+      sensitivity: number;
+    };
   };
   exports: {
     markdown_export_dir: string;

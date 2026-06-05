@@ -112,6 +112,7 @@ DEFAULT_SETTINGS = {
     "voice_presence": {
         "enabled": False,
         "mode": "push_to_talk",
+        "wake_provider": "manual_test",
         "preferred_input_device_id": "",
         "preferred_input_device_label": "",
         "wake_phrase": "Hey Zayn",
@@ -124,7 +125,13 @@ DEFAULT_SETTINGS = {
         "store_transcript_previews": True,
         "store_full_voice_transcripts": False,
         "local_wake_detection_enabled": False,
-        "global_wake_enabled": False
+        "global_wake_enabled": False,
+        "porcupine": {
+            "access_key": "",
+            "keyword_model_path": "",
+            "keyword_model_label": "",
+            "sensitivity": 0.5
+        }
     },
     "exports": {
         "markdown_export_dir": "data/exports/markdown",
@@ -256,6 +263,7 @@ def get_settings() -> Dict[str, Any]:
         "voice_presence": {
             "enabled": os.environ.get("ZAYN_VOICE_PRESENCE_ENABLED"),
             "mode": os.environ.get("ZAYN_VOICE_PRESENCE_MODE"),
+            "wake_provider": os.environ.get("ZAYN_WAKE_PROVIDER"),
             "preferred_input_device_id": os.environ.get("ZAYN_VOICE_PRESENCE_DEVICE_ID"),
             "preferred_input_device_label": os.environ.get("ZAYN_VOICE_PRESENCE_DEVICE_LABEL"),
             "wake_phrase": os.environ.get("ZAYN_VOICE_PRESENCE_WAKE_PHRASE"),
@@ -269,6 +277,11 @@ def get_settings() -> Dict[str, Any]:
             "store_full_voice_transcripts": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_FULL_TRANSCRIPTS"),
             "local_wake_detection_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_LOCAL_WAKE_ENABLED"),
             "global_wake_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_GLOBAL_WAKE_ENABLED"),
+        },
+        "voice_presence.porcupine": {
+            "access_key": os.environ.get("ZAYN_PORCUPINE_ACCESS_KEY"),
+            "keyword_model_path": os.environ.get("ZAYN_PORCUPINE_MODEL_PATH"),
+            "sensitivity": os.environ.get("ZAYN_PORCUPINE_SENSITIVITY"),
         }
     }
     
@@ -343,4 +356,11 @@ def get_public_settings() -> Dict[str, Any]:
     if "openai_transcription_api_key" in voice_input:
         del voice_input["openai_transcription_api_key"]
         
+    voice_presence = settings.get("voice_presence", {})
+    porcupine = voice_presence.get("porcupine", {})
+    porcupine_key = porcupine.get("access_key", "")
+    porcupine["access_key_configured"] = bool(porcupine_key and porcupine_key.strip())
+    if "access_key" in porcupine:
+        del porcupine["access_key"]
+
     return settings

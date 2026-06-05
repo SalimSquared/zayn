@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { VoicePresenceState, LastVoiceResultContext } from "./voicePresenceTypes";
 import type { LocalSettings } from "../types";
-import { manualWakeTestProvider } from "./manualWakeProvider";
+import { createWakeProvider } from "./wakeProviderFactory";
 import { useWakeCommandCapture } from "./useWakeCommandCapture";
 import { useVoiceActionEvents } from "./useVoiceActionEvents";
 import { useVoicePresenceSpeech } from "./useVoicePresenceSpeech";
@@ -11,14 +11,20 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
   const [state, setState] = useState<VoicePresenceState>("off");
   const [lastGreeting, setLastGreeting] = useState<string | null>(null);
   const [lastResultContext, setLastResultContext] = useState<LastVoiceResultContext | null>(null);
-  
+
   const enabled = settings?.voice_presence?.enabled ?? false;
   const mode = settings?.voice_presence?.mode ?? "push_to_talk";
   const deviceId = settings?.voice_presence?.preferred_input_device_id;
   const wakePhrase = settings?.voice_presence?.wake_phrase || "Hey Zayn";
+  const wakeProviderId = settings?.voice_presence?.wake_provider || "manual_test";
 
-  const provider = manualWakeTestProvider; // Hardcoded to manual fallback for V- prototype
-  
+  const provider = useMemo(() => createWakeProvider({
+    providerId: wakeProviderId,
+    settings,
+    deviceId,
+    wakePhrase,
+  }), [wakeProviderId, settings, deviceId, wakePhrase]);
+
   const events = useVoiceActionEvents();
   
   const stateRef = useRef(state);
@@ -228,7 +234,7 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
     stopWakeListening,
     resetToListening,
     speakActionResult,
-    testWake: provider.triggerWake.bind(provider)
+    testWake: () => provider.triggerWake?.()
   };
 }
 

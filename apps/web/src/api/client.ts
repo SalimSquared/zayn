@@ -735,6 +735,61 @@ export function transcribeVoiceAudio(
   });
 }
 
+export interface WakeStatusResponse {
+  wake_provider: string;
+  local_wake_detection_enabled: boolean;
+  porcupine: {
+    access_key_configured: boolean;
+    keyword_model_configured: boolean;
+    keyword_model_label: string;
+    sensitivity: number;
+  };
+  available_models: Array<{
+    filename: string;
+    size_bytes: number;
+    updated_at: number;
+  }>;
+}
+
+export function getWakeStatus(): Promise<WakeStatusResponse> {
+  return request<WakeStatusResponse>("/voice/wake/status");
+}
+
+export function updatePicovoiceKey(accessKey: string): Promise<{ status: string }> {
+  const form = new FormData();
+  form.append("access_key", accessKey);
+  return request<{ status: string }>("/voice/wake/picovoice-key", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function deletePicovoiceKey(): Promise<{ status: string }> {
+  return request<{ status: string }>("/voice/wake/picovoice-key", {
+    method: "DELETE",
+  });
+}
+
+export function uploadKeywordModel(file: File): Promise<{ status: string; model: any }> {
+  const form = new FormData();
+  form.append("model_file", file);
+  return request<{ status: string; model: any }>("/voice/wake/keyword-model", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function deleteKeywordModel(): Promise<{ status: string }> {
+  return request<{ status: string }>("/voice/wake/keyword-model", {
+    method: "DELETE",
+  });
+}
+
+export function getKeywordModelUrl(filename: string): string {
+  // Use current API base URL
+  return `${window.location.origin}/voice/wake/keyword-model/${encodeURIComponent(filename)}`;
+}
+
 export function runTtsBenchmark(
   payload: Partial<TtsBenchmarkRequest> = {},
 ): Promise<TtsBenchmarkResponse> {

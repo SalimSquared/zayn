@@ -147,4 +147,5 @@ export type WakeProvider = {
   stop(): Promise<void>;
   pause?(): Promise<void>;
   resume?(): Promise<void>;
+  triggerWake?(): void;
 };
