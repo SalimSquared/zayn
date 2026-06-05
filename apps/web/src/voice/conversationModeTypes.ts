@@ -47,18 +47,21 @@ export interface ConversationTurn {
   actionId?: string;
   resultSummary?: string;
   safetyDecision?: string;
+  intent?: string;
   createdAt: string;
 }
 
 export interface ConversationContextSummary {
   activeSurface?: ActiveSurface;
   activeDocumentTitle?: string | null;
+  activeDocumentId?: string | null;
   activeProjectTitle?: string | null;
   activeProjectId?: string | null;
   selectedPassagePreview?: string;
   lastResultSummary?: string;
   lastActionId?: string;
   lastPlanId?: string;
+  lastSpokenSummary?: string;
 }
 
 export interface ConversationSession {
@@ -70,7 +73,25 @@ export interface ConversationSession {
   turns: ConversationTurn[];
   lastResultContext?: LastVoiceResultContext | null;
   contextSummary?: ConversationContextSummary;
+  currentTopic?: string;
+  unresolvedFollowUpTarget?: string;
   exitReason?: ConversationExitReason;
+}
+
+/** Lightweight session-local memory structure for CM-4 */
+export interface ConversationMemory {
+  currentTopic?: string;
+  lastUserIntent?: string;
+  lastAssistantResultSummary?: string;
+  lastActionId?: string;
+  lastSafetyDecision?: string;
+  activeProjectId?: string | null;
+  activeDocumentId?: string | null;
+  unresolvedFollowUpTarget?: string; // e.g. "that", "it"
+  turnHistory: Array<{
+    user: string;
+    assistant: string;
+  }>;
 }
 
 export interface ConversationExitCommand {

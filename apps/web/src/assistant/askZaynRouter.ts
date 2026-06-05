@@ -257,6 +257,48 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     );
   }
 
+  if (research.intent === "explain_more") {
+    const lastSummary = context.conversationMemory?.lastAssistantResultSummary;
+    const lastActionId = context.conversationMemory?.lastActionId;
+    return route(input, "I'll explain that in more detail.", [
+      action(input, "assistant.answer_general", "Explain more", `Explaining last result: ${lastSummary || "previous context"}.`, {
+        modelRole: "document_explanation",
+        payload: { 
+          question: `Explain more about: ${lastSummary || "the previous topic"}.`,
+          relatedActionId: lastActionId 
+        },
+      }),
+    ]);
+  }
+
+  if (research.intent === "continue") {
+    return route(input, "Continuing from where we left off.", [
+      action(input, "assistant.answer_general", "Continue", "Continuing the previous conversation.", {
+        modelRole: "serious_reasoning",
+        payload: { question: "Continue the previous explanation or task." },
+      }),
+    ]);
+  }
+
+  if (research.intent === "retry") {
+    const lastUserQuery = context.conversationMemory?.turnHistory.slice(-1)[0]?.user;
+    return route(input, "Trying that again for you.", [
+      action(input, "assistant.answer_general", "Retry", `Retrying: ${lastUserQuery || "last command"}.`, {
+        modelRole: "serious_reasoning",
+        payload: { question: lastUserQuery || "Repeat your last command." },
+      }),
+    ]);
+  }
+
+  if (research.intent === "recall_first_point") {
+    const firstTurn = context.conversationMemory?.turnHistory[0];
+    return route(input, firstTurn ? `The first thing we discussed was: "${firstTurn.user}".` : "I don't have a record of the start of our conversation in this session.", [
+      action(input, "assistant.answer_general", "Recall first point", firstTurn ? `Recall: ${firstTurn.user}` : "No history found.", {
+        payload: { question: firstTurn ? `Remind me what we said about: ${firstTurn.user}` : "Summarize the start of the conversation." },
+      }),
+    ]);
+  }
+
   if (/\b(what did you just do|what actions did you take|action history|recent actions)\b/.test(clean)) {
     return route(
       input,
@@ -693,9 +735,17 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         : /\b(universal note)\b/.test(clean)
           ? "obsidian.create_universal_note_preview"
           : "obsidian.create_note_preview";
+    
+    const lastActionId = context.conversationMemory?.lastActionId;
+    const lastSummary = context.conversationMemory?.lastAssistantResultSummary;
+
     return route(input, "Prepare an Obsidian preview action.", [
       action(input, id, "Create note preview", "Open Notes with the available capture source. Zayn never writes to Obsidian without preview and confirmation.", {
         safetyClass: "obsidian_preview_apply",
+        payload: { 
+          relatedActionId: lastActionId,
+          lastResultSummary: lastSummary 
+        },
       }),
     ]);
   }

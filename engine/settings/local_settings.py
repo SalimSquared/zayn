@@ -149,6 +149,12 @@ DEFAULT_SETTINGS = {
             "interruption_controls_enabled": True,
             "barge_in_mode": "stop_button_only",
             "allow_true_barge_in": False,
+            "memory": {
+                "keep_session_context_enabled": True,
+                "max_remembered_turns": 8,
+                "clear_context_at_session_end": True,
+                "persistent_memory_enabled": False
+            }
         },
         "porcupine": {
             "access_key": "",

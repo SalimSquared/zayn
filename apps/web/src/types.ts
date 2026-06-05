@@ -1517,6 +1517,12 @@ export interface LocalSettings {
       interruption_controls_enabled: boolean;
       barge_in_mode: "off" | "stop_button_only" | "planned";
       allow_true_barge_in: boolean;
+      memory?: {
+        keep_session_context_enabled: boolean;
+        max_remembered_turns: number;
+        clear_context_at_session_end: boolean;
+        persistent_memory_enabled: boolean;
+      };
     };
     porcupine?: {
       access_key?: string;

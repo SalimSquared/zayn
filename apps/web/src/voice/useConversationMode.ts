@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
 import type { LocalSettings } from "../types";
 import type { LastVoiceResultContext } from "./voicePresenceTypes";
@@ -12,6 +12,11 @@ import type {
   ConversationSessionState,
   ConversationTurnSource,
 } from "./conversationModeTypes";
+import {
+  buildConversationMemory,
+  buildContextPackForRouting,
+  resolveFollowUp,
+} from "./conversationContextBuilder";
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -77,6 +82,7 @@ export function useConversationMode(settings: LocalSettings | null) {
   const conversationSettings = settings?.voice_presence?.conversation_mode;
   const maxTurns = Math.max(1, conversationSettings?.max_turns_per_session ?? 8);
   const mode = settingsMode(settings);
+  const lastCommandRef = useRef("");
 
   const startSession = useCallback((source: ConversationTurnSource, contextSummary?: ConversationContextSummary) => {
     if (mode === "off") return null;
@@ -156,11 +162,13 @@ export function useConversationMode(settings: LocalSettings | null) {
   }, []);
 
   const registerTranscript = useCallback((transcript: string) => {
+    lastCommandRef.current = transcript;
     updateState("transcript_preview");
     updateLatestTurn({ transcript: transcript.slice(0, 500) });
   }, [updateLatestTurn, updateState]);
 
   const registerReviewedTranscript = useCallback((text: string) => {
+    lastCommandRef.current = text;
     updateState("understanding");
     updateLatestTurn({ reviewedTranscript: text.slice(0, 500) });
   }, [updateLatestTurn, updateState]);
@@ -182,21 +190,28 @@ export function useConversationMode(settings: LocalSettings | null) {
       resultSummary: (action.resultSummary || action.errorMessage || action.label).slice(0, 500),
       safetyDecision: action.executionDecision ?? action.executionStatus ?? action.safetyClass,
     });
-    setSession((current) => current ? {
-      ...current,
-      lastResultContext: resultContext ?? current.lastResultContext,
-      contextSummary: {
-        ...current.contextSummary,
-        activeDocumentTitle: action.contextSnapshot.activeDocumentTitle,
-        activeProjectTitle: action.contextSnapshot.activeProjectTitle,
-        activeProjectId: action.contextSnapshot.activeProjectId,
-        selectedPassagePreview: action.contextSnapshot.selectedPassageText?.slice(0, 220),
-        lastActionId: action.id,
-        lastPlanId: action.planId ?? undefined,
-        lastResultSummary: (action.resultSummary || action.label).slice(0, 220),
-      },
-      updatedAt: new Date().toISOString(),
-    } : current);
+    setSession((current) => {
+      if (!current) return null;
+      const followUp = resolveFollowUp(lastCommandRef.current, current);
+      return {
+        ...current,
+        lastResultContext: resultContext ?? current.lastResultContext,
+        unresolvedFollowUpTarget: followUp.isFollowUp ? cleanCommand(lastCommandRef.current) : undefined,
+        contextSummary: {
+          ...current.contextSummary,
+          activeDocumentTitle: action.contextSnapshot.activeDocumentTitle,
+          activeDocumentId: action.contextSnapshot.activeDocumentId,
+          activeProjectTitle: action.contextSnapshot.activeProjectTitle,
+          activeProjectId: action.contextSnapshot.activeProjectId,
+          selectedPassagePreview: action.contextSnapshot.selectedPassageText?.slice(0, 220),
+          lastActionId: action.id,
+          lastPlanId: action.planId ?? undefined,
+          lastResultSummary: (action.resultSummary || action.label).slice(0, 220),
+          lastSpokenSummary: (action.resultSummary || action.label).slice(0, 140),
+        },
+        updatedAt: new Date().toISOString(),
+      };
+    });
   }, [updateLatestTurn, updateState]);
 
   const detectExitCommand = useCallback((input: string): ConversationExitCommand => {
@@ -307,5 +322,7 @@ export function useConversationMode(settings: LocalSettings | null) {
     detectControlCommand,
     shouldKeepListening,
     buildConversationContextForNextTurn,
+    buildConversationMemory: () => buildConversationMemory(session),
+    buildContextPackForRouting: () => buildContextPackForRouting(session),
   };
 }

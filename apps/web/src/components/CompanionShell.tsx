@@ -106,6 +106,7 @@ export function CompanionShell({
     activeProject,
     playback,
     assistantStatus,
+    conversationMemory: wakePresence.conversation.buildConversationMemory(),
     taskContext: {
       openTaskCount: taskSummary?.open ?? null,
       dueTodayTaskCount: taskSummary?.due_today ?? null,
@@ -206,6 +207,7 @@ export function CompanionShell({
         ...buildContextSnapshotSummary(),
         lastVoiceResult: wakePresence.lastResultContext,
         conversation: wakePresence.conversation.buildConversationContextForNextTurn(),
+        conversationMemory: wakePresence.conversation.buildConversationMemory(),
       },
     }).then((res) => {
       if (cancelled) return;
@@ -480,6 +482,7 @@ export function CompanionShell({
             interruptionControlsEnabled: settings?.voice_presence?.conversation_mode?.interruption_controls_enabled !== false,
             bargeInMode: settings?.voice_presence?.conversation_mode?.barge_in_mode ?? "stop_button_only",
             isSpeaking: wakePresence.speech.isSpeaking || wakePresence.state === "result_speaking" || wakePresence.state === "speaking",
+            memory: wakePresence.conversation.buildConversationMemory(),
           } : null}
           onEndConversation={() => endConversationFromVoice("user_said_stop")}
           onPauseConversation={wakePresence.pauseConversation}

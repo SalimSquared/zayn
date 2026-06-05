@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction } from "../assistant/actionTypes";
 import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { VoiceActionEvent } from "../voice/voicePresenceTypes";
-import type { ConversationSession } from "../voice/conversationModeTypes";
+import type { ConversationSession, ConversationMemory } from "../voice/conversationModeTypes";
 import { ActionResultStack } from "./ActionResultStack";
 import { CompanionCommandInput } from "./CompanionCommandInput";
 import { CompanionContextChips } from "./CompanionContextChips";
@@ -32,6 +32,7 @@ interface CompanionPanelProps {
     interruptionControlsEnabled?: boolean;
     bargeInMode?: "off" | "stop_button_only" | "planned";
     isSpeaking?: boolean;
+    memory?: ConversationMemory | null;
   } | null;
   handsFreeReview?: {
     enabled: boolean;
@@ -118,6 +119,32 @@ export function CompanionPanel({
             {conversation.handsFreeReadOnlyEnabled && <small>Read-only auto-reply enabled</small>}
             {conversation.turnTakingEnabled && <small>Interruptions: stop button / pause words</small>}
           </div>
+          {conversation.memory && (
+            <div className="companion-conversation-memory">
+              {conversation.memory.currentTopic && (
+                <div className="memory-item">
+                  <span className="memory-label">Topic</span>
+                  <span className="memory-value">{conversation.memory.currentTopic}</span>
+                </div>
+              )}
+              {(conversation.memory.activeProjectId || conversation.memory.activeDocumentId) && (
+                <div className="memory-item">
+                  <span className="memory-label">Context</span>
+                  <span className="memory-value">
+                    {conversation.memory.activeProjectId && `Project: ${conversation.memory.activeProjectId}`}
+                    {conversation.memory.activeProjectId && conversation.memory.activeDocumentId && " · "}
+                    {conversation.memory.activeDocumentId && `Doc: ${conversation.memory.activeDocumentId}`}
+                  </span>
+                </div>
+              )}
+              {conversation.memory.unresolvedFollowUpTarget && (
+                <div className="memory-item">
+                  <span className="memory-label">Target</span>
+                  <span className="memory-value">Refers to "{conversation.memory.unresolvedFollowUpTarget}"</span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="companion-conversation-actions">
             {conversation.interruptionControlsEnabled && (
               <button

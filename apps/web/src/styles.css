@@ -2541,6 +2541,39 @@ p {
   overflow-wrap: anywhere;
 }
 
+.companion-conversation-memory {
+  margin-top: 8px;
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.memory-item {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.memory-label {
+  color: var(--gold-soft);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 9px;
+  width: 50px;
+  flex-shrink: 0;
+}
+
+.memory-value {
+  color: var(--text-bright);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .companion-conversation-actions {
   display: flex;
   flex: 0 0 auto;

@@ -10,6 +10,10 @@ export type ResearchIntent =
   | "document_question"
   | "save_last_result"
   | "read_relevant_passage"
+  | "explain_more"
+  | "continue"
+  | "retry"
+  | "recall_first_point"
   | "research_help"
   | "external_future"
   | "unknown";
@@ -59,6 +63,14 @@ export function resolveResearchIntent(
 
   if (/\b(what research voice commands|research commands|voice research help)\b/.test(clean)) {
     intent = "research_help";
+  } else if (/\b(explain more|more details|elaborate|tell me more|what do you mean)\b/.test(clean)) {
+    intent = "explain_more";
+  } else if (/\b(what was the first thing you said|go back to the first point)\b/.test(clean)) {
+    intent = "recall_first_point";
+  } else if (/\b(continue|keep going|next)\b/.test(clean)) {
+    intent = "continue";
+  } else if (/\b(try again|retry|redo)\b/.test(clean)) {
+    intent = "retry";
   } else if (/\b(search the whole internet|search the internet|search the web|external sources|web sources)\b/.test(clean)) {
     intent = "external_future";
   } else if (/\b(save that|save this|make that a note|turn that into a note|knowledge weaving preview|knowledge weave this|send (that|this) to obsidian)\b/.test(clean)) {
@@ -67,15 +79,15 @@ export function resolveResearchIntent(
     intent = "synthesis_preview";
   } else if (/\b(find tensions|source tensions|disagree|disagreements|contradictions|unresolved questions)\b/.test(clean)) {
     intent = "find_tensions";
-  } else if (/\b(compare (these |my |the )?sources|compare .+ sources|compare what my sources say)\b/.test(clean)) {
+  } else if (/\b(compare (these |my |the )?sources|compare .+ sources|compare what my sources say|compare that|compare this)\b/.test(clean)) {
     intent = "compare_sources";
   } else if (/\b(find useful sources|find relevant sources|sources about|find sources)\b/.test(clean)) {
     intent = "find_relevant_sources";
   } else if (/\b(trace|where does .+ show up|find .+ in (this )?project)\b/.test(clean)) {
     intent = "trace_term";
-  } else if (/\b(summarize (this |my |the )?project|state of (this |my |the ).*project|what have i found so far|project state)\b/.test(clean)) {
+  } else if (/\b(summarize (this |my |the )?project|state of (this |my |the ).*project|what have i found so far|project state|use this project|what about the project)\b/.test(clean)) {
     intent = "project_summary";
-  } else if (/\b(what does this document say|what does the document say|summarize this section|explain this passage|explain the passage)\b/.test(clean)) {
+  } else if (/\b(what does this document say|what does the document say|summarize this section|explain this passage|explain the passage|what about the document)\b/.test(clean)) {
     intent = "document_question";
   } else if (/\b(read the relevant|read the most relevant|read this passage|read it aloud)\b/.test(clean)) {
     intent = "read_relevant_passage";

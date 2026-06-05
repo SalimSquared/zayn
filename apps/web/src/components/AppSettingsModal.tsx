@@ -1687,6 +1687,89 @@ export function AppSettingsModal({
                     />
                   </label>
                 </div>
+
+                <div className="settings-section-divider" />
+                <strong>Conversation Memory (CM-4)</strong>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.conversation_mode?.memory?.keep_session_context_enabled ?? true}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      const cm = vp.conversation_mode || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...cm,
+                            memory: {
+                              ...(cm.memory || {} as any),
+                              keep_session_context_enabled: e.target.checked,
+                            },
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Keep session context enabled (Topic & follow-up memory)</span>
+                </label>
+                <div className="settings-grid">
+                  <label className="settings-field compact">
+                    <span className="field-label">Max remembered turns</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="field"
+                      value={settings.voice_presence?.conversation_mode?.memory?.max_remembered_turns ?? 8}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        const cm = vp.conversation_mode || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...cm,
+                              memory: {
+                                ...(cm.memory || {} as any),
+                                max_remembered_turns: Number(e.target.value),
+                              },
+                            },
+                          },
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.conversation_mode?.memory?.clear_context_at_session_end ?? true}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      const cm = vp.conversation_mode || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...cm,
+                            memory: {
+                              ...(cm.memory || {} as any),
+                              clear_context_at_session_end: e.target.checked,
+                            },
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Clear context at session end</span>
+                </label>
+
+                <div className="settings-section-divider" />
+                <strong>Hands-Free Read-Only</strong>
                 <label className="settings-checkbox">
                   <input
                     type="checkbox"

@@ -1,3 +1,5 @@
+import type { ConversationMemory } from "../voice/conversationModeTypes";
+
 export type ActiveSurface =
   | "home"
   | "reader"
@@ -178,6 +180,7 @@ export interface ContextSnapshot {
   overdueTaskCount: number | null;
   nextTaskTitle: string | null;
   timestamp: string;
+  conversationMemory?: ConversationMemory | null;
 }
 
 export interface ZaynCommandAction {

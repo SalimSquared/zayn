@@ -1,6 +1,7 @@
 import type { AssistantStatusResponse, DocumentSummary, ReaderSelection, ZaynProject } from "../types";
 import type { PlaybackController } from "../usePlayback";
 import type { ActiveSurface, ContextSnapshot } from "./actionTypes";
+import type { ConversationMemory } from "../voice/conversationModeTypes";
 
 function playbackLabel(playback: PlaybackController): string {
   if (playback.isGeneratingAudio) return "preparing audio";
@@ -30,6 +31,7 @@ export function createContextSnapshot(input: {
   playback: PlaybackController;
   assistantStatus: AssistantStatusResponse | null;
   obsidianEnabled?: boolean | null;
+  conversationMemory?: ConversationMemory | null;
   taskContext?: {
     openTaskCount?: number | null;
     dueTodayTaskCount?: number | null;
@@ -88,5 +90,6 @@ export function createContextSnapshot(input: {
     overdueTaskCount: input.taskContext?.overdueTaskCount ?? null,
     nextTaskTitle: input.taskContext?.nextTaskTitle ?? null,
     timestamp: new Date().toISOString(),
+    conversationMemory: input.conversationMemory ?? null,
   };
 }
