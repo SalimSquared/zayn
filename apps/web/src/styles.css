@@ -2574,6 +2574,80 @@ p {
   white-space: nowrap;
 }
 
+.companion-study-card {
+  margin-top: 12px;
+  padding: 12px;
+  background: rgba(203, 169, 92, 0.08);
+  border: 1px solid rgba(203, 169, 92, 0.2);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.study-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+}
+
+.study-head strong {
+  color: var(--gold-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.study-source {
+  color: var(--text-dim);
+}
+
+.study-question {
+  background: rgba(0, 0, 0, 0.2);
+  padding: 10px;
+  border-radius: 6px;
+}
+
+.question-label {
+  display: block;
+  font-size: 9px;
+  color: var(--gold-soft);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.study-question p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-bright);
+}
+
+.study-feedback {
+  border-left: 2px solid var(--gold-soft);
+  padding-left: 10px;
+  margin: 4px 0;
+}
+
+.study-feedback p {
+  margin: 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-dim);
+}
+
+.study-stats {
+  display: flex;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.study-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .companion-conversation-actions {
   display: flex;
   flex: 0 0 auto;

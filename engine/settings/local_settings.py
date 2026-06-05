@@ -154,6 +154,12 @@ DEFAULT_SETTINGS = {
                 "max_remembered_turns": 8,
                 "clear_context_at_session_end": True,
                 "persistent_memory_enabled": False
+            },
+            "study_mode": {
+                "enabled": True,
+                "default_difficulty": "normal",
+                "questions_per_session": 5,
+                "speak_questions": True
             }
         },
         "porcupine": {

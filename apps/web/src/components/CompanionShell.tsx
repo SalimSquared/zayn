@@ -21,6 +21,7 @@ import { CompanionOrb, type CompanionVisualState } from "./CompanionOrb";
 import { CompanionPanel } from "./CompanionPanel";
 import { useWakeWordPresence } from "../voice/useWakeWordPresence";
 import { voicePresencePhrases } from "../voice/voicePresencePhrases";
+import { useStudyMode } from "../voice/useStudyMode";
 
 interface CompanionShellProps {
   activeSurface: ActiveSurface;
@@ -94,6 +95,23 @@ export function CompanionShell({
   }, []);
 
   const wakePresence = useWakeWordPresence(settings, wakeStatus);
+  const studyMode = useStudyMode();
+
+  // Sync study state to conversation session
+  useEffect(() => {
+    wakePresence.conversation.updateStudySession(studyMode.state.isActive ? studyMode.state : null);
+  }, [studyMode.state, wakePresence.conversation]);
+
+  // Handle spoken study feedback
+  useEffect(() => {
+    if (!studyMode.state.isActive || !settings?.voice_presence?.spoken_progress_enabled) return;
+    
+    if (studyMode.state.lastFeedback) {
+      wakePresence.speech.speakText(studyMode.state.lastFeedback).catch(console.error);
+    } else if (studyMode.currentQuestion) {
+      wakePresence.speech.speakText(studyMode.currentQuestion.text).catch(console.error);
+    }
+  }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback]);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
   const contextSnapshot = createContextSnapshot({
@@ -133,6 +151,9 @@ export function CompanionShell({
       wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
     }
     setWakeStatusMessage(phrase || "Conversation ended");
+    if (studyMode.state.isActive) {
+      studyMode.stopQuiz();
+    }
   }
 
   function handleConversationControl(input: string): string | null {
@@ -218,7 +239,7 @@ export function CompanionShell({
       }
 
       if (!res.text.trim()) {
-        setWakeStatusMessage("I couldn.t hear you clearly. Please try again.");
+        setWakeStatusMessage("I couldn't hear you clearly. Please try again.");
         wakePresence.setState("error");
         setTimeout(() => wakePresence.resetToListening(), 3000);
         return;
@@ -298,6 +319,22 @@ export function CompanionShell({
       if (settings?.voice_presence?.spoken_progress_enabled) {
         wakePresence.speakActionResult(action).catch(console.error);
       }
+      
+      // Study mode integration
+      if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
+        const sourceText = contextSnapshot.selectedPassageText || contextSnapshot.activeSegmentText || "";
+        const sourceTitle = contextSnapshot.activeDocumentTitle || "Current reading";
+        const sourceType = contextSnapshot.selectedPassageText ? "selection" : "segment";
+        studyMode.startQuiz(sourceText, sourceTitle, sourceType);
+      } else if (action.id === "study.stop_quiz") {
+        studyMode.stopQuiz();
+      } else if (action.id === "study.next_question") {
+        studyMode.nextQuestion();
+      } else if (action.id === "study.give_hint") {
+        if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
+          wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
+        }
+      }
     },
     playback,
   });
@@ -354,6 +391,13 @@ export function CompanionShell({
   ) {
     let commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
+    
+    // Check if answering a quiz question
+    if (studyMode.state.isActive && !studyMode.state.lastAnswer && sourceLabel === "voice_companion") {
+       studyMode.answerQuestion(commandToSubmit);
+       // We still submit to controller so it shows up in history and potentially gets LLM feedback later
+    }
+
     if (sourceLabel === "voice_companion") {
       const controlledCommand = handleConversationControl(commandToSubmit);
       if (!controlledCommand) {
@@ -403,6 +447,11 @@ export function CompanionShell({
 
   function getStatusLabel(): string {
     const { state, lastGreeting, setupStatus } = wakePresence;
+    
+    if (studyMode.state.isActive) {
+      return `Study Mode · Q${studyMode.state.currentQuestionIndex + 1}`;
+    }
+
     if (state === "speaking" || state === "greeting" || state === "wake_detected") {
       return lastGreeting ? `“${lastGreeting}”` : "Heard you";
     }
@@ -492,6 +541,7 @@ export function CompanionShell({
           onExecuteAction={(action) => void commandController.executeAction(action)}
           onCancelAction={commandController.cancelAction}
           onClose={() => setIsOpen(false)}
+          studyMode={studyMode}
         />
       )}
 

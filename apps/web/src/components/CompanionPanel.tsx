@@ -54,6 +54,7 @@ interface CompanionPanelProps {
   onExecuteAction: (action: ZaynCommandAction) => void;
   onCancelAction: (action: ZaynCommandAction) => void;
   onClose: () => void;
+  studyMode?: any;
 }
 
 export function CompanionPanel({
@@ -82,6 +83,7 @@ export function CompanionPanel({
   onExecuteAction,
   onCancelAction,
   onClose,
+  studyMode,
 }: CompanionPanelProps) {
   return (
     <section id="zayn-companion-panel" className="companion-panel" aria-label="Zayn Companion" role="region">
@@ -198,6 +200,56 @@ export function CompanionPanel({
           handsFreeReview={handsFreeReview ?? undefined}
           onRequireReview={onWakeTranscriptRequireReview}
         />
+      )}
+
+      {studyMode?.state?.isActive && (
+        <div className="companion-study-card">
+          <div className="study-head">
+            <strong>Study Mode</strong>
+            <span className="study-source">Context: {studyMode.state.sourceTitle}</span>
+          </div>
+          
+          <div className="study-question">
+            <span className="question-label">Question {studyMode.state.currentQuestionIndex + 1}</span>
+            <p>{studyMode.currentQuestion?.text}</p>
+          </div>
+
+          {studyMode.state.lastFeedback && (
+            <div className="study-feedback">
+              <p>{studyMode.state.lastFeedback}</p>
+            </div>
+          )}
+
+          <div className="study-stats">
+            <span title="Correct">✅ {studyMode.state.correctCount}</span>
+            <span title="Partial">⚠️ {studyMode.state.partialCount}</span>
+            <span title="Needs review">❌ {studyMode.state.reviewCount}</span>
+          </div>
+
+          <div className="study-actions">
+            <button 
+              type="button" 
+              className="btn btn-xs"
+              onClick={() => onCommandSubmit("give me a hint")}
+            >
+              Hint
+            </button>
+            <button 
+              type="button" 
+              className="btn btn-xs"
+              onClick={() => onCommandSubmit("next question")}
+            >
+              Next
+            </button>
+            <button 
+              type="button" 
+              className="btn btn-xs btn-ghost"
+              onClick={() => onCommandSubmit("stop quiz")}
+            >
+              End
+            </button>
+          </div>
+        </div>
       )}
 
       <div className="companion-composer" aria-label="Ask Zayn">

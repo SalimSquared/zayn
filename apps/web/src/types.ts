@@ -1523,6 +1523,12 @@ export interface LocalSettings {
         clear_context_at_session_end: boolean;
         persistent_memory_enabled: boolean;
       };
+      study_mode?: {
+        enabled: boolean;
+        default_difficulty: "easy" | "normal" | "hard";
+        questions_per_session: number;
+        speak_questions: boolean;
+      };
     };
     porcupine?: {
       access_key?: string;

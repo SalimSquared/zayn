@@ -125,6 +125,10 @@ function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissi
     "reader.resume",
     "reader.next",
     "reader.previous",
+    "study.quiz_me",
+    "study.give_hint",
+    "study.next_question",
+    "study.stop_quiz",
   ].includes(action.id);
 }
 
@@ -325,6 +329,18 @@ export function useZaynCommandController({
         playback?.previous();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Repeating last part." });
         onEvent?.("voice.action.succeeded", "Repeating", { level: "success" });
+      } else if (action.id === "study.quiz_me") {
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Starting study quiz." });
+        onEvent?.("voice.action.succeeded", "Quiz started", { level: "success" });
+      } else if (action.id === "study.give_hint") {
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Here is your hint." });
+        onEvent?.("voice.action.succeeded", "Hint provided", { level: "success" });
+      } else if (action.id === "study.next_question") {
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Next question." });
+        onEvent?.("voice.action.succeeded", "Next question", { level: "success" });
+      } else if (action.id === "study.stop_quiz") {
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Ended study session." });
+        onEvent?.("voice.action.succeeded", "Quiz ended", { level: "success" });
       } else if (action.id === "voice.open_push_to_talk") {
         if (action.contextSnapshot.activeSurface === "home" || action.contextSnapshot.activeSurface === "settings") {
           openSettingsSection("voice");

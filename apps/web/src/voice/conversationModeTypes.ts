@@ -1,5 +1,7 @@
 import type { ActiveSurface } from "../assistant/actionTypes";
 import type { LastVoiceResultContext } from "./voicePresenceTypes";
+import type { StudySessionState } from "./studyModeTypes";
+export type { StudySessionState };
 
 export type ConversationMode = "off" | "single_turn" | "conversation";
 
@@ -78,6 +80,7 @@ export interface ConversationSession {
   contextSummary?: ConversationContextSummary;
   currentTopic?: string;
   unresolvedFollowUpTarget?: string;
+  studySession?: StudySessionState | null;
   exitReason?: ConversationExitReason;
 }
 
@@ -92,6 +95,7 @@ export interface ConversationMemory {
   activeDocumentId?: string | null;
   lastReadPassage?: string;
   unresolvedFollowUpTarget?: string; // e.g. "that", "it"
+  studySession?: StudySessionState | null;
   turnHistory: Array<{
     user: string;
     assistant: string;

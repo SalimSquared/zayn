@@ -13,6 +13,10 @@ export type ResearchIntent =
   | "pause_reading"
   | "resume_reading"
   | "repeat"
+  | "quiz_me"
+  | "give_hint"
+  | "next_question"
+  | "stop_quiz"
   | "explain_more"
   | "continue"
   | "retry"
@@ -66,6 +70,14 @@ export function resolveResearchIntent(
 
   if (/\b(what research voice commands|research commands|voice research help)\b/.test(clean)) {
     intent = "research_help";
+  } else if (/\b(quiz me|test my understanding|ask me a question|test me)\b/.test(clean)) {
+    intent = "quiz_me";
+  } else if (/\b(give me a hint|hint|help me with this question)\b/.test(clean)) {
+    intent = "give_hint";
+  } else if (/\b(next question|skip question|another question)\b/.test(clean)) {
+    intent = "next_question";
+  } else if (/\b(stop quiz|end quiz|stop study mode|end study mode)\b/.test(clean)) {
+    intent = "stop_quiz";
   } else if (/\b(explain more|more details|elaborate|tell me more|what do you mean)\b/.test(clean)) {
     intent = "explain_more";
   } else if (/\b(what was the first thing you said|go back to the first point)\b/.test(clean)) {
@@ -110,7 +122,7 @@ export function resolveResearchIntent(
     "find_relevant_sources",
     "synthesis_preview",
   ].includes(intent);
-  const needsDocument = ["document_question", "read_relevant_passage"].includes(intent);
+  const needsDocument = ["document_question", "read_relevant_passage", "quiz_me"].includes(intent);
   const missingContext = needsProject && !context.hasActiveProject
     ? "Open or select a project first."
     : needsDocument && !context.hasActiveDocument && !context.hasUsableSelection
@@ -118,7 +130,9 @@ export function resolveResearchIntent(
       : null;
 
   const progressLabels =
-    intent === "compare_sources"
+    intent === "quiz_me"
+      ? ["Analyzing context...", "Generating questions...", "Quiz ready"]
+      : intent === "compare_sources"
       ? ["Finding project...", "Reading sources...", "Comparing sources...", "Preparing preview..."]
       : intent === "find_tensions"
         ? ["Finding project...", "Reading sources...", "Finding tensions...", "Preparing preview..."]

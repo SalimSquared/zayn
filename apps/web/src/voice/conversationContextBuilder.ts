@@ -15,6 +15,7 @@ export function buildConversationMemory(session: ConversationSession | null): Co
     activeDocumentId: session.contextSummary?.activeDocumentId,
     lastReadPassage: session.contextSummary?.lastReadPassage,
     unresolvedFollowUpTarget: session.unresolvedFollowUpTarget,
+    studySession: session.studySession,
     turnHistory: turns.slice(-5).map(t => ({
       user: t.reviewedTranscript || t.transcript || "",
       assistant: t.resultSummary || ""

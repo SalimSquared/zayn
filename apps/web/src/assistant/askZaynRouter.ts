@@ -308,6 +308,75 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
+  if (research.intent === "quiz_me" || /\b(quiz me|ask me a question|test my understanding|test me)\b/.test(clean)) {
+    if (!context.activeDocumentId && !context.selectedPassageText) {
+      return route(input, "I need an active document or selection to quiz you on.", [
+        missingContext(input, "study.quiz_me", "Start quiz", "Open a document or select a passage first."),
+      ], "medium");
+    }
+    return route(input, "Let's test your understanding. I'll ask a few questions.", [
+      action(input, "study.quiz_me", "Start quiz", "Generate a study quiz based on the current context."),
+    ]);
+  }
+
+  if (research.intent === "give_hint" || /\b(give me a hint|hint|help me)\b/.test(clean)) {
+    return route(input, "Here is a hint for you.", [
+      action(input, "study.give_hint", "Give hint", "Show a hint for the current quiz question."),
+    ]);
+  }
+
+  if (research.intent === "next_question" || /\b(next question|skip question|another question)\b/.test(clean)) {
+    return route(input, "Moving to the next question.", [
+      action(input, "study.next_question", "Next question", "Move to the next question in the study session."),
+    ]);
+  }
+
+  if (/\b(make it easier|too hard|simpler|easy version)\b/.test(clean)) {
+    return route(input, "I'll try to keep the questions simpler.", [
+      action(input, "assistant.answer_general", "Simpler version", "Give a more basic explanation or ask an easier question.", {
+        payload: { question: "Explain this more simply or ask an easier study question." },
+      }),
+    ]);
+  }
+
+  if (/\b(make it harder|too easy|more challenging)\b/.test(clean)) {
+    return route(input, "Stepping up the difficulty.", [
+      action(input, "assistant.answer_general", "More challenging", "Ask a deeper, more challenging question.", {
+        payload: { question: "Ask a more advanced study question about this passage." },
+      }),
+    ]);
+  }
+
+  if (/\b(repeat the question|what was the question|repeat that)\b/.test(clean) && context.conversationMemory?.studySession?.isActive) {
+    return route(input, "I'll repeat the question for you.", [
+      action(input, "assistant.answer_general", "Repeat question", "Repeat the current study question.", {
+        payload: { question: "Repeat the current study question." },
+      }),
+    ]);
+  }
+
+  if (research.intent === "stop_quiz" || /\b(stop quiz|end quiz|stop study mode|end study mode)\b/.test(clean)) {
+    return route(input, "Ending the study session.", [
+      action(input, "study.stop_quiz", "Stop quiz", "Exit the conversational study mode."),
+    ]);
+  }
+
+  if (/\b(save this quiz|make flashcards|remember this|write notes about this quiz|save my study session)\b/.test(clean)) {
+    const lastActionId = context.conversationMemory?.lastActionId;
+    const lastSummary = context.conversationMemory?.lastAssistantResultSummary;
+    
+    return route(input, "Prepare a study session record.", [
+      action(input, "obsidian.create_note_preview", "Save study notes", "Open a note preview with the results of your study session. Nothing is written until Apply.", {
+        safetyClass: "obsidian_preview_apply",
+        payload: { 
+          relatedActionId: lastActionId,
+          lastResultSummary: lastSummary,
+          studyNote: true 
+        },
+      }),
+    ]);
+  }
+
   if (research.intent === "recall_first_point") {
     const firstTurn = context.conversationMemory?.turnHistory[0];
     return route(input, firstTurn ? `The first thing we discussed was: "${firstTurn.user}".` : "I don't have a record of the start of our conversation in this session.", [

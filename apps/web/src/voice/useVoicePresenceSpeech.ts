@@ -94,6 +94,14 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Continuing to the next part.";
       } else if (action.id === "reader.previous") {
         phrase = "Repeating that part.";
+      } else if (action.id === "study.quiz_me") {
+        phrase = "Starting your quiz. I'll ask one question at a time.";
+      } else if (action.id === "study.give_hint") {
+        phrase = "Here is a hint.";
+      } else if (action.id === "study.next_question") {
+        phrase = "Next question.";
+      } else if (action.id === "study.stop_quiz") {
+        phrase = "Quiz ended.";
       } else if (action.id === "document.summarize_current") {
         phrase = "Done. I summarized the document.";
       } else if (action.id === "document.explain_selection") {

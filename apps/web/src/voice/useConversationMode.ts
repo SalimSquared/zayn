@@ -11,6 +11,7 @@ import type {
   ConversationSession,
   ConversationSessionState,
   ConversationTurnSource,
+  StudySessionState,
 } from "./conversationModeTypes";
 import {
   buildConversationMemory,
@@ -219,6 +220,10 @@ export function useConversationMode(settings: LocalSettings | null) {
     });
   }, [updateLatestTurn, updateState]);
 
+  const updateStudySession = useCallback((studySession: StudySessionState | null) => {
+    setSession((current) => current ? { ...current, studySession, updatedAt: new Date().toISOString() } : current);
+  }, []);
+
   const detectExitCommand = useCallback((input: string): ConversationExitCommand => {
     const clean = cleanCommand(input);
     for (const [pattern, reason] of STOP_PATTERNS) {
@@ -323,6 +328,7 @@ export function useConversationMode(settings: LocalSettings | null) {
     registerReviewedTranscript,
     registerActionStart,
     registerActionResult,
+    updateStudySession,
     detectExitCommand,
     detectControlCommand,
     shouldKeepListening,
