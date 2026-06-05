@@ -370,7 +370,7 @@ def _worker_loop(config: dict[str, Any]):
         logger.exception("openWakeWord worker crashed")
 
 
-def start(config: dict[str, Any] | None = None, on_detected: Optional[Callable[[str, float], None]] = None) -> dict[str, Any]:
+def start(config: dict[str, Any] | None = None, on_detected: Optional[Callable[[str, float], None]] = None, force_restart: bool = False) -> dict[str, Any]:
     global _WORKER_THREAD, _STOP_EVENT, _PAUSE_EVENT, _WORKER_STATE, _LAST_ERROR, _DETECTION_CALLBACK, _CALIBRATION_MODE
     
     config = config or {}
@@ -378,13 +378,14 @@ def start(config: dict[str, Any] | None = None, on_detected: Optional[Callable[[
     if not status.ready:
         return status.model_dump()
 
-    _CALIBRATION_MODE = bool(config.get("calibration_mode"))
-
     if _WORKER_THREAD and _WORKER_THREAD.is_alive():
-        _STOP_EVENT.clear()
-        _PAUSE_EVENT.clear()
-        _DETECTION_CALLBACK = on_detected
-        return get_status(config).model_dump()
+        if force_restart:
+            stop()
+        else:
+            _STOP_EVENT.clear()
+            _PAUSE_EVENT.clear()
+            _DETECTION_CALLBACK = on_detected
+            return get_status(config).model_dump()
 
     _STOP_EVENT.clear()
     _PAUSE_EVENT.clear()

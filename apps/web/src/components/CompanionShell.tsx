@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getTaskSummary, getSettings, transcribeVoiceAudio } from "../api/client";
+import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus } from "../api/client";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
 import { useZaynCommandController } from "../assistant/useZaynCommandController";
@@ -12,6 +12,7 @@ import type {
   KnowledgeCaptureSource,
   ZaynProject,
   LocalSettings,
+  WakeStatusResponse,
 } from "../types";
 import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { PlaybackController } from "../usePlayback";
@@ -62,7 +63,7 @@ export function CompanionShell({
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
-  const [wakeStatus, setWakeStatus] = useState<string | null>(null);
+  const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -73,7 +74,24 @@ export function CompanionShell({
     return () => { active = false; };
   }, [isOpen]); // Re-fetch on open or mount
 
-  const wakePresence = useWakeWordPresence(settings);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
+
+  async function handleRefreshWakeStatus() {
+    try {
+      const status = await getWakeStatus();
+      setWakeStatus(status);
+    } catch (err) {
+      console.error("Failed to refresh wake status", err);
+    }
+  }
+
+  useEffect(() => {
+    handleRefreshWakeStatus();
+    const interval = window.setInterval(handleRefreshWakeStatus, 5000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  const wakePresence = useWakeWordPresence(settings, wakeStatus);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
   const contextSnapshot = createContextSnapshot({
@@ -123,7 +141,7 @@ export function CompanionShell({
     const acks = voicePresencePhrases.commandAcknowledgements;
     const ack = acks[Math.floor(Math.random() * acks.length)];
     
-    setWakeStatus(ack);
+    setWakeStatusMessage(ack);
     setIsOpen(true); // Ensure companion is open to show the result
 
     const source = isFollowUp ? "wake_followup" : "wake_command";
@@ -139,13 +157,13 @@ export function CompanionShell({
     }).then((res) => {
       if (cancelled) return;
       if (res.status !== "ok" && res.status !== "completed") {
-        setWakeStatus(`Transcription failed: ${res.user_message || "Unknown error"}`);
+        setWakeStatusMessage(`Transcription failed: ${res.user_message || "Unknown error"}`);
         wakePresence.setState("error");
         return;
       }
 
       if (!res.text.trim()) {
-        setWakeStatus("I couldn't hear you clearly. Please try again.");
+        setWakeStatusMessage("I couldn.t hear you clearly. Please try again.");
         wakePresence.setState("error");
         setTimeout(() => wakePresence.resetToListening(), 3000);
         return;
@@ -166,11 +184,11 @@ export function CompanionShell({
       };
 
       setWakeTranscript(nextTranscript);
-      setWakeStatus(null);
+      setWakeStatusMessage(null);
       wakePresence.setState(isFollowUp ? "followup_preview" : "transcript_ready");
     }).catch(err => {
       if (cancelled) return;
-      setWakeStatus(`Transcription error: ${err.message || String(err)}`);
+      setWakeStatusMessage(`Transcription error: ${err.message || String(err)}`);
       wakePresence.setState("error");
     });
 
@@ -284,7 +302,7 @@ export function CompanionShell({
   }
 
   function getStatusLabel(): string {
-    const { state, lastGreeting } = wakePresence;
+    const { state, lastGreeting, setupStatus } = wakePresence;
     if (state === "speaking" || state === "greeting" || state === "wake_detected") {
       return lastGreeting ? `“${lastGreeting}”` : "Heard you";
     }
@@ -298,7 +316,12 @@ export function CompanionShell({
     if (state === "transcribing" || state === "followup_transcribing") return "Transcribing...";
     if (state === "transcript_ready" || state === "followup_preview") return "Check transcript";
     if (state === "error") return "Voice capture issue";
-    if (state === "unavailable") return "Wake engine needs setup";
+
+    if (!setupStatus.isReady && settings?.voice_presence?.mode === "in_app_wake") {
+      const firstMissing = setupStatus.steps.find(s => s.status !== "complete" && s.status !== "warning");
+      return firstMissing ? firstMissing.label : "Voice setup needed";
+    }
+
     if (wakePresence.isListening) {
       return settings?.voice_presence?.wake_provider === "manual_test"
         ? "Manual wake trigger active"
@@ -322,7 +345,7 @@ export function CompanionShell({
           result={commandController.result}
           helperCopy={helperCopy()}
           wakeTranscript={wakeTranscript}
-          wakeStatus={wakeStatus}
+          wakeStatus={wakeStatusMessage}
           voiceEvents={wakePresence.events.events}
           inputRef={inputRef}
           onCommandChange={setCommand}

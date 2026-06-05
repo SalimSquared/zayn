@@ -98,6 +98,8 @@ import type {
   KnowledgeWeaveApplyMode,
   KnowledgeWeaveApplyResponse,
   KnowledgeWeaveHistoryResponse,
+  WakeStatusResponse,
+  WakeAudioDevice,
   KnowledgeWeavePreviewResponse,
   KnowledgeWeaveRequest,
   ProjectInstructionsPreview,
@@ -749,65 +751,6 @@ export function transcribeVoiceAudio(
   });
 }
 
-export interface WakeStatusResponse {
-  wake_provider: string;
-  local_wake_detection_enabled: boolean;
-  providers?: Record<string, {
-    status: string;
-    ready: boolean;
-    message: string;
-    dependency_status?: Record<string, boolean>;
-    audio_status?: string;
-    audio_devices?: WakeAudioDevice[];
-    model_configured?: boolean;
-    runtime_models_configured?: boolean;
-    model_label?: string;
-    threshold?: number;
-    listening?: boolean;
-    last_detection_at?: string;
-    last_error?: string;
-  }>;
-  porcupine: {
-    access_key_configured: boolean;
-    keyword_model_configured: boolean;
-    keyword_model_label: string;
-    sensitivity: number;
-  };
-  openwakeword?: {
-    status: string;
-    ready: boolean;
-    dependency_status: Record<string, boolean>;
-    audio_status: string;
-    model_configured: boolean;
-    runtime_models_configured: boolean;
-    model_label: string;
-    threshold: number;
-    listening: boolean;
-    last_detection_at: string;
-    last_error: string;
-    message: string;
-    audio_devices: WakeAudioDevice[];
-    current_score: number;
-    max_score: number;
-    detection_count: number;
-    calibration_mode: boolean;
-    cooldown_ms: number;
-  };
-  available_models: Array<{
-    filename: string;
-    size_bytes: number;
-    updated_at: number;
-  }>;
-}
-
-export interface WakeAudioDevice {
-  index: number;
-  name: string;
-  hostapi: number;
-  max_input_channels: number;
-  default_samplerate: number;
-}
-
 export function getWakeStatus(): Promise<WakeStatusResponse> {
   return request<WakeStatusResponse>("/voice/wake/status");
 }
@@ -825,13 +768,13 @@ export function startOpenWakeWordProvider(): Promise<{
   return request("/voice/wake/openwakeword/start", { method: "POST" });
 }
 
-export function startOpenWakeWordCalibration(): Promise<{
+export function startOpenWakeWordCalibration(resetMetrics: boolean = true): Promise<{
   status: string;
   ready: boolean;
   listening?: boolean;
   message: string;
 }> {
-  return request("/voice/wake/openwakeword/calibration/start", { method: "POST" });
+  return request(`/voice/wake/openwakeword/calibration/start?reset_metrics=${resetMetrics}`, { method: "POST" });
 }
 
 export function resetOpenWakeWordCalibration(): Promise<{ status: string }> {

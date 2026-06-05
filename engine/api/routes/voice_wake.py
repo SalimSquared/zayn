@@ -100,12 +100,14 @@ def openwakeword_devices() -> list[dict]:
 
 
 @router.post("/voice/wake/openwakeword/calibration/start")
-def start_openwakeword_calibration() -> dict:
+def start_openwakeword_calibration(reset_metrics: bool = True) -> dict:
     """Start openWakeWord in calibration mode (live scoring)."""
+    if reset_metrics:
+        openwakeword_provider.reset_calibration()
     settings = get_settings()
     config = settings.get("voice_presence", {}).get("openwakeword", {}).copy()
     config["calibration_mode"] = True
-    return openwakeword_provider.start(config)
+    return openwakeword_provider.start(config, force_restart=True)
 
 
 @router.post("/voice/wake/openwakeword/calibration/reset")

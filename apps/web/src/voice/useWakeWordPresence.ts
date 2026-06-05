@@ -1,13 +1,17 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { VoicePresenceState, LastVoiceResultContext } from "./voicePresenceTypes";
-import type { LocalSettings } from "../types";
+import type { LocalSettings, WakeStatusResponse } from "../types";
 import { createWakeProvider } from "./wakeProviderFactory";
 import { useWakeCommandCapture } from "./useWakeCommandCapture";
 import { useVoiceActionEvents } from "./useVoiceActionEvents";
 import { useVoicePresenceSpeech } from "./useVoicePresenceSpeech";
+import { getVoiceSetupStatus } from "./voiceSetupStatus";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
 
-export function useWakeWordPresence(settings: LocalSettings | null) {
+export function useWakeWordPresence(
+  settings: LocalSettings | null,
+  wakeStatus: WakeStatusResponse | null = null
+) {
   const [state, setState] = useState<VoicePresenceState>("off");
   const [lastGreeting, setLastGreeting] = useState<string | null>(null);
   const [lastResultContext, setLastResultContext] = useState<LastVoiceResultContext | null>(null);
@@ -17,6 +21,8 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
   const deviceId = settings?.voice_presence?.preferred_input_device_id;
   const wakePhrase = settings?.voice_presence?.wake_phrase || "Hey Zayn";
   const wakeProviderId = settings?.voice_presence?.wake_provider || "manual_test";
+
+  const setupStatus = useMemo(() => getVoiceSetupStatus(settings, wakeStatus), [settings, wakeStatus]);
 
   const provider = useMemo(() => createWakeProvider({
     providerId: wakeProviderId,
@@ -222,8 +228,9 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
   return {
     state,
     setState, // Allow external override
+    setupStatus,
     isListening: state === "wake_listening",
-    isUnavailable: state === "unavailable" || (provider.kind === "manual_test" && mode === "in_app_wake"),
+    isUnavailable: !setupStatus.isReady && mode === "in_app_wake",
     lastGreeting,
     lastResultContext,
     audioBlob: commandCapture.audioBlob,
@@ -243,5 +250,3 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
     }
   };
 }
-
-

@@ -1346,6 +1346,68 @@ export interface ExportMarkdownResponse {
   exported_path: string | null;
 }
 
+export interface WakeAudioDevice {
+  index: number;
+  name: string;
+  hostapi: string;
+  max_input_channels: number;
+  default_samplerate: number;
+  id: string;
+  is_default_input?: boolean;
+}
+
+export interface WakeStatusResponse {
+  wake_provider: string;
+  local_wake_detection_enabled: boolean;
+  providers?: Record<string, {
+    status: string;
+    ready: boolean;
+    message: string;
+    dependency_status?: Record<string, boolean>;
+    audio_status?: string;
+    audio_devices?: WakeAudioDevice[];
+    model_configured?: boolean;
+    runtime_models_configured?: boolean;
+    model_label?: string;
+    threshold?: number;
+    listening?: boolean;
+    last_detection_at?: string;
+    last_error?: string;
+  }>;
+  porcupine: {
+    access_key_configured: boolean;
+    keyword_model_configured: boolean;
+    keyword_model_label: string;
+    sensitivity: number;
+    ready?: boolean;
+  };
+  openwakeword?: {
+    status: string;
+    ready: boolean;
+    dependency_status: Record<string, boolean>;
+    audio_status: string;
+    model_configured: boolean;
+    runtime_models_configured: boolean;
+    model_label: string;
+    threshold: number;
+    listening: boolean;
+    last_detection_at: string;
+    last_error: string;
+    message: string;
+    audio_devices: WakeAudioDevice[];
+    current_score: number;
+    max_score: number;
+    detection_count: number;
+    calibration_mode: boolean;
+    cooldown_ms: number;
+  };
+  available_models: Array<{
+    filename: string;
+    size_bytes: number;
+    updated_at: number;
+  }>;
+}
+
 export interface LocalSettings {
   llm: {
     provider: string;
