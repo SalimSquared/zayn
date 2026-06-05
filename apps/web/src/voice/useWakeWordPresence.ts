@@ -11,7 +11,8 @@ import { useConversationMode } from "./useConversationMode";
 
 export function useWakeWordPresence(
   settings: LocalSettings | null,
-  wakeStatus: WakeStatusResponse | null = null
+  wakeStatus: WakeStatusResponse | null = null,
+  options: { onWakeDetected?: () => void } = {}
 ) {
   const [state, setState] = useState<VoicePresenceState>("off");
   const [lastGreeting, setLastGreeting] = useState<string | null>(null);
@@ -38,6 +39,9 @@ export function useWakeWordPresence(
   const events = useVoiceActionEvents();
   const conversation = useConversationMode(settings);
   
+  const lastDetectionTimeRef = useRef(0);
+  const DETECTION_COOLDOWN_MS = 3000;
+
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
   const followupDelayRef = useRef<number | null>(null);
@@ -214,13 +218,32 @@ export function useWakeWordPresence(
           else if (status === "unavailable") setState("unavailable");
         },
         onDetected: () => {
-          if (stateRef.current !== "wake_listening") return;
+          const now = Date.now();
+          if (now - lastDetectionTimeRef.current < DETECTION_COOLDOWN_MS) {
+            console.log("[Zayn] Wake detection suppressed (cooldown)");
+            return;
+          }
+          if (stateRef.current !== "wake_listening" && stateRef.current !== "off" && stateRef.current !== "ready") {
+            console.log("[Zayn] Wake detection suppressed (busy state:", stateRef.current, ")");
+            return;
+          }
+          lastDetectionTimeRef.current = now;
+
+          // Clear any pending state
+          clearFollowupDelay();
+          commandCapture.cancelCapture();
+          speech.stopSpeaking();
+
           const session = conversation.startSession(wakeProviderId === "manual_test" ? "manual_wake" : "wake");
           if (session?.mode === "conversation") {
             events.appendEvent("voice.conversation.started", "Conversation mode on");
           }
           setState("wake_detected");
           events.appendEvent("voice.wake.detected", "Heard you");
+
+          if (options.onWakeDetected) {
+            options.onWakeDetected();
+          }
           
           // Pause wake engine
           provider.pause?.();

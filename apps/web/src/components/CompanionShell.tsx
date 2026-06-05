@@ -94,7 +94,9 @@ export function CompanionShell({
     return () => window.clearInterval(interval);
   }, []);
 
-  const wakePresence = useWakeWordPresence(settings, wakeStatus);
+  const wakePresence = useWakeWordPresence(settings, wakeStatus, {
+    onWakeDetected: () => setIsOpen(true)
+  });
   const studyMode = useStudyMode();
 
   // Sync study state to conversation session

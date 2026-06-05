@@ -23,6 +23,7 @@ struct GlobalWakeState {
 fn show_main_window(handle: tauri::AppHandle) {
     if let Some(window) = handle.get_webview_window("main") {
         let _ = window.show();
+        let _ = window.unminimize();
         let _ = window.set_focus();
     }
 }
@@ -58,8 +59,7 @@ fn main() {
             let hide_i = MenuItem::with_id(app, "hide", "Hide Window", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &hide_i, &quit_i])?;
 
-            let _tray = TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
+            let tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => {
@@ -68,6 +68,7 @@ fn main() {
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
+                            let _ = window.unminimize();
                             let _ = window.set_focus();
                         }
                     }
@@ -88,11 +89,20 @@ fn main() {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.show();
+                            let _ = window.unminimize();
                             let _ = window.set_focus();
                         }
                     }
-                })
-                .build(app)?;
+                });
+
+            // Use window icon if available, fallback to none (OS will use default app icon)
+            let tray = if let Some(icon) = app.default_window_icon() {
+                tray_builder.icon(icon.clone()).build(app)?
+            } else {
+                tray_builder.build(app)?
+            };
+
+            let _ = tray;
 
             Ok(())
         })
