@@ -129,7 +129,7 @@ export function useConversationMode(settings: LocalSettings | null) {
   const registerTurnStart = useCallback((source: ConversationTurnSource, contextSummary?: ConversationContextSummary) => {
     const now = new Date().toISOString();
     setSession((current) => {
-      if (!current || current.state === "ended" || current.state === "sleeping") {
+      if (!current || ["ended", "sleeping", "idle"].includes(current.state)) {
         return {
           id: makeId("conversation"),
           startedAt: now,

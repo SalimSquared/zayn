@@ -1769,6 +1769,33 @@ export function AppSettingsModal({
                 </label>
 
                 <div className="settings-section-divider" />
+                <strong>Study Mode (CM-6)</strong>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.conversation_mode?.study_mode?.enabled ?? true}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      const cm = vp.conversation_mode || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...cm,
+                            study_mode: {
+                              ...(cm.study_mode || {} as any),
+                              enabled: e.target.checked,
+                            },
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Enable conversational study mode (Interactive quizzes)</span>
+                </label>
+
+                <div className="settings-section-divider" />
                 <strong>Hands-Free Read-Only</strong>
                 <label className="settings-checkbox">
                   <input

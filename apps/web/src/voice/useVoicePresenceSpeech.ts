@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { runTtsBenchmark } from "../api/client";
 import { voicePresencePhrases } from "./voicePresencePhrases";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
@@ -136,6 +136,17 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     }
     return phrase;
   }, [speakText]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current.src = "";
+        audioRef.current = null;
+      }
+    };
+  }, []);
 
   return {
     isSpeaking,
