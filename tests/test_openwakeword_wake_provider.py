@@ -35,6 +35,7 @@ def test_openwakeword_start_never_fakes_detection():
         "model_missing",
         "runtime_model_missing",
         "setup_ready",
+        "ready",
     }
     assert result.get("listening") is False
     assert "message" in result
@@ -55,6 +56,8 @@ def test_openwakeword_lifecycle_is_safe_and_idempotent():
         "model_missing",
         "runtime_model_missing",
         "setup_ready",
+        "ready",
+        "listening",
     }
     assert resumed.get("listening") is False
 

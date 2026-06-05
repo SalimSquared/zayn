@@ -46,6 +46,8 @@ import {
   deletePicovoiceKey,
   uploadKeywordModel,
   deleteKeywordModel,
+  uploadOWWRuntimeModel,
+  uploadOWWWakeModel,
   type WakeStatusResponse,
 } from "../api/client";
 import { messageOf } from "../format";
@@ -1142,8 +1144,9 @@ export function AppSettingsModal({
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
                   <strong>openWakeWord Local Prototype</strong>
                   <p className="settings-help">
-                    Local/open wake path. V-7D checks bundled Python dependencies, local audio, and model readiness; it does not fake wake detections.
+                    Local/open wake path. Runs in Zayn's bundled Python worker. Wake audio is not sent to cloud.
                   </p>
+                  
                   <div className="provider-status-row" style={{ marginTop: "0.75rem" }}>
                     <span>Provider Status:</span>
                     {wakeStatus?.openwakeword?.ready ? (
@@ -1154,36 +1157,117 @@ export function AppSettingsModal({
                       </span>
                     )}
                   </div>
-                  <p className="settings-help">
-                    {wakeStatus?.openwakeword?.message || "Checking local dependencies and model availability."}
-                  </p>
-                  {wakeStatus?.openwakeword?.dependency_status && (
-                    <div className="action-capability-row">
-                      {Object.entries(wakeStatus.openwakeword.dependency_status).map(([name, ready]) => (
-                        <span key={name}>{name}: {ready ? "installed" : "missing"}</span>
-                      ))}
-                    </div>
-                  )}
-                  {wakeStatus?.openwakeword && (
-                    <div className="settings-mini-grid" style={{ marginTop: "0.75rem" }}>
-                      <span>Audio: {wakeStatus.openwakeword.audio_status || "unknown"}</span>
-                      <span>
-                        Runtime models: {wakeStatus.openwakeword.runtime_models_configured ? "installed" : "missing"}
-                      </span>
-                      <span>
-                        Wake model: {wakeStatus.openwakeword.model_configured ? wakeStatus.openwakeword.model_label || "configured" : "missing"}
-                      </span>
-                      <span>Threshold: {wakeStatus.openwakeword.threshold ?? 0.5}</span>
-                    </div>
-                  )}
+
+                  <div className="settings-grid" style={{ marginTop: "1rem" }}>
+                    <label className="settings-field">
+                      <span className="field-label">Runtime Models (Required)</span>
+                      <div className="field-hint">
+                        Zayn needs <strong>melspectrogram.onnx</strong> and <strong>embedding_model.onnx</strong>.
+                      </div>
+                      <div className="field-group-row" style={{ marginTop: "0.5rem" }}>
+                        <span style={{ fontSize: "12px", color: wakeStatus?.openwakeword?.runtime_models_configured ? "var(--green-soft)" : "var(--red-soft)" }}>
+                          {wakeStatus?.openwakeword?.runtime_models_configured ? "✅ Runtime models installed" : "❌ Models missing"}
+                        </span>
+                        <button 
+                          type="button" 
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const input = document.createElement("input");
+                            input.type = "file";
+                            input.accept = ".onnx";
+                            input.multiple = true;
+                            input.onchange = async (e) => {
+                              const files = (e.target as HTMLInputElement).files;
+                              if (files) {
+                                for (const file of Array.from(files)) {
+                                  await uploadOWWRuntimeModel(file);
+                                }
+                                loadSettings();
+                                handleRefreshWakeStatus();
+                              }
+                            };
+                            input.click();
+                          }}
+                        >
+                          Upload .onnx
+                        </button>
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span className="field-label">Wake Model (.onnx)</span>
+                      <div className="field-group-row">
+                        <input
+                          type="text"
+                          className="field"
+                          value={settings.voice_presence.openwakeword?.model_label || "No model uploaded"}
+                          disabled
+                        />
+                        <button 
+                          type="button" 
+                          className="btn btn-sm"
+                          onClick={() => {
+                            const input = document.createElement("input");
+                            input.type = "file";
+                            input.accept = ".onnx";
+                            input.onchange = (e) => {
+                              const file = (e.target as HTMLInputElement).files?.[0];
+                              if (file) {
+                                uploadOWWWakeModel(file).then(() => {
+                                  loadSettings();
+                                  handleRefreshWakeStatus();
+                                }).catch(console.error);
+                              }
+                            };
+                            input.click();
+                          }}
+                        >
+                          {settings.voice_presence.openwakeword?.model_path ? "Change" : "Upload"}
+                        </button>
+                      </div>
+                      <div className="field-hint">
+                        Upload a wake model (e.g. hey_jarvis.onnx). A real "Hey Zayn" model is still required for the final version.
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span className="field-label">Threshold ({settings.voice_presence?.openwakeword?.threshold ?? 0.5})</span>
+                      <input
+                        type="range"
+                        min="0.1"
+                        max="0.99"
+                        step="0.05"
+                        className="field"
+                        style={{ padding: 0 }}
+                        value={settings.voice_presence?.openwakeword?.threshold ?? 0.5}
+                        onChange={(e) => {
+                          const vp = settings.voice_presence || {} as any;
+                          setSettings({
+                            ...settings,
+                            voice_presence: {
+                              ...vp,
+                              openwakeword: {
+                                ...(vp.openwakeword || {} as any),
+                                threshold: parseFloat(e.target.value)
+                              }
+                            }
+                          });
+                        }}
+                      />
+                      <div className="field-hint">
+                        Sensitivity for wake detection. Lower is more sensitive.
+                      </div>
+                    </label>
+                  </div>
+
                   {wakeStatus?.openwakeword?.audio_devices?.length ? (
-                    <p className="field-hint">
-                      Local input available: {wakeStatus.openwakeword.audio_devices.slice(0, 2).map((device) => device.name).join(", ")}
-                      {wakeStatus.openwakeword.audio_devices.length > 2 ? "…" : ""}
+                    <p className="field-hint" style={{ marginTop: "1rem" }}>
+                      Audio input: {wakeStatus.openwakeword.audio_devices[0].name}
                     </p>
                   ) : null}
-                  <p className="field-hint">
-                    Models should live in Zayn App Support as user-provided .onnx files. A real Hey Zayn model is still required; default/demo models are not claimed as Hey Zayn.
+                  
+                  <p className="settings-help" style={{ marginTop: "1rem" }}>
+                    {wakeStatus?.openwakeword?.message}
                   </p>
                 </div>
               )}

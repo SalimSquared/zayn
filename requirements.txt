@@ -5,3 +5,6 @@ azure-cognitiveservices-speech
 chatterbox-tts
 pymupdf
 mistralai
+onnxruntime>=1.20,<2
+openwakeword>=0.6,<0.7
+sounddevice>=0.5,<0.6

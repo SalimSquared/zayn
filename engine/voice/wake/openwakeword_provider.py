@@ -6,21 +6,31 @@ user-provided model files. The real detection loop remains gated until the
 required openWakeWord runtime models and a wake-word model are installed.
 """
 
-from __future__ import annotations
-
 import importlib.util
+import threading
+import time
+import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional, Callable
+
+import numpy as np
 
 from engine.storage import wake_model_store
 
+logger = logging.getLogger("zayn.voice.wake.oww")
 
 REQUIRED_PACKAGES = ("openwakeword", "onnxruntime", "sounddevice")
 FEATURE_MODEL_FILENAMES = ("melspectrogram.onnx", "embedding_model.onnx")
-WORKER_STATE = "stopped"
-LAST_ERROR = ""
-LAST_DETECTION_AT = ""
+
+# Global worker state
+_WORKER_THREAD: Optional[threading.Thread] = None
+_STOP_EVENT = threading.Event()
+_PAUSE_EVENT = threading.Event()
+_WORKER_STATE = "stopped"
+_LAST_ERROR = ""
+_LAST_DETECTION_AT = ""
+_DETECTION_CALLBACK: Optional[Callable[[str, float], None]] = None
 
 
 @dataclass
@@ -98,22 +108,22 @@ def audio_devices() -> tuple[str, list[dict[str, Any]], str]:
 
 def configured_onnx_model(model_path: str = "") -> Path | None:
     if model_path:
-        path = wake_model_store.get_model_path(model_path)
+        path = wake_model_store.get_model_path(model_path, category="oww_wake")
         if path and path.suffix.lower() == ".onnx":
             return path
-    for item in wake_model_store.list_models():
+    for item in wake_model_store.list_models("oww_wake"):
         filename = item.get("filename", "")
         if str(filename).lower().endswith(".onnx"):
-            return wake_model_store.get_model_path(str(filename))
+            return wake_model_store.get_model_path(str(filename), category="oww_wake")
     return None
 
 
-def configured_runtime_models() -> list[Path]:
-    models = []
+def configured_runtime_models() -> dict[str, Path]:
+    models = {}
     for filename in FEATURE_MODEL_FILENAMES:
-        path = wake_model_store.get_model_path(filename)
+        path = wake_model_store.get_model_path(filename, category="oww_runtime")
         if path and path.suffix.lower() == ".onnx":
-            models.append(path)
+            models[filename] = path
     return models
 
 
@@ -122,8 +132,11 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
     deps = dependency_status()
     missing = [name for name, present in deps.items() if not present]
     audio_status, devices, audio_error = audio_devices() if deps.get("sounddevice") else ("dependency_missing", [], "")
+    
+    # Check for models in the specific openwakeword category
     model_path = configured_onnx_model(str(config.get("model_path") or ""))
     runtime_models = configured_runtime_models()
+    
     model_label = str(config.get("model_label") or (model_path.stem if model_path else ""))
     threshold = _safe_threshold(config)
 
@@ -139,8 +152,8 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_label=model_label,
             threshold=threshold,
             listening=False,
-            last_detection_at=LAST_DETECTION_AT,
-            last_error=audio_error or LAST_ERROR,
+            last_detection_at=_LAST_DETECTION_AT,
+            last_error=audio_error or _LAST_ERROR,
             message=f"Missing local dependency: {', '.join(missing)}.",
         )
     if audio_status != "ready":
@@ -155,14 +168,14 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_label=model_label,
             threshold=threshold,
             listening=False,
-            last_detection_at=LAST_DETECTION_AT,
-            last_error=audio_error or LAST_ERROR,
+            last_detection_at=_LAST_DETECTION_AT,
+            last_error=audio_error or _LAST_ERROR,
             message="Local audio input is not available for openWakeWord.",
         )
     if len(runtime_models) != len(FEATURE_MODEL_FILENAMES):
         missing_runtime = ", ".join(
             filename for filename in FEATURE_MODEL_FILENAMES
-            if not wake_model_store.get_model_path(filename)
+            if filename not in runtime_models
         )
         return OpenWakeWordStatus(
             status="runtime_model_missing",
@@ -175,8 +188,8 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_label=model_label,
             threshold=threshold,
             listening=False,
-            last_detection_at=LAST_DETECTION_AT,
-            last_error=LAST_ERROR,
+            last_detection_at=_LAST_DETECTION_AT,
+            last_error=_LAST_ERROR,
             message=f"Missing openWakeWord runtime model file: {missing_runtime}.",
         )
     if not model_path:
@@ -191,12 +204,13 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_label="",
             threshold=threshold,
             listening=False,
-            last_detection_at=LAST_DETECTION_AT,
-            last_error=LAST_ERROR,
+            last_detection_at=_LAST_DETECTION_AT,
+            last_error=_LAST_ERROR,
             message="Add a local openWakeWord ONNX model under App Support to enable this provider.",
         )
+    
     return OpenWakeWordStatus(
-        status="ready",
+        status=_WORKER_STATE if _WORKER_STATE not in {"setup_ready", "stopped"} else "ready",
         ready=True,
         dependency_status=deps,
         audio_status=audio_status,
@@ -205,35 +219,138 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
         runtime_models_configured=True,
         model_label=model_label,
         threshold=threshold,
-        listening=WORKER_STATE == "listening",
-        last_detection_at=LAST_DETECTION_AT,
-        last_error=LAST_ERROR,
-        message="openWakeWord dependencies, audio input, runtime models, and wake model are available.",
+        listening=_WORKER_STATE == "listening",
+        last_detection_at=_LAST_DETECTION_AT,
+        last_error=_LAST_ERROR,
+        message="openWakeWord is ready for local detection.",
     )
 
 
-def start(config: dict[str, Any] | None = None) -> dict[str, Any]:
-    global WORKER_STATE, LAST_ERROR
-    status = get_status(config).model_dump()
-    if not status["ready"]:
-        WORKER_STATE = "stopped"
-        return {**status, "listening": False}
+def _worker_loop(config: dict[str, Any]):
+    global _WORKER_STATE, _LAST_ERROR, _LAST_DETECTION_AT
+    
+    try:
+        import openwakeword
+        import sounddevice as sd
+        
+        model_path = configured_onnx_model(str(config.get("model_path") or ""))
+        runtime_models = configured_runtime_models()
+        
+        if not model_path or len(runtime_models) != len(FEATURE_MODEL_FILENAMES):
+            _WORKER_STATE = "error"
+            _LAST_ERROR = "Models missing at worker start."
+            return
 
-    # V-7D proves dependencies/audio and keeps the actual detection loop gated
-    # until model acquisition for the real wake phrase is approved.
-    WORKER_STATE = "setup_ready"
-    LAST_ERROR = ""
-    return {
-        **status,
-        "status": "setup_ready",
-        "listening": False,
-        "message": "openWakeWord is setup-ready. Live detection remains gated until the local model set is approved.",
-    }
+        # Initialize model
+        oww_model = openwakeword.Model(
+            wakeword_models=[str(model_path)],
+            melspectrogram_model_path=str(runtime_models["melspectrogram.onnx"]),
+            embedding_model_path=str(runtime_models["embedding_model.onnx"]),
+            inference_framework="onnxruntime"
+        )
+        
+        threshold = _safe_threshold(config)
+        sample_rate = 16000
+        chunk_size = 1280  # 80ms at 16kHz
+        
+        # Cooldown to avoid double triggers
+        cooldown_end = 0
+        
+        _WORKER_STATE = "listening"
+        logger.info(f"openWakeWord listening for {model_path.stem}...")
+
+        def audio_callback(indata, frames, time_info, status):
+            global _WORKER_STATE, _LAST_DETECTION_AT
+            nonlocal cooldown_end
+            if status:
+                logger.warning(f"Audio status: {status}")
+            
+            if _PAUSE_EVENT.is_set():
+                return
+
+            # Indata is (chunk_size, 1) float32
+            audio_data = (indata.flatten() * 32767).astype(np.int16)
+            
+            prediction = oww_model.predict(audio_data)
+            
+            for model_name, score in prediction.items():
+                if score >= threshold:
+                    now = time.time()
+                    if now > cooldown_end:
+                        logger.info(f"Wake phrase detected: {model_name} (score: {score:.2f})")
+                        _LAST_DETECTION_AT = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                        _WORKER_STATE = "detected"
+                        if _DETECTION_CALLBACK:
+                            _DETECTION_CALLBACK(model_name, float(score))
+                        
+                        # Reset state to listening after a brief moment so pollers see it
+                        def _reset_detected():
+                            global _WORKER_STATE
+                            time.sleep(0.5)
+                            if _WORKER_STATE == "detected":
+                                _WORKER_STATE = "listening"
+                        
+                        threading.Thread(target=_reset_detected, daemon=True).start()
+                        
+                        cooldown_end = now + 3.0  # 3s cooldown
+
+        with sd.InputStream(
+            samplerate=sample_rate,
+            channels=1,
+            dtype="float32",
+            blocksize=chunk_size,
+            callback=audio_callback
+        ):
+            while not _STOP_EVENT.is_set():
+                time.sleep(0.1)
+                
+        _WORKER_STATE = "stopped"
+
+    except Exception as exc:
+        _WORKER_STATE = "error"
+        _LAST_ERROR = f"{type(exc).__name__}: {exc}"
+        logger.exception("openWakeWord worker crashed")
+
+
+def start(config: dict[str, Any] | None = None, on_detected: Optional[Callable[[str, float], None]] = None) -> dict[str, Any]:
+    global _WORKER_THREAD, _STOP_EVENT, _PAUSE_EVENT, _WORKER_STATE, _LAST_ERROR, _DETECTION_CALLBACK
+    
+    config = config or {}
+    status = get_status(config)
+    if not status.ready:
+        return status.model_dump()
+
+    if _WORKER_THREAD and _WORKER_THREAD.is_alive():
+        _STOP_EVENT.clear()
+        _PAUSE_EVENT.clear()
+        _DETECTION_CALLBACK = on_detected
+        return get_status(config).model_dump()
+
+    _STOP_EVENT.clear()
+    _PAUSE_EVENT.clear()
+    _DETECTION_CALLBACK = on_detected
+    _LAST_ERROR = ""
+    
+    _WORKER_THREAD = threading.Thread(
+        target=_worker_loop,
+        args=(config,),
+        name="openWakeWordWorker",
+        daemon=True
+    )
+    _WORKER_THREAD.start()
+    
+    # Wait briefly for start
+    time.sleep(0.2)
+    
+    return get_status(config).model_dump()
 
 
 def stop() -> dict[str, Any]:
-    global WORKER_STATE
-    WORKER_STATE = "stopped"
+    global _WORKER_STATE
+    _STOP_EVENT.set()
+    if _WORKER_THREAD:
+        _WORKER_THREAD.join(timeout=1.0)
+    _WORKER_STATE = "stopped"
     return {
         "status": "stopped",
         "ready": False,
@@ -243,19 +360,21 @@ def stop() -> dict[str, Any]:
 
 
 def pause() -> dict[str, Any]:
-    global WORKER_STATE
-    if WORKER_STATE in {"listening", "setup_ready"}:
-        WORKER_STATE = "paused"
+    _PAUSE_EVENT.set()
     return {
         "status": "paused",
-        "ready": False,
+        "ready": True,
         "listening": False,
         "message": "openWakeWord local wake worker is paused.",
     }
 
 
 def resume(config: dict[str, Any] | None = None) -> dict[str, Any]:
+    _PAUSE_EVENT.clear()
     status = get_status(config).model_dump()
-    if not status["ready"]:
-        return {**status, "listening": False}
-    return start(config)
+    return {
+        **status,
+        "status": "listening" if status["ready"] else status["status"],
+        "listening": status["ready"],
+        "message": "openWakeWord local wake worker resumed." if status["ready"] else status["message"],
+    }

@@ -857,6 +857,47 @@ export function getPorcupineCredentials(): Promise<PorcupineCredentials> {
   return request<PorcupineCredentials>("/voice/wake/porcupine-credentials");
 }
 
+export interface OWWModelsResponse {
+  runtime: Array<{
+    filename: string;
+    size_bytes: number;
+    updated_at: number;
+  }>;
+  wake: Array<{
+    filename: string;
+    size_bytes: number;
+    updated_at: number;
+  }>;
+}
+
+export function listOWWModels(): Promise<OWWModelsResponse> {
+  return request<OWWModelsResponse>("/voice/wake/openwakeword/models");
+}
+
+export function uploadOWWRuntimeModel(file: File): Promise<{ status: string; model: any }> {
+  const form = new FormData();
+  form.append("model_file", file);
+  return request<{ status: string; model: any }>("/voice/wake/openwakeword/models/runtime", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function uploadOWWWakeModel(file: File): Promise<{ status: string; model: any }> {
+  const form = new FormData();
+  form.append("model_file", file);
+  return request<{ status: string; model: any }>("/voice/wake/openwakeword/models/wake", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function deleteOWWModel(category: "oww_runtime" | "oww_wake", filename: string): Promise<{ status: string }> {
+  return request<{ status: string }>(`/voice/wake/openwakeword/models/${category}/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+  });
+}
+
 export function updatePicovoiceKey(accessKey: string): Promise<{ status: string }> {
   const form = new FormData();
   form.append("access_key", accessKey);

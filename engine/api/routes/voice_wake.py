@@ -191,3 +191,78 @@ async def download_keyword_model(filename: str) -> FileResponse:
     if not path:
         raise HTTPException(status_code=404, detail="Model file not found.")
     return FileResponse(path)
+
+
+@router.get("/voice/wake/openwakeword/models")
+def list_oww_models() -> dict:
+    """List all available openWakeWord models."""
+    return {
+        "runtime": wake_model_store.list_models("oww_runtime"),
+        "wake": wake_model_store.list_models("oww_wake")
+    }
+
+
+@router.post("/voice/wake/openwakeword/models/runtime")
+async def upload_oww_runtime_model(
+    model_file: UploadFile = File(...),
+) -> dict:
+    """Upload an openWakeWord runtime feature model (.onnx)."""
+    try:
+        data = await model_file.read()
+        saved_path = wake_model_store.save_model(model_file.filename, data, category="oww_runtime")
+        return {
+            "status": "ok",
+            "message": f"Runtime model {model_file.filename} saved.",
+            "model": {
+                "filename": saved_path.name,
+                "size_bytes": len(data)
+            }
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/voice/wake/openwakeword/models/wake")
+async def upload_oww_wake_model(
+    model_file: UploadFile = File(...),
+) -> dict:
+    """Upload an openWakeWord wake-word model (.onnx)."""
+    try:
+        data = await model_file.read()
+        saved_path = wake_model_store.save_model(model_file.filename, data, category="oww_wake")
+        
+        # Optionally update settings to point to this model
+        settings = get_settings()
+        if "voice_presence" not in settings:
+            settings["voice_presence"] = {}
+        if "openwakeword" not in settings["voice_presence"]:
+            settings["voice_presence"]["openwakeword"] = {}
+            
+        settings["voice_presence"]["openwakeword"]["model_path"] = saved_path.name
+        settings["voice_presence"]["openwakeword"]["model_label"] = saved_path.stem
+        save_settings_file(settings)
+        
+        return {
+            "status": "ok",
+            "message": f"Wake model {model_file.filename} saved.",
+            "model": {
+                "filename": saved_path.name,
+                "label": saved_path.stem,
+                "size_bytes": len(data)
+            }
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.delete("/voice/wake/openwakeword/models/{category}/{filename}")
+async def delete_oww_model(category: str, filename: str) -> dict:
+    """Delete an openWakeWord model."""
+    if category not in {"oww_runtime", "oww_wake"}:
+        raise HTTPException(status_code=400, detail="Invalid model category.")
+        
+    success = wake_model_store.delete_model(filename, category)
+    if not success:
+        raise HTTPException(status_code=404, detail="Model file not found.")
+        
+    return {"status": "ok", "message": f"Model {filename} removed."}

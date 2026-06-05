@@ -74,24 +74,30 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
     this.pollId = window.setInterval(async () => {
       try {
         const status = await getOpenWakeWordStatus();
-        if (status.status === "detected" || status.listening === false && status.last_detection_at) {
-          this.stopPolling();
+        
+        if (status.status === "detected") {
+          // Detected!
           this.updateStatus("detected");
           this.options?.onDetected({
-            phrase: this.options.phrase,
+            phrase: status.model_label || this.options.phrase,
             at: status.last_detection_at || new Date().toISOString(),
           });
+          // After detection, the backend worker resets itself to 'listening' after 500ms.
+          // We can stay in detected state for one poll cycle or just continue.
         } else if (status.listening) {
           this.updateStatus("listening");
         } else if (!status.ready) {
           this.stopPolling();
           this.updateStatus("unavailable");
+        } else {
+          // Ready but not listening (paused or just started)
+          this.updateStatus("idle");
         }
       } catch {
         this.stopPolling();
         this.updateStatus("error");
       }
-    }, 500);
+    }, 250);
   }
 
   private stopPolling() {
