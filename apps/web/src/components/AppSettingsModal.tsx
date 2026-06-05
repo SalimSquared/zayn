@@ -1118,9 +1118,9 @@ export function AppSettingsModal({
               )}
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
-                <strong>Spoken Responses (Preview)</strong>
+                <strong>Spoken Responses</strong>
                 <p className="settings-help">
-                  These settings will govern Zayn's verbal feedback once voice presence is fully active.
+                  Zayn now uses short verbal feedback for the wake-word and command loop.
                 </p>
                 <label className="settings-checkbox">
                   <input
@@ -1136,7 +1136,7 @@ export function AppSettingsModal({
                       })
                     }
                   />
-                  <span>Short wake greetings and acknowledgements (e.g. "I'm here", "Got it")</span>
+                  <span>Short wake greetings and acknowledgements (Active)</span>
                 </label>
                 <label className="settings-checkbox">
                   <input
@@ -1152,24 +1152,27 @@ export function AppSettingsModal({
                       })
                     }
                   />
-                  <span>Spoken progress updates during long tasks (e.g. "Reading 3 sources...")</span>
+                  <span>Spoken progress and confirmation updates (Active)</span>
                 </label>
               </div>
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
-                <strong>Voice Privacy & Retention</strong>
+                <strong>Voice Privacy & Safety</strong>
                 <label className="settings-checkbox">
                   <input type="checkbox" checked={true} disabled />
-                  <span>Transcript preview required before execution (Locked ON for safety)</span>
+                  <span>Transcript preview required (Locked ON)</span>
                 </label>
                 <label className="settings-checkbox">
                   <input type="checkbox" checked={true} disabled />
-                  <span>Cloud transcription only after explicit wake (Locked ON)</span>
+                  <span>Cloud transcription only after wake (Locked ON)</span>
                 </label>
                 <label className="settings-checkbox">
                   <input type="checkbox" checked={false} disabled />
-                  <span>Always-streaming cloud mic (Unavailable by design)</span>
+                  <span>Always-streaming cloud mic (Unavailable)</span>
                 </label>
+                <p className="settings-help" style={{ marginTop: "0.5rem" }}>
+                  Zayn only transcribes audio locally or sends it to your configured provider *after* an explicit wake or click.
+                </p>
                 <label className="settings-checkbox" style={{ marginTop: "0.5rem" }}>
                   <input
                     type="checkbox"

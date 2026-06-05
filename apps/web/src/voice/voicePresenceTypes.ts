@@ -38,6 +38,44 @@ export type VoicePresenceEvent =
   | { type: "presence.error"; message: string }
   | { type: "presence.unavailable"; reason: string };
 
+export type VoiceActionEventType =
+  | "voice.wake.listening"
+  | "voice.wake.detected"
+  | "voice.greeting.started"
+  | "voice.greeting.finished"
+  | "voice.command.listening"
+  | "voice.speech.started"
+  | "voice.speech.ended"
+  | "voice.transcription.started"
+  | "voice.transcription.completed"
+  | "voice.transcript.previewed"
+  | "voice.command.submitted"
+  | "voice.intent.understanding"
+  | "voice.action.planning"
+  | "voice.action.preview"
+  | "voice.confirmation.required"
+  | "voice.action.executing"
+  | "voice.action.succeeded"
+  | "voice.action.failed"
+  | "voice.action.cancelled"
+  | "voice.action.blocked"
+  | "voice.tts.started"
+  | "voice.tts.finished"
+  | "voice.error"
+  | "voice.sleeping";
+
+export type VoiceActionEvent = {
+  id: string;
+  type: VoiceActionEventType;
+  label: string;
+  detail?: string;
+  level?: "info" | "success" | "warning" | "error";
+  at: string;
+  source?: "wake" | "push_to_talk" | "typed" | "system";
+  planId?: string;
+  actionId?: string;
+};
+
 export type WakeProviderStatus =
   | "idle"
   | "initializing"

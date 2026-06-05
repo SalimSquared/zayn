@@ -1,12 +1,14 @@
 import type { RefObject } from "react";
 import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction } from "../assistant/actionTypes";
 import type { VoiceTranscript } from "../voice/voiceTypes";
+import type { VoiceActionEvent } from "../voice/voicePresenceTypes";
 import { ActionResultStack } from "./ActionResultStack";
 import { CompanionCommandInput } from "./CompanionCommandInput";
 import { CompanionContextChips } from "./CompanionContextChips";
 import { CompanionQuickActions } from "./CompanionQuickActions";
 import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
 import { WakeTranscriptPreview } from "./WakeTranscriptPreview";
+import { VoiceActionEventStream } from "./VoiceActionEventStream";
 
 interface CompanionPanelProps {
   activeSurface: ActiveSurface;
@@ -16,6 +18,7 @@ interface CompanionPanelProps {
   helperCopy: string;
   wakeTranscript?: VoiceTranscript | null;
   wakeStatus?: string | null;
+  voiceEvents?: VoiceActionEvent[];
   inputRef?: RefObject<HTMLInputElement>;
   onCommandChange: (value: string) => void;
   onCommandSubmit: (command?: string) => void;
@@ -36,6 +39,7 @@ export function CompanionPanel({
   helperCopy,
   wakeTranscript,
   wakeStatus,
+  voiceEvents,
   inputRef,
   onCommandChange,
   onCommandSubmit,
@@ -63,6 +67,10 @@ export function CompanionPanel({
       <CompanionContextChips snapshot={contextSnapshot} />
 
       <p className="companion-helper-line">{helperCopy}</p>
+
+      {voiceEvents && voiceEvents.length > 0 && (
+        <VoiceActionEventStream events={voiceEvents} />
+      )}
 
       {wakeStatus && (
         <div className="companion-wake-status-card">

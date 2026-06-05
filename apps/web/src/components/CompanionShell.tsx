@@ -179,6 +179,20 @@ export function CompanionShell({
       await onLocalTasksChanged?.();
     },
     onNavigateHomeFromCompanion: () => setIsOpen(false),
+    onEvent: (type, label, options) => {
+      wakePresence.events.appendEvent(type as any, label, options);
+      
+      // Spoken responses for action milestones
+      if (settings?.voice_presence?.spoken_progress_enabled) {
+        if (type === "voice.confirmation.required") {
+          wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
+        } else if (type === "voice.action.succeeded") {
+          wakePresence.speech.speakShortPhrase("completionError").catch(console.error);
+        } else if (type === "voice.action.failed") {
+          wakePresence.speech.speakShortPhrase("completionError").catch(console.error);
+        }
+      }
+    }
   });
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing"
@@ -284,6 +298,7 @@ export function CompanionShell({
           helperCopy={helperCopy()}
           wakeTranscript={wakeTranscript}
           wakeStatus={wakeStatus}
+          voiceEvents={wakePresence.events.events}
           inputRef={inputRef}
           onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
