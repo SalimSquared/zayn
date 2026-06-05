@@ -10,6 +10,7 @@ import {
   createProjectConversation,
   deleteProjectConversation,
   finalizeProject,
+  findRelevantProjectSources,
   findProjectTensions,
   generateProjectInstructions,
   getProjectContextPack,
@@ -33,6 +34,9 @@ import {
   updateProjectSourceRole,
 } from "../api/client";
 import { KnowledgeWeaveModal } from "./KnowledgeWeaveModal";
+import { ResearchActionResultCard } from "./ResearchActionResultCard";
+import { ProjectResearchOverview } from "./projects/ProjectResearchOverview";
+import { ProjectSourceCard } from "./projects/ProjectSourceCard";
 import { messageOf } from "../format";
 import type {
   ParserStatusResponse,
@@ -41,6 +45,7 @@ import type {
   ConversationMessage,
   ProjectMemoryObject,
   ProjectMemoryProposal,
+  ProjectResearchResult,
   ProjectSynthesisPreviewResponse,
   ZaynConversation,
   ZaynProject,
@@ -177,6 +182,7 @@ export function ProjectWizard({
   const [memoryProposals, setMemoryProposals] = useState<ProjectMemoryProposal[]>([]);
   const [mapPreview, setMapPreview] = useState("");
   const [toolOutput, setToolOutput] = useState("");
+  const [toolResearch, setToolResearch] = useState<ProjectResearchResult | null>(null);
   const [traceTerm, setTraceTerm] = useState("");
   const [toolQuestion, setToolQuestion] = useState("");
   const [contextPackState, setContextPackState] = useState<"missing" | "current" | "stale">("missing");
@@ -545,6 +551,29 @@ export function ProjectWizard({
     }
   }
 
+  function focusSource(sourceId: string) {
+    setActiveSourceId(sourceId);
+    setWarning("Source focused for project chat and research tools.");
+  }
+
+  function prepareTraceForSource(source: ProjectSourceSummary) {
+    setActiveSourceId(source.document_id);
+    setTraceTerm(source.key_terms?.[0] ?? source.rough_topic ?? "");
+    setWarning("Source focused. Add or adjust a term, then run Trace.");
+  }
+
+  function prepareCompareForSource(source: ProjectSourceSummary) {
+    setActiveSourceId(source.document_id);
+    setToolQuestion(project?.active_question ?? "");
+    setWarning("Source focused for comparison. Add a lens if useful, then run Compare.");
+  }
+
+  function prepareSynthesisForSource(source: ProjectSourceSummary) {
+    setActiveSourceId(source.document_id);
+    setSynthesisGoal(project?.active_question || source.rough_topic || `Synthesize ${source.title}`);
+    setWarning("Source focused for synthesis preview. Nothing will be written until you apply a preview.");
+  }
+
   async function proposeMemory() {
     if (!project || !activeProjectConversationId) return;
     setBusy(true);
@@ -628,6 +657,8 @@ export function ProjectWizard({
     try {
       const response = await summarizeProjectState(project.project_id);
       setToolOutput(response.markdown);
+      setToolResearch(response.research ?? null);
+      setSynthesisPreview(null);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -642,6 +673,28 @@ export function ProjectWizard({
     try {
       const response = await traceProjectTerm(project.project_id, traceTerm.trim());
       setToolOutput(response.markdown);
+      setToolResearch(response.research ?? null);
+      setSynthesisPreview(null);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runRelevantSources() {
+    if (!project) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await findRelevantProjectSources(project.project_id, {
+        question: toolQuestion || project.active_question,
+        term: traceTerm.trim() || undefined,
+        source_ids: activeSourceId === "all" ? [] : [activeSourceId],
+      });
+      setToolOutput(response.markdown);
+      setToolResearch(response.research ?? null);
+      setSynthesisPreview(null);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -659,6 +712,8 @@ export function ProjectWizard({
         source_ids: activeSourceId === "all" ? [] : [activeSourceId],
       });
       setToolOutput(response.markdown);
+      setToolResearch(response.research ?? null);
+      setSynthesisPreview(null);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -676,6 +731,8 @@ export function ProjectWizard({
         source_ids: activeSourceId === "all" ? [] : [activeSourceId],
       });
       setToolOutput(response.markdown);
+      setToolResearch(response.research ?? null);
+      setSynthesisPreview(null);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -709,6 +766,7 @@ export function ProjectWizard({
       });
       setSynthesisPreview(response);
       setToolOutput(response.markdown);
+      setToolResearch(null);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -1014,82 +1072,83 @@ export function ProjectWizard({
 
           {step === "view" && project && (
             <div className="project-pane">
-              <div className="project-hub-card">
-                <div>
-                  <span className="field-label">Project hub</span>
-                  <h3>{project.title}</h3>
-                  <p>{project.purpose_raw || project.description || "No project purpose has been saved yet."}</p>
-                </div>
-                <span className={`project-status-pill ${project.status}`}>
-                  {project.status}
-                </span>
-              </div>
+              <ProjectResearchOverview
+                project={project}
+                projectMemory={projectMemory}
+                memoryProposals={memoryProposals}
+                contextPackState={contextPackState}
+                busy={busy}
+                onSummarize={runSummarizeProject}
+                onTrace={() => {
+                  setWarning("Add a term in Project Tools, then run Trace.");
+                }}
+                onRelevantSources={runRelevantSources}
+                onCompare={runCompareSources}
+                onTensions={runFindTensions}
+                onSynthesisPreview={makeSynthesisPreview}
+                onMapPreview={buildMapPreview}
+              />
 
               <div className="project-hub-grid">
                 <div className="project-context-card">
-                  <span className="field-label">Obsidian path</span>
-                  <strong>{project.vault_path}</strong>
-                  <small>{project.project_note_path}</small>
-                  <button type="button" className="btn-secondary" onClick={copyProjectPath}>
-                    Copy Path
-                  </button>
+                  <span className="field-label">Active question</span>
+                  <p className="project-preview-snippet">
+                    {project.active_question || "No active research question has been saved yet."}
+                  </p>
                 </div>
                 <div className="project-context-card">
-                  <span className="field-label">Instructions</span>
-                  <p className="project-preview-snippet">
-                    {project.instructions
-                      ? project.instructions.slice(0, 420)
-                      : "No project instructions saved yet."}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      setPreview(project.instructions);
-                      setCustomInstructions(project.instructions);
-                      setStep("purpose");
-                    }}
-                  >
-                    Edit Instructions
-                  </button>
+                  <span className="field-label">Obsidian preview paths</span>
+                  <strong>{project.vault_path}</strong>
+                  <small>{project.project_note_path}</small>
+                  <div className="project-chat-actions">
+                    <button type="button" className="btn-secondary" onClick={copyProjectPath}>
+                      Copy Path
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => {
+                        setPreview(project.instructions);
+                        setCustomInstructions(project.instructions);
+                        setStep("purpose");
+                      }}
+                    >
+                      Edit Instructions
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <div className="project-source-list">
-                <div className="library-head">
-                  <span>Sources</span>
-                  <span className="library-count">{sourceCount}</span>
+              <section className="project-source-section">
+                <div className="project-section-head">
+                  <div>
+                    <span className="field-label">Sources</span>
+                    <strong>{sourceCount} source{sourceCount === 1 ? "" : "s"} in this project</strong>
+                  </div>
+                  <button type="button" className="btn-secondary" onClick={() => setStep("sources")} disabled={busy}>
+                    Add Source
+                  </button>
                 </div>
                 {sourceCount === 0 ? (
-                  <p className="empty-mini">No sources have been added to this project yet.</p>
+                  <p className="empty-mini">No sources have been added yet. Add one source to unlock source-grounded comparisons and tensions.</p>
                 ) : (
-                  project.source_summaries.map((source) => (
-                    <div className="project-source-item" key={source.document_id}>
-                      <strong>{source.title}</strong>
-                      <span>{sourceMeta(source)}</span>
-                      <small>{source.project_source_path || source.original_filename}</small>
-                      <label className="settings-field compact">
-                        <span className="field-label">Role</span>
-                        <select
-                          className="field"
-                          value={source.source_role || "unclassified"}
-                          onChange={(event) => void changeSourceRole(source, event.target.value)}
-                          disabled={busy}
-                        >
-                          <option value="core">Core</option>
-                          <option value="supporting">Supporting</option>
-                          <option value="background">Background</option>
-                          <option value="counterargument">Counterargument</option>
-                          <option value="primary_text">Primary text</option>
-                          <option value="reference">Reference</option>
-                          <option value="user_note">User note</option>
-                          <option value="unclassified">Unclassified</option>
-                        </select>
-                      </label>
-                    </div>
-                  ))
+                  <div className="project-source-grid">
+                    {project.source_summaries.map((source) => (
+                      <ProjectSourceCard
+                        key={source.document_id}
+                        source={source}
+                        active={activeSourceId === source.document_id}
+                        busy={busy}
+                        onFocus={focusSource}
+                        onRoleChange={(item, role) => void changeSourceRole(item, role)}
+                        onTrace={prepareTraceForSource}
+                        onCompare={prepareCompareForSource}
+                        onUseInSynthesis={prepareSynthesisForSource}
+                      />
+                    ))}
+                  </div>
                 )}
-              </div>
+              </section>
 
               <div className="project-hub-grid">
                 <div className="project-context-card">
@@ -1214,6 +1273,9 @@ export function ProjectWizard({
                   <button type="button" className="btn-secondary" onClick={runTraceTerm} disabled={busy || !traceTerm.trim()}>
                     Trace
                   </button>
+                  <button type="button" className="btn-secondary" onClick={runRelevantSources} disabled={busy}>
+                    Relevant Sources
+                  </button>
                   <button type="button" className="btn-secondary" onClick={runCompareSources} disabled={busy}>
                     Compare Sources
                   </button>
@@ -1239,6 +1301,18 @@ export function ProjectWizard({
                     Apply Synthesis
                   </button>
                 </div>
+                {(toolResearch || synthesisPreview) && (
+                  <ResearchActionResultCard
+                    research={toolResearch ?? undefined}
+                    synthesisPreview={synthesisPreview ?? undefined}
+                    onOpenSource={focusSource}
+                    onUseInSynthesis={(sourceId) => {
+                      const source = project.source_summaries.find((item) => item.document_id === sourceId);
+                      if (source) prepareSynthesisForSource(source);
+                      else setActiveSourceId(sourceId);
+                    }}
+                  />
+                )}
                 {toolOutput && (
                   <textarea
                     className="field project-preview-textarea"

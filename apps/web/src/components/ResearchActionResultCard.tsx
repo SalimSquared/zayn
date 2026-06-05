@@ -4,11 +4,14 @@ import type {
   ProjectResearchTension,
   ProjectSynthesisPreviewResponse,
 } from "../types";
+import { SourceReferenceList } from "./projects/SourceReferenceList";
 
 interface ResearchActionResultCardProps {
   research?: ProjectResearchResult;
   synthesisPreview?: ProjectSynthesisPreviewResponse;
   compact?: boolean;
+  onOpenSource?: (sourceId: string) => void;
+  onUseInSynthesis?: (sourceId: string) => void;
 }
 
 function titleFor(kind: string): string {
@@ -31,7 +34,13 @@ function tensionText(item: ProjectResearchTension | string): string {
   return `${item.title}: ${item.description}`;
 }
 
-export function ResearchActionResultCard({ research, synthesisPreview, compact = false }: ResearchActionResultCardProps) {
+export function ResearchActionResultCard({
+  research,
+  synthesisPreview,
+  compact = false,
+  onOpenSource,
+  onUseInSynthesis,
+}: ResearchActionResultCardProps) {
   const refs = refsFor(research, synthesisPreview).slice(0, compact ? 3 : 6);
   const kind = research?.kind ?? (synthesisPreview ? "synthesis_preview" : "");
   const heading = synthesisPreview ? "Synthesis preview" : titleFor(kind);
@@ -68,19 +77,12 @@ export function ResearchActionResultCard({ research, synthesisPreview, compact =
         </ul>
       )}
 
-      {refs.length > 0 && (
-        <div className="research-source-list">
-          {refs.map((ref, index) => (
-            <article key={`${ref.source_title}-${ref.location}-${index}`} className="research-source-ref">
-              <div>
-                <strong>{ref.source_title || "Untitled source"}</strong>
-                <span>{[ref.role, ref.location].filter(Boolean).join(" · ")}</span>
-              </div>
-              {ref.snippet && <p>{ref.snippet}</p>}
-            </article>
-          ))}
-        </div>
-      )}
+      <SourceReferenceList
+        refs={refs}
+        compact={compact}
+        onOpenSource={onOpenSource}
+        onUseInSynthesis={onUseInSynthesis}
+      />
 
       {(research?.coverage_note || synthesisPreview?.warnings?.length) && (
         <small className="research-coverage-note">

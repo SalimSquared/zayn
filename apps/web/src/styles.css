@@ -1423,6 +1423,76 @@ p {
   font-weight: 750;
   padding: 5px 8px;
 }
+
+.source-reference-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.source-reference-list--compact {
+  gap: 6px;
+}
+
+.source-reference-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(233, 226, 212, 0.1);
+  border-radius: var(--r-sm);
+  background: rgba(12, 20, 18, 0.34);
+}
+
+.source-reference-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.source-reference-head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.source-reference-head strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-reference-head span,
+.source-reference-card small {
+  color: var(--text-faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.source-reference-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.source-rank {
+  flex: 0 0 auto;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.source-reference-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
 .action-result-markdown {
   max-height: 280px;
   overflow: auto;
@@ -6979,6 +7049,170 @@ textarea.field {
   color: var(--red);
 }
 
+.project-research-overview,
+.project-source-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card-raised);
+}
+
+.project-research-overview-main {
+  min-width: 0;
+}
+
+.project-research-overview-main h3 {
+  margin: 2px 0 8px;
+  color: var(--text);
+  font-size: 21px;
+}
+
+.project-research-overview-main p {
+  margin: 0;
+  color: var(--text-soft);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.project-research-stats,
+.project-role-breakdown,
+.project-next-actions,
+.project-source-status,
+.project-source-terms,
+.project-source-meta,
+.project-source-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+
+.project-research-stats span,
+.project-role-breakdown span,
+.project-source-status span,
+.project-source-terms span {
+  border: 1px solid rgba(233, 226, 212, 0.1);
+  border-radius: 999px;
+  background: rgba(233, 226, 212, 0.045);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.2;
+  padding: 6px 9px;
+}
+
+.project-research-stats strong {
+  color: var(--text);
+}
+
+.project-role-breakdown span,
+.project-source-terms span {
+  color: var(--gold);
+}
+
+.project-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.project-section-head > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.project-section-head strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.project-source-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-source-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.project-source-card.active {
+  border-color: rgba(203, 169, 92, 0.55);
+  background: rgba(203, 169, 92, 0.075);
+}
+
+.project-source-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.project-source-card-head > div {
+  min-width: 0;
+}
+
+.project-source-card h4 {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.project-source-card p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.project-source-role {
+  flex: 0 0 auto;
+  max-width: 44%;
+  overflow: hidden;
+  border: 1px solid rgba(203, 169, 92, 0.28);
+  border-radius: 999px;
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 7px;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.project-source-meta span {
+  color: var(--text-faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.project-source-role-field {
+  margin: 0;
+}
+
+.project-source-card small {
+  color: var(--text-faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .project-hub-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -7108,6 +7342,13 @@ textarea.field {
   }
   .project-hub-grid {
     grid-template-columns: 1fr;
+  }
+  .project-section-head,
+  .project-source-card-head {
+    flex-direction: column;
+  }
+  .project-source-role {
+    max-width: 100%;
   }
   .project-chat-head,
   .project-chat-controls,
