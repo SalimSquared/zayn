@@ -1,0 +1,124 @@
+import type { ContextSnapshot } from "./actionTypes";
+
+export type ResearchIntent =
+  | "project_summary"
+  | "trace_term"
+  | "find_relevant_sources"
+  | "compare_sources"
+  | "find_tensions"
+  | "synthesis_preview"
+  | "document_question"
+  | "save_last_result"
+  | "read_relevant_passage"
+  | "research_help"
+  | "external_future"
+  | "unknown";
+
+export interface ResearchIntentResolution {
+  intent: ResearchIntent;
+  term: string | null;
+  question: string | null;
+  hasProjectContext: boolean;
+  hasDocumentContext: boolean;
+  hasSelectedPassage: boolean;
+  missingContext: string | null;
+  progressLabels: string[];
+}
+
+function cleanCommand(command: string): string {
+  return command.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function stripResearchPrefix(value: string): string {
+  return value
+    .replace(/^(hey zayn|zayn|please|can you|could you)\s+/i, "")
+    .replace(/\b(in this project|in my project|for this project|from this project)\b/gi, "")
+    .trim();
+}
+
+export function extractTraceTermFromResearchCommand(command: string): string {
+  const clean = stripResearchPrefix(command);
+  const term =
+    clean.match(/\btrace (?:the term |term )?(.+?)(?: in | across | through |$)/i)?.[1] ??
+    clean.match(/\bwhere does (?:the idea|this idea|(.+?)) show up\b/i)?.[1] ??
+    clean.match(/\bfind (.+?) in (?:this )?project\b/i)?.[1] ??
+    "";
+  return term.replace(/[?.!,]+$/g, "").trim();
+}
+
+export function extractResearchQuestion(command: string): string {
+  return stripResearchPrefix(command).replace(/[?.!]+$/g, "").trim();
+}
+
+export function resolveResearchIntent(
+  command: string,
+  context: ContextSnapshot,
+): ResearchIntentResolution {
+  const clean = cleanCommand(command);
+  let intent: ResearchIntent = "unknown";
+
+  if (/\b(what research voice commands|research commands|voice research help)\b/.test(clean)) {
+    intent = "research_help";
+  } else if (/\b(search the whole internet|search the internet|search the web|external sources|web sources)\b/.test(clean)) {
+    intent = "external_future";
+  } else if (/\b(save that|save this|make that a note|turn that into a note|knowledge weaving preview|knowledge weave this|send (that|this) to obsidian)\b/.test(clean)) {
+    intent = "save_last_result";
+  } else if (/\b(create synthesis preview|synthesis preview|make a synthesis|draft a synthesis|synthesis note|project note)\b/.test(clean)) {
+    intent = "synthesis_preview";
+  } else if (/\b(find tensions|source tensions|disagree|disagreements|contradictions|unresolved questions)\b/.test(clean)) {
+    intent = "find_tensions";
+  } else if (/\b(compare (these |my |the )?sources|compare .+ sources|compare what my sources say)\b/.test(clean)) {
+    intent = "compare_sources";
+  } else if (/\b(find useful sources|find relevant sources|sources about|find sources)\b/.test(clean)) {
+    intent = "find_relevant_sources";
+  } else if (/\b(trace|where does .+ show up|find .+ in (this )?project)\b/.test(clean)) {
+    intent = "trace_term";
+  } else if (/\b(summarize (this |my |the )?project|state of (this |my |the ).*project|what have i found so far|project state)\b/.test(clean)) {
+    intent = "project_summary";
+  } else if (/\b(what does this document say|what does the document say|summarize this section|explain this passage|explain the passage)\b/.test(clean)) {
+    intent = "document_question";
+  } else if (/\b(read the relevant|read the most relevant|read this passage|read it aloud)\b/.test(clean)) {
+    intent = "read_relevant_passage";
+  }
+
+  const needsProject = [
+    "project_summary",
+    "trace_term",
+    "compare_sources",
+    "find_tensions",
+    "find_relevant_sources",
+    "synthesis_preview",
+  ].includes(intent);
+  const needsDocument = ["document_question", "read_relevant_passage"].includes(intent);
+  const missingContext = needsProject && !context.hasActiveProject
+    ? "Open or select a project first."
+    : needsDocument && !context.hasActiveDocument && !context.hasUsableSelection
+      ? "Open a Reader document or select a passage first."
+      : null;
+
+  const progressLabels =
+    intent === "compare_sources"
+      ? ["Finding project...", "Reading sources...", "Comparing sources...", "Preparing preview..."]
+      : intent === "find_tensions"
+        ? ["Finding project...", "Reading sources...", "Finding tensions...", "Preparing preview..."]
+        : intent === "find_relevant_sources"
+          ? ["Finding project...", "Searching local sources...", "Preparing source list..."]
+        : intent === "synthesis_preview"
+          ? ["Finding project...", "Reading sources...", "Preparing synthesis...", "Preview ready"]
+          : intent === "trace_term"
+            ? ["Finding project...", "Searching local sources...", "Preparing trace..."]
+            : intent === "project_summary"
+              ? ["Finding project...", "Reading project context...", "Preparing summary..."]
+              : ["Resolving context...", "Preparing response..."];
+
+  return {
+    intent,
+    term: intent === "trace_term" ? extractTraceTermFromResearchCommand(command) : null,
+    question: extractResearchQuestion(command),
+    hasProjectContext: context.hasActiveProject,
+    hasDocumentContext: context.hasActiveDocument,
+    hasSelectedPassage: context.hasUsableSelection,
+    missingContext,
+    progressLabels,
+  };
+}

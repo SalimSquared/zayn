@@ -9,6 +9,7 @@ import {
   getTaskSummary,
   getActionPermissions,
   listTasks,
+  previewProjectSynthesis,
   recordActionHistory,
   reopenTask,
   runTtsBenchmark,
@@ -404,6 +405,8 @@ export function useZaynCommandController({
       } else if (action.id === "project.summarize_state") {
         const projectId = action.payload.projectId;
         if (typeof projectId !== "string") throw new Error("No project id was available.");
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.sources_loading", "Reading project context...");
         const summary = await summarizeProjectState(projectId);
         updateAction(action, {
           status: "completed",
@@ -411,7 +414,7 @@ export function useZaynCommandController({
           resultSummary: summary.title,
           resultMarkdown: summary.markdown,
         });
-        onEvent?.("voice.action.succeeded", "Summary ready", { level: "success" });
+        onEvent?.("voice.research.done", "Summary ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
           ...action,
           status: "completed",
@@ -424,6 +427,8 @@ export function useZaynCommandController({
         if (typeof projectId !== "string" || typeof term !== "string") {
           throw new Error("Project and term are required.");
         }
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.searching_local_sources", "Searching local sources...");
         const traced = await traceProjectTerm(projectId, term);
         updateAction(action, {
           status: "completed",
@@ -431,7 +436,7 @@ export function useZaynCommandController({
           resultSummary: traced.title,
           resultMarkdown: traced.markdown,
         });
-        onEvent?.("voice.action.succeeded", "Term traced", { level: "success" });
+        onEvent?.("voice.research.done", "Trace ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
           ...action,
           status: "completed",
@@ -441,21 +446,82 @@ export function useZaynCommandController({
       } else if (action.id === "project.compare_sources" || action.id === "project.find_tensions") {
         const projectId = action.payload.projectId;
         if (typeof projectId !== "string") throw new Error("No project id was available.");
+        const question = typeof action.payload.question === "string" ? action.payload.question : undefined;
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.sources_loading", "Reading sources...");
+        onEvent?.(
+          action.id === "project.compare_sources" ? "voice.research.comparing" : "voice.research.finding_tensions",
+          action.id === "project.compare_sources" ? "Comparing sources..." : "Finding tensions...",
+        );
         const toolResult = action.id === "project.compare_sources"
-          ? await compareProjectSources(projectId, {})
-          : await findProjectTensions(projectId, {});
+          ? await compareProjectSources(projectId, { question })
+          : await findProjectTensions(projectId, { question });
         updateAction(action, {
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: toolResult.title,
           resultMarkdown: toolResult.markdown,
         });
-        onEvent?.("voice.action.succeeded", "Comparison ready", { level: "success" });
+        onEvent?.("voice.research.done", action.id === "project.compare_sources" ? "Comparison ready" : "Tensions ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
           ...action,
           status: "completed",
           resultSummary: toolResult.title,
           resultMarkdown: toolResult.markdown,
+        });
+      } else if (action.id === "project.create_synthesis_preview") {
+        const projectId = action.payload.projectId;
+        if (typeof projectId !== "string") throw new Error("No project id was available.");
+        const userGoal = typeof action.payload.userGoal === "string" ? action.payload.userGoal : undefined;
+        const titleHint = typeof action.payload.titleHint === "string" ? action.payload.titleHint : undefined;
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.sources_loading", "Reading sources...");
+        onEvent?.("voice.research.synthesizing", "Preparing synthesis...");
+        const preview = await previewProjectSynthesis(projectId, {
+          user_goal: userGoal,
+          title_hint: titleHint,
+        });
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: `Synthesis preview ready: ${preview.title}`,
+          resultMarkdown: [
+            `Destination: ${preview.destination_path}`,
+            `Confidence: ${preview.confidence}`,
+            preview.warnings.length ? `Warnings: ${preview.warnings.join("; ")}` : "",
+            "",
+            preview.markdown,
+            "",
+            "Review this preview before applying it in Projects or Obsidian. No file was written.",
+          ].filter(Boolean).join("\n"),
+          payload: { ...action.payload, synthesisPreview: preview },
+        });
+        onEvent?.("voice.research.preview_ready", "Synthesis preview ready", { level: "success" });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: `Synthesis preview ready: ${preview.title}`,
+          resultMarkdown: preview.markdown,
+        });
+      } else if (action.id === "project.find_relevant_sources") {
+        const projectId = action.payload.projectId;
+        if (typeof projectId !== "string") throw new Error("No project id was available.");
+        const question = typeof action.payload.question === "string" ? action.payload.question : "Find relevant project sources.";
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.searching_local_sources", "Searching local sources...");
+        const traced = await traceProjectTerm(projectId, question);
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Relevant sources ready.",
+          resultMarkdown: traced.markdown,
+        });
+        onEvent?.("voice.research.done", "Sources ready", { level: "success" });
+        lastCaptureSourceRef.current = createCaptureSourceFromAction({
+          ...action,
+          status: "completed",
+          resultSummary: "Relevant sources ready.",
+          resultMarkdown: traced.markdown,
         });
       } else if (
         action.id === "project.show_active_question" ||
@@ -472,10 +538,11 @@ export function useZaynCommandController({
             : "Opened Projects.",
           resultMarkdown: "No Project Memory, Project Map, or Obsidian write was applied from this command.",
         });
-      } else if (action.id === "document.explain_selection" || action.id === "document.summarize_current") {
+      } else if (action.id === "document.explain_selection" || action.id === "document.summarize_current" || action.id === "document.answer_question") {
         const question = typeof action.payload.question === "string"
           ? action.payload.question
           : "Help with the current document.";
+        onEvent?.("voice.research.context_resolving", "Checking document...");
         const answer = await askDocumentAction(question);
         updateAction(action, {
           status: "completed",
@@ -483,7 +550,7 @@ export function useZaynCommandController({
           resultSummary: "Document assistant answered.",
           resultMarkdown: answer,
         });
-        onEvent?.("voice.action.succeeded", "Answer ready", { level: "success" });
+        onEvent?.("voice.research.done", "Answer ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
           ...action,
           status: "completed",
@@ -538,7 +605,7 @@ export function useZaynCommandController({
           return;
         }
         const command = lastCommandRef.current.toLowerCase();
-        const prefersLastResult = /\b(explanation|project summary|trace|day plan|briefing|result|this answer)\b/.test(command);
+        const prefersLastResult = /\b(that|last result|explanation|project summary|trace|day plan|briefing|result|this answer)\b/.test(command);
         const contextSource = createCaptureSourceFromContext(action.contextSnapshot, action.label);
         const source = prefersLastResult
           ? lastCaptureSourceRef.current ?? contextSource

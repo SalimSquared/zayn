@@ -16,6 +16,7 @@ import {
   searchActionsByAlias,
   type ZaynActionDefinition,
 } from "./actionRegistry";
+import { resolveResearchIntent } from "./researchContextResolver";
 
 export interface AskZaynRouterInput {
   command: string;
@@ -181,6 +182,10 @@ function extractTraceTerm(clean: string): string {
   ).trim();
 }
 
+function extractTopicAfter(value: string, pattern: RegExp): string {
+  return value.match(pattern)?.[1]?.replace(/[?.!,]+$/g, "").trim() ?? "";
+}
+
 function extractTaskTitle(clean: string): string {
   const stripped = clean
     .replace(/^(add|create)\s+(a\s+)?task\s*/i, "")
@@ -241,6 +246,17 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     return route(input, describeFutureLimitations(), [], "high");
   }
 
+  const research = resolveResearchIntent(input.command, context);
+
+  if (research.intent === "research_help") {
+    return route(
+      input,
+      "For research voice, I can summarize this project, trace a term, compare sources, find tensions, create a synthesis preview, save a result as an Obsidian preview, ask the current document, or read selected text aloud.",
+      [],
+      "high",
+    );
+  }
+
   if (/\b(what did you just do|what actions did you take|action history|recent actions)\b/.test(clean)) {
     return route(
       input,
@@ -280,6 +296,14 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         : "shell.execute_forbidden";
     return route(input, "That action is blocked.", [
       forbidden(input, id, "Blocked unsafe command", "Zayn will not run shell commands, read private files, capture screens, or bypass permissions silently."),
+    ]);
+  }
+
+  if (research.intent === "external_future") {
+    return route(input, "External research is not connected yet.", [
+      future(input, "browser.automation_future", "External research future", "Zayn searches local project and document context first. Web/browser research is a later permissioned integration and did not run.", "external_read_future", {
+        roughIntent: clean,
+      }),
     ]);
   }
 
@@ -449,6 +473,21 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
+  if (research.intent === "document_question") {
+    if (!context.activeDocumentId && !context.selectedPassageText) {
+      return route(input, "A document is needed first.", [
+        missingContext(input, "document.answer_question", "Ask current document", "Open Reader and select a document or passage first."),
+      ], "medium");
+    }
+    const question = research.question || "Answer from the current document.";
+    return route(input, "Ask the current document with visible context.", [
+      action(input, "document.answer_question", "Ask current document", "Use the active document or selected passage as context. No note will be written.", {
+        modelRole: "document_explanation",
+        payload: { question },
+      }),
+    ]);
+  }
+
   if (/\b(summarize this document|summarize this reading|summarize current document)\b/.test(clean)) {
     if (!context.activeDocumentId) {
       return route(input, "A document is needed first.", [
@@ -491,10 +530,10 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(project state|summarize this project|summarize project state|summarize project)\b/.test(clean)) {
+  if (research.intent === "project_summary" || /\b(project state|summarize this project|summarize project state|summarize project)\b/.test(clean)) {
     if (!context.activeProjectId) {
       return route(input, "A project is needed first.", [
-        missingContext(input, "project.summarize_state", "Summarize project state", "No active project. Open Projects first."),
+        missingContext(input, "voice.research_clarify_context", "Choose a project", "No active project. Open or select a project first."),
       ], "medium");
     }
     return route(input, "Run the existing Project State tool.", [
@@ -546,54 +585,73 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(compare sources)\b/.test(clean)) {
+  if (research.intent === "compare_sources" || /\b(compare sources)\b/.test(clean)) {
     if (!context.activeProjectId) {
       return route(input, "A project is needed first.", [
-        missingContext(input, "project.compare_sources", "Compare sources", "No active project. Open Projects first."),
+        missingContext(input, "voice.research_clarify_context", "Choose a project", "No active project. Open or select a project first."),
       ], "medium");
     }
     return route(input, "Run the existing Compare Sources project tool.", [
       action(input, "project.compare_sources", "Compare sources", "Use the read-only project comparison helper and show the result here. No Project Map, Project Memory, or Obsidian write happens.", {
         modelRole: "project_synthesis",
         fallbackLabel: "Deterministic project comparison",
-        payload: { projectId: context.activeProjectId },
+        payload: { projectId: context.activeProjectId, question: research.question },
       }),
     ]);
   }
 
-  if (/\b(find tensions)\b/.test(clean)) {
+  if (research.intent === "find_tensions" || /\b(find tensions)\b/.test(clean)) {
     if (!context.activeProjectId) {
       return route(input, "A project is needed first.", [
-        missingContext(input, "project.find_tensions", "Find tensions", "No active project. Open Projects first."),
+        missingContext(input, "voice.research_clarify_context", "Choose a project", "No active project. Open or select a project first."),
       ], "medium");
     }
     return route(input, "Run the existing Find Tensions project tool.", [
       action(input, "project.find_tensions", "Find tensions", "Use the read-only project tensions helper and show possible tensions for review. No Project Map, Project Memory, or Obsidian write happens.", {
         modelRole: "project_synthesis",
         fallbackLabel: "Deterministic project tensions",
-        payload: { projectId: context.activeProjectId },
+        payload: { projectId: context.activeProjectId, question: research.question },
       }),
     ]);
   }
 
-  if (/\b(create synthesis preview|synthesis preview)\b/.test(clean)) {
+  if (research.intent === "synthesis_preview" || /\b(create synthesis preview|synthesis preview)\b/.test(clean)) {
     if (!context.activeProjectId) {
       return route(input, "A project is needed first.", [
-        missingContext(input, "project.create_synthesis_preview_unavailable", "Project synthesis preview", "No active project. Open Projects first."),
+        missingContext(input, "voice.research_clarify_context", "Choose a project", "No active project. Open or select a project first."),
       ], "medium");
     }
-    return route(input, "Project synthesis preview stays in Projects for now.", [
-      future(input, "project.create_synthesis_preview_unavailable", "Project synthesis preview", "Use Projects for controlled synthesis previews. No Obsidian or memory write happened.", "unavailable_future", {
-        projectId: context.activeProjectId,
+    return route(input, "Prepare a project synthesis preview.", [
+      action(input, "project.create_synthesis_preview", "Create synthesis preview", "Prepare a source-grounded project synthesis preview. Nothing is written to Obsidian or Project Memory until you apply it from the visible preview.", {
+        safetyClass: "obsidian_preview_apply",
+        payload: {
+          projectId: context.activeProjectId,
+          userGoal: research.question,
+          titleHint: extractTopicAfter(clean, /\b(?:about|on|for)\s+(.+)/),
+        },
       }),
     ]);
   }
 
-  if (/\b(trace( term)?|find .+ in (this )?project)\b/.test(clean)) {
-    const term = extractTraceTerm(clean);
+  if (research.intent === "find_relevant_sources" || /\b(find useful sources|find relevant sources|sources about|find sources)\b/.test(clean)) {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "voice.research_clarify_context", "Choose a project", "No active project. Open or select a project first."),
+      ], "medium");
+    }
+    const topic = extractTopicAfter(clean, /\b(?:about|on|for)\s+(.+)/) || research.question;
+    return route(input, "Search local project sources.", [
+      action(input, "project.find_relevant_sources", "Find relevant sources", "Search existing project sources and parsed snippets. No external web search is used.", {
+        payload: { projectId: context.activeProjectId, question: topic },
+      }),
+    ]);
+  }
+
+  if (research.intent === "trace_term" || /\b(trace( term)?|find .+ in (this )?project)\b/.test(clean)) {
+    const term = research.term || extractTraceTerm(clean);
     if (!context.activeProjectId || !term) {
       return route(input, "A project and term are needed first.", [
-        missingContext(input, "project.trace_term", "Trace term", !context.activeProjectId ? "No active project. Open Projects first." : "No term provided.", {
+        missingContext(input, !context.activeProjectId ? "voice.research_clarify_context" : "project.trace_term", !context.activeProjectId ? "Choose a project" : "Trace term", !context.activeProjectId ? "No active project. Open or select a project first." : "No term provided.", {
           term,
         }),
       ], "medium", !term ? "Which term should Zayn trace?" : null);
@@ -627,7 +685,7 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(make this a note|save (this )?(to )?obsidian|create note|turn this into (an? )?note|save this explanation|save this project summary|save this trace result|save this day plan|save my morning briefing|knowledge note|create project note|create source note|create universal note|send this to my vault|knowledge weave this)\b/.test(clean)) {
+  if (research.intent === "save_last_result" || /\b(make this a note|save (this )?(to )?obsidian|create note|turn this into (an? )?note|save this explanation|save this project summary|save this trace result|save this day plan|save my morning briefing|knowledge note|create project note|create source note|create universal note|send this to my vault|knowledge weave this)\b/.test(clean)) {
     const id: ZaynCommandActionId = /\b(project note)\b/.test(clean)
       ? "obsidian.create_project_note_preview"
       : /\b(source note)\b/.test(clean)
