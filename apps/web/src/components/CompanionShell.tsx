@@ -124,6 +124,15 @@ export function CompanionShell({
     };
   }
 
+  function endConversationFromVoice(reason: "user_said_stop" | "user_said_sleep", phrase?: string) {
+    wakePresence.conversation.endSession(reason);
+    wakePresence.events.appendEvent("voice.conversation.ended", phrase || "Conversation ended", { level: "success" });
+    if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+      wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
+    }
+    wakePresence.resetToListening();
+  }
+
   // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
     const isInitial = wakePresence.state === "command_captured";
@@ -153,6 +162,7 @@ export function CompanionShell({
       contextSnapshotSummary: {
         ...buildContextSnapshotSummary(),
         lastVoiceResult: wakePresence.lastResultContext,
+        conversation: wakePresence.conversation.buildConversationContextForNextTurn(),
       },
     }).then((res) => {
       if (cancelled) return;
@@ -184,6 +194,7 @@ export function CompanionShell({
       };
 
       setWakeTranscript(nextTranscript);
+      wakePresence.conversation.registerTranscript(res.text);
       setWakeStatusMessage(null);
       wakePresence.setState(isFollowUp ? "followup_preview" : "transcript_ready");
     }).catch(err => {
@@ -223,6 +234,7 @@ export function CompanionShell({
       }
     },
     onActionResult: (action) => {
+      wakePresence.conversation.registerActionStart(action);
       if (settings?.voice_presence?.spoken_progress_enabled) {
         wakePresence.speakActionResult(action).catch(console.error);
       }
@@ -277,6 +289,29 @@ export function CompanionShell({
   function submitCommand(nextCommand?: string, sourceLabel: "typed_companion" | "voice_companion" = "typed_companion") {
     const commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
+    if (sourceLabel === "voice_companion") {
+      const exitCommand = wakePresence.conversation.detectExitCommand(commandToSubmit);
+      if (exitCommand.matched && exitCommand.reason) {
+        endConversationFromVoice(exitCommand.reason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", exitCommand.phrase);
+        setCommand("");
+        return;
+      }
+      if (wakePresence.conversation.session) {
+        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
+      } else if (settings?.voice_presence?.conversation_mode?.enabled) {
+        wakePresence.conversation.registerTurnStart("push_to_talk", {
+          activeSurface,
+          activeDocumentTitle: contextSnapshot.activeDocumentTitle,
+          activeProjectTitle: contextSnapshot.activeProjectTitle,
+          activeProjectId: contextSnapshot.activeProjectId,
+          selectedPassagePreview: contextSnapshot.selectedPassageText?.slice(0, 220),
+          lastResultSummary: wakePresence.lastResultContext?.lastResultSummary,
+          lastActionId: wakePresence.lastResultContext?.lastActionId,
+          lastPlanId: wakePresence.lastResultContext?.lastPlanId,
+        });
+        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
+      }
+    }
     setCommand(commandToSubmit);
     commandController.submitCommand(commandToSubmit, { sourceLabel });
     setCommand("");
@@ -352,13 +387,31 @@ export function CompanionShell({
           onCommandSubmit={submitCommand}
           onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
           onWakeTranscriptSend={(transcript) => {
+            const exitCommand = wakePresence.conversation.detectExitCommand(transcript);
+            if (exitCommand.matched && exitCommand.reason) {
+              setWakeTranscript(null);
+              endConversationFromVoice(exitCommand.reason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", exitCommand.phrase);
+              return;
+            }
+            wakePresence.conversation.registerReviewedTranscript(transcript);
             submitCommand(transcript, "voice_companion");
             setWakeTranscript(null);
             wakePresence.resetToListening();
           }}
           onWakeTranscriptCancel={() => {
             setWakeTranscript(null);
+            wakePresence.conversation.updateState("paused");
             wakePresence.resetToListening();
+          }}
+          conversation={wakePresence.conversation.summary}
+          onEndConversation={() => endConversationFromVoice("user_said_stop")}
+          onPauseConversation={() => {
+            wakePresence.conversation.pauseSession();
+            wakePresence.events.appendEvent("voice.conversation.paused", "Conversation paused");
+          }}
+          onResumeConversation={() => {
+            wakePresence.conversation.resumeSession();
+            wakePresence.events.appendEvent("voice.conversation.resumed", "Conversation resumed");
           }}
           onOpenVoiceSettings={() => openSettingsSection("voice")}
           onExecuteAction={(action) => void commandController.executeAction(action)}

@@ -1019,8 +1019,7 @@ export function AppSettingsModal({
                 Voice Presence (Preview)
               </h3>
               <p className="settings-help">
-                Configure Zayn's upcoming voice presence. Currently, only Push-to-Talk is active.
-                In-app wake word and background listening are planned for future updates.
+                Configure Zayn's in-app voice presence. Push-to-talk and in-app wake can start a command; Conversation Mode controls whether Zayn stays with you for follow-ups.
               </p>
               
               <div className="settings-grid">
@@ -1046,6 +1045,17 @@ export function AppSettingsModal({
                             store_full_voice_transcripts: false,
                             local_wake_detection_enabled: false,
                             global_wake_enabled: false,
+                            conversation_mode: {
+                              enabled: true,
+                              default_mode: "single_turn",
+                              keep_listening_after_result: false,
+                              max_turns_per_session: 8,
+                              idle_timeout_ms: 20000,
+                              followup_timeout_ms: 6000,
+                              require_transcript_preview: true,
+                              allow_read_only_auto_response: false,
+                              allow_voice_confirmations_for_writes: false,
+                            },
                           } as any),
                           mode: e.target.value as any,
                         },
@@ -1053,7 +1063,6 @@ export function AppSettingsModal({
                     }
                   >
                     <option value="push_to_talk">Push-to-Talk (Active)</option>
-                    <option value="conversation" disabled>Conversation Mode (Planned)</option>
                     <option value="in_app_wake">In-App "Hey Zayn" (Experimental)</option>
                     <option value="global" disabled>Global Background Wake (Future)</option>
                   </select>
@@ -1572,6 +1581,114 @@ export function AppSettingsModal({
                   </button>
                 </div>
               )}
+
+              <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                <strong>Conversation Mode</strong>
+                <p className="settings-help">
+                  Conversation sessions keep Zayn listening for reviewed follow-ups after spoken results. Each turn still stops at transcript review before routing.
+                </p>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.conversation_mode?.enabled ?? true}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...(vp.conversation_mode || {} as any),
+                            enabled: e.target.checked,
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Enable Conversation Mode foundation</span>
+                </label>
+                <label className="settings-field compact">
+                  <span className="field-label">Default turn behavior</span>
+                  <select
+                    className="field"
+                    value={settings.voice_presence?.conversation_mode?.default_mode ?? "single_turn"}
+                    onChange={(e) => {
+                      const defaultMode = e.target.value as "single_turn" | "conversation";
+                      const vp = settings.voice_presence || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          followup_listening_enabled: defaultMode === "conversation" ? true : vp.followup_listening_enabled,
+                          conversation_mode: {
+                            ...(vp.conversation_mode || {} as any),
+                            default_mode: defaultMode,
+                            keep_listening_after_result: defaultMode === "conversation",
+                          },
+                        },
+                      });
+                    }}
+                  >
+                    <option value="single_turn">Single command</option>
+                    <option value="conversation">Conversation session</option>
+                  </select>
+                </label>
+                <div className="settings-grid">
+                  <label className="settings-field compact">
+                    <span className="field-label">Max turns per session</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="field"
+                      value={settings.voice_presence?.conversation_mode?.max_turns_per_session ?? 8}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...(vp.conversation_mode || {} as any),
+                              max_turns_per_session: Number(e.target.value),
+                            },
+                          },
+                        });
+                      }}
+                    />
+                  </label>
+                  <label className="settings-field compact">
+                    <span className="field-label">Follow-up timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={3000}
+                      max={30000}
+                      step={500}
+                      className="field"
+                      value={settings.voice_presence?.conversation_mode?.followup_timeout_ms ?? 6000}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...(vp.conversation_mode || {} as any),
+                              followup_timeout_ms: Number(e.target.value),
+                            },
+                          },
+                        });
+                      }}
+                    />
+                  </label>
+                </div>
+                <div className="conversation-safety-list">
+                  <span>Transcript preview required</span>
+                  <span>Writes still require confirmation</span>
+                  <span>Say “stop” or “go to sleep” to end</span>
+                  <span>Global/background wake is future only</span>
+                </div>
+              </div>
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
                 <strong>Spoken Responses</strong>

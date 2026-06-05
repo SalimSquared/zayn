@@ -1494,6 +1494,17 @@ export interface LocalSettings {
     store_full_voice_transcripts: boolean;
     local_wake_detection_enabled: boolean;
     global_wake_enabled: boolean;
+    conversation_mode?: {
+      enabled: boolean;
+      default_mode: "single_turn" | "conversation";
+      keep_listening_after_result: boolean;
+      max_turns_per_session: number;
+      idle_timeout_ms: number;
+      followup_timeout_ms: number;
+      require_transcript_preview: boolean;
+      allow_read_only_auto_response: boolean;
+      allow_voice_confirmations_for_writes: boolean;
+    };
     porcupine?: {
       access_key?: string;
       access_key_configured: boolean;

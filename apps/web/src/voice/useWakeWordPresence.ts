@@ -7,6 +7,7 @@ import { useVoiceActionEvents } from "./useVoiceActionEvents";
 import { useVoicePresenceSpeech } from "./useVoicePresenceSpeech";
 import { getVoiceSetupStatus } from "./voiceSetupStatus";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
+import { useConversationMode } from "./useConversationMode";
 
 export function useWakeWordPresence(
   settings: LocalSettings | null,
@@ -32,6 +33,7 @@ export function useWakeWordPresence(
   }), [wakeProviderId, settings, deviceId, wakePhrase]);
 
   const events = useVoiceActionEvents();
+  const conversation = useConversationMode(settings);
   
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
@@ -43,11 +45,14 @@ export function useWakeWordPresence(
         events.appendEvent("voice.command.listening", "Go ahead...");
         commandCapture.startCapture();
       } else if (stateRef.current === "result_speaking") {
-        if (settings?.voice_presence?.followup_listening_enabled) {
+        if (conversation.shouldKeepListening() || settings?.voice_presence?.followup_listening_enabled) {
+          conversation.registerTurnStart("followup");
+          conversation.updateState("followup_listening");
           setState("followup_listening");
           events.appendEvent("voice.followup.listening.started", "Listening for follow-up...");
           commandCapture.startCapture();
         } else {
+          conversation.endSession("timeout");
           provider.resume?.();
           setState("wake_listening");
         }
@@ -56,10 +61,12 @@ export function useWakeWordPresence(
     onError: (err) => {
       console.warn("Speech error, continuing flow", err);
       if (stateRef.current === "speaking") {
+        conversation.updateState("listening");
         setState("command_listening");
         events.appendEvent("voice.command.listening", "Go ahead...");
         commandCapture.startCapture();
       } else if (stateRef.current === "result_speaking") {
+        conversation.endSession("error");
         provider.resume?.();
         setState("wake_listening");
       }
@@ -70,18 +77,22 @@ export function useWakeWordPresence(
     deviceId,
     onSpeechStarted: () => {
       if (stateRef.current === "followup_listening") {
+        conversation.updateState("speech_detected");
         setState("followup_speech_detected");
         events.appendEvent("voice.followup.speech.started", "Listening...");
       } else {
+        conversation.updateState("speech_detected");
         setState("speech_detected");
         events.appendEvent("voice.speech.started", "Listening...");
       }
     },
     onEndpointed: () => {
       if (stateRef.current === "followup_listening" || stateRef.current === "followup_speech_detected") {
+        conversation.updateState("endpointing");
         setState("followup_endpoint_waiting");
         events.appendEvent("voice.followup.speech.ended", "Finishing...");
       } else {
+        conversation.updateState("endpointing");
         setState("endpoint_waiting");
         events.appendEvent("voice.speech.ended", "Finishing...");
       }
@@ -89,10 +100,12 @@ export function useWakeWordPresence(
     onTimeout: () => {
       if (stateRef.current === "followup_listening" || stateRef.current === "followup_speech_detected") {
         events.appendEvent("voice.followup.timeout", "No follow-up heard");
+        conversation.endSession("timeout");
         provider.resume?.();
         setState("wake_listening");
       } else if (stateRef.current !== "transcribing" && stateRef.current !== "transcript_ready") {
         events.appendEvent("voice.sleeping", "Timed out");
+        conversation.endSession("timeout");
         provider.resume?.();
         setState("wake_listening");
       }
@@ -103,6 +116,7 @@ export function useWakeWordPresence(
   useEffect(() => {
     if (commandCapture.audioBlob && (state === "endpoint_waiting" || state === "followup_endpoint_waiting")) {
       const isFollowUp = state === "followup_endpoint_waiting";
+      conversation.updateState("transcribing");
       setState(isFollowUp ? "followup_transcribing" : "command_captured");
       events.appendEvent(isFollowUp ? "voice.followup.transcription.started" : "voice.transcription.started", "Transcribing...");
       
@@ -123,7 +137,7 @@ export function useWakeWordPresence(
     events.appendEvent("voice.result.speaking.started", "Answering...");
     
     // Store context for follow-up
-    setLastResultContext({
+    const nextResultContext: LastVoiceResultContext = {
       source: action.executionSource?.includes("wake") ? "wake_command" : "push_to_talk",
       lastActionId: action.id,
       lastPlanId: action.planId || undefined,
@@ -133,10 +147,12 @@ export function useWakeWordPresence(
       selectedDocumentId: action.contextSnapshot.activeDocumentId,
       activeProjectId: action.contextSnapshot.activeProjectId,
       createdAt: new Date().toISOString(),
-    });
+    };
+    setLastResultContext(nextResultContext);
+    conversation.registerActionResult(action, nextResultContext);
 
     await speech.speakActionResultSummary(action);
-  }, [provider, events, speech]);
+  }, [provider, events, speech, conversation]);
 
   const startWakeListening = useCallback(async () => {
     if (state === "wake_listening" || state === "ready") return;
@@ -160,6 +176,10 @@ export function useWakeWordPresence(
         },
         onDetected: () => {
           if (stateRef.current !== "wake_listening") return;
+          const session = conversation.startSession(wakeProviderId === "manual_test" ? "manual_wake" : "wake");
+          if (session?.mode === "conversation") {
+            events.appendEvent("voice.conversation.started", "Conversation mode on");
+          }
           setState("wake_detected");
           events.appendEvent("voice.wake.detected", "Heard you");
           
@@ -167,16 +187,19 @@ export function useWakeWordPresence(
           provider.pause?.();
           
           // Greeting
+          conversation.updateState("greeting");
           setState("greeting");
           events.appendEvent("voice.greeting.started", "Greeting...");
           
           if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
             speech.speakShortPhrase("wakeGreetings").then((phrase) => {
               setLastGreeting(phrase);
+              conversation.updateState("speaking");
               setState("speaking");
             }).catch(() => {
               // Fallback to text only if TTS fails
               setTimeout(() => {
+                conversation.updateState("listening");
                 setState("command_listening");
                 commandCapture.startCapture();
               }, 1000);
@@ -184,6 +207,7 @@ export function useWakeWordPresence(
           } else {
             // Text only greeting transition
             setTimeout(() => {
+              conversation.updateState("listening");
               setState("command_listening");
               commandCapture.startCapture();
             }, 800);
@@ -195,15 +219,16 @@ export function useWakeWordPresence(
       console.error("Failed to start wake provider", error);
       setState("error");
     }
-  }, [state, deviceId, wakePhrase, commandCapture, provider, events, speech, settings]);
+  }, [state, deviceId, wakePhrase, commandCapture, provider, events, speech, settings, conversation, wakeProviderId]);
 
   const stopWakeListening = useCallback(async () => {
     await provider.stop();
     commandCapture.cancelCapture();
     speech.stopSpeaking();
     setState("off");
+    conversation.endSession("disabled");
     events.appendEvent("voice.sleeping", "Wake mode off");
-  }, [commandCapture, provider, speech, events]);
+  }, [commandCapture, provider, speech, events, conversation]);
 
   const resetToListening = useCallback(() => {
     commandCapture.cancelCapture();
@@ -237,6 +262,7 @@ export function useWakeWordPresence(
     mimeType: commandCapture.mimeType,
     events,
     speech,
+    conversation,
     startWakeListening,
     stopWakeListening,
     resetToListening,

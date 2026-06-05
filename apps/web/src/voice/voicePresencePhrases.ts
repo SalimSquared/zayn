@@ -73,5 +73,32 @@ export const voicePresencePhrases = {
     "I don't have access to do that.",
     "That action failed.",
     "I hit a snag. Check the logs on screen."
+  ],
+
+  conversationStart: [
+    "Conversation mode on.",
+    "I'm with you.",
+    "Go ahead.",
+    "I'm listening."
+  ],
+
+  conversationFollowup: [
+    "Anything else?",
+    "What next?",
+    "Go on.",
+    "I'm still here."
+  ],
+
+  conversationEnding: [
+    "Alright, I'll sleep.",
+    "Got it, I'll stop listening.",
+    "Okay, I'm here when you need me.",
+    "Conversation ended."
+  ],
+
+  conversationPause: [
+    "Paused.",
+    "I'll wait.",
+    "Got it."
   ]
 };

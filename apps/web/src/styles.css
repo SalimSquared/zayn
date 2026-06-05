@@ -2503,6 +2503,51 @@ p {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
 }
 
+.companion-conversation-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(203, 169, 92, 0.22);
+  border-radius: var(--r-sm);
+  background: rgba(203, 169, 92, 0.055);
+}
+
+.companion-conversation-card > div:first-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.companion-conversation-card span {
+  color: var(--gold);
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.companion-conversation-card strong {
+  color: var(--text);
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.companion-conversation-card small {
+  color: var(--text-faint);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.companion-conversation-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .voice-event-stream {
   display: flex;
   flex-direction: column;
@@ -4768,6 +4813,23 @@ textarea.field {
 
 .settings-checkbox-row input {
   margin-top: 2px;
+}
+
+.conversation-safety-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.conversation-safety-list span {
+  border: 1px solid rgba(233, 226, 212, 0.1);
+  border-radius: 999px;
+  background: rgba(233, 226, 212, 0.045);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 750;
+  padding: 6px 9px;
 }
 
 .action-permission-summary {

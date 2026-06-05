@@ -126,6 +126,17 @@ DEFAULT_SETTINGS = {
         "store_full_voice_transcripts": False,
         "local_wake_detection_enabled": False,
         "global_wake_enabled": False,
+        "conversation_mode": {
+            "enabled": True,
+            "default_mode": "single_turn",
+            "keep_listening_after_result": False,
+            "max_turns_per_session": 8,
+            "idle_timeout_ms": 20000,
+            "followup_timeout_ms": 6000,
+            "require_transcript_preview": True,
+            "allow_read_only_auto_response": False,
+            "allow_voice_confirmations_for_writes": False,
+        },
         "porcupine": {
             "access_key": "",
             "keyword_model_path": "",
@@ -287,6 +298,17 @@ def get_settings() -> Dict[str, Any]:
             "local_wake_detection_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_LOCAL_WAKE_ENABLED"),
             "global_wake_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_GLOBAL_WAKE_ENABLED"),
         },
+        "voice_presence.conversation_mode": {
+            "enabled": os.environ.get("ZAYN_CONVERSATION_MODE_ENABLED"),
+            "default_mode": os.environ.get("ZAYN_CONVERSATION_MODE_DEFAULT"),
+            "keep_listening_after_result": os.environ.get("ZAYN_CONVERSATION_KEEP_LISTENING"),
+            "max_turns_per_session": os.environ.get("ZAYN_CONVERSATION_MAX_TURNS"),
+            "idle_timeout_ms": os.environ.get("ZAYN_CONVERSATION_IDLE_TIMEOUT_MS"),
+            "followup_timeout_ms": os.environ.get("ZAYN_CONVERSATION_FOLLOWUP_TIMEOUT_MS"),
+            "require_transcript_preview": os.environ.get("ZAYN_CONVERSATION_REQUIRE_TRANSCRIPT_PREVIEW"),
+            "allow_read_only_auto_response": os.environ.get("ZAYN_CONVERSATION_READ_ONLY_AUTO_RESPONSE"),
+            "allow_voice_confirmations_for_writes": os.environ.get("ZAYN_CONVERSATION_VOICE_WRITE_CONFIRMATIONS"),
+        },
         "voice_presence.porcupine": {
             "access_key": os.environ.get("ZAYN_PORCUPINE_ACCESS_KEY"),
             "keyword_model_path": os.environ.get("ZAYN_PORCUPINE_MODEL_PATH"),
@@ -306,7 +328,15 @@ def get_settings() -> Dict[str, Any]:
             outer, inner = section.split(".", 1)
             for k, v in overrides.items():
                 if v is not None:
-                    active[outer][inner][k] = v
+                    if inner == "conversation_mode" and k in {"enabled", "keep_listening_after_result", "require_transcript_preview", "allow_read_only_auto_response", "allow_voice_confirmations_for_writes"}:
+                        active[outer][inner][k] = v.strip().lower() not in {"0", "false", "no", "off"}
+                    elif inner == "conversation_mode" and k in {"max_turns_per_session", "idle_timeout_ms", "followup_timeout_ms"}:
+                        try:
+                            active[outer][inner][k] = int(v)
+                        except ValueError:
+                            pass
+                    else:
+                        active[outer][inner][k] = v
             continue
         if section == "model_roles":
             for role, role_overrides in overrides.items():
@@ -333,7 +363,29 @@ def get_settings() -> Dict[str, Any]:
                         pass
                 else:
                     active[section][k] = v
-                
+
+    voice_presence = active.get("voice_presence", {})
+    # Conversation safety locks: CM-1 adds session behavior, not permission bypass.
+    voice_presence["transcript_preview_required"] = True
+    conversation = voice_presence.setdefault("conversation_mode", {})
+    conversation["require_transcript_preview"] = True
+    conversation["allow_read_only_auto_response"] = False
+    conversation["allow_voice_confirmations_for_writes"] = False
+    if conversation.get("default_mode") not in {"single_turn", "conversation"}:
+        conversation["default_mode"] = "single_turn"
+    try:
+        conversation["max_turns_per_session"] = min(20, max(1, int(conversation.get("max_turns_per_session", 8))))
+    except (TypeError, ValueError):
+        conversation["max_turns_per_session"] = 8
+    try:
+        conversation["idle_timeout_ms"] = min(120000, max(5000, int(conversation.get("idle_timeout_ms", 20000))))
+    except (TypeError, ValueError):
+        conversation["idle_timeout_ms"] = 20000
+    try:
+        conversation["followup_timeout_ms"] = min(30000, max(3000, int(conversation.get("followup_timeout_ms", 6000))))
+    except (TypeError, ValueError):
+        conversation["followup_timeout_ms"] = 6000
+
     return active
 
 def get_public_settings() -> Dict[str, Any]:

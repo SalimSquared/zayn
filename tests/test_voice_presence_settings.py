@@ -35,7 +35,7 @@ def test_voice_presence_env_overrides():
     assert vp["mode"] == "in_app_wake"
     assert vp["preferred_input_device_id"] == "mic-123"
     assert vp["wake_phrase"] == "Computer"
-    assert vp["transcript_preview_required"] is False
+    assert vp["transcript_preview_required"] is True
     print("test_voice_presence_env_overrides passed")
 
     del os.environ["ZAYN_VOICE_PRESENCE_ENABLED"]
