@@ -135,7 +135,11 @@ DEFAULT_SETTINGS = {
         "openwakeword": {
             "model_path": "",
             "model_label": "",
-            "threshold": 0.5
+            "threshold": 0.5,
+            "cooldown_ms": 2000,
+            "selected_input_device_id": "",
+            "selected_input_device_label": "",
+            "selected_input_device_index": -1
         }
     },
     "exports": {
@@ -291,6 +295,9 @@ def get_settings() -> Dict[str, Any]:
         "voice_presence.openwakeword": {
             "model_path": os.environ.get("ZAYN_OPENWAKEWORD_MODEL_PATH"),
             "threshold": os.environ.get("ZAYN_OPENWAKEWORD_THRESHOLD"),
+            "cooldown_ms": os.environ.get("ZAYN_OPENWAKEWORD_COOLDOWN_MS"),
+            "selected_input_device_id": os.environ.get("ZAYN_OPENWAKEWORD_DEVICE_ID"),
+            "selected_input_device_index": os.environ.get("ZAYN_OPENWAKEWORD_DEVICE_INDEX"),
         }
     }
     

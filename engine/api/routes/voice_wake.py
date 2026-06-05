@@ -92,6 +92,28 @@ def openwakeword_status() -> dict:
     return openwakeword_provider.get_status(config).model_dump()
 
 
+@router.get("/voice/wake/openwakeword/devices")
+def openwakeword_devices() -> list[dict]:
+    """List available local audio input devices for openWakeWord."""
+    status, devices, error = openwakeword_provider.audio_devices()
+    return devices
+
+
+@router.post("/voice/wake/openwakeword/calibration/start")
+def start_openwakeword_calibration() -> dict:
+    """Start openWakeWord in calibration mode (live scoring)."""
+    settings = get_settings()
+    config = settings.get("voice_presence", {}).get("openwakeword", {}).copy()
+    config["calibration_mode"] = True
+    return openwakeword_provider.start(config)
+
+
+@router.post("/voice/wake/openwakeword/calibration/reset")
+def reset_openwakeword_calibration() -> dict:
+    """Reset max score and detection count in calibration."""
+    return openwakeword_provider.reset_calibration()
+
+
 @router.post("/voice/wake/openwakeword/stop")
 def stop_openwakeword() -> dict:
     """Stop the local openWakeWord provider."""

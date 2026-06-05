@@ -1444,6 +1444,10 @@ export interface LocalSettings {
       model_path?: string;
       model_label?: string;
       threshold?: number;
+      cooldown_ms?: number;
+      selected_input_device_id?: string;
+      selected_input_device_label?: string;
+      selected_input_device_index?: number;
     };
   };
   exports: {

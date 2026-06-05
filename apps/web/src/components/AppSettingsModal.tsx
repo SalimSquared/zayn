@@ -48,6 +48,10 @@ import {
   deleteKeywordModel,
   uploadOWWRuntimeModel,
   uploadOWWWakeModel,
+  getOpenWakeWordDevices,
+  startOpenWakeWordCalibration,
+  resetOpenWakeWordCalibration,
+  stopOpenWakeWordProvider,
   type WakeStatusResponse,
 } from "../api/client";
 import { messageOf } from "../format";
@@ -219,7 +223,18 @@ export function AppSettingsModal({
     useState<TtsDiagnosticEntry | null>(null);
   const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
+  const [owwDevices, setOwwDevices] = useState<any[]>([]);
+
   const { devices, permissionState, requestMicPermission, refreshDevices } = useAudioInputDevices();
+
+  async function handleRefreshOWWDevices() {
+    try {
+      const list = await getOpenWakeWordDevices();
+      setOwwDevices(list);
+    } catch (err) {
+      console.error("Failed to refresh OWW devices", err);
+    }
+  }
 
   useEffect(() => {
     if (isOpen) {
@@ -230,6 +245,7 @@ export function AppSettingsModal({
       void handleRefreshTtsStatus();
       void handleRefreshVoiceInputStatus();
       void handleRefreshWakeStatus();
+      void handleRefreshOWWDevices();
       void handleRefreshModelRoles();
       void handleRefreshActionHistory();
     } else {
@@ -1142,32 +1158,37 @@ export function AppSettingsModal({
 
               {settings.voice_presence?.wake_provider === "openwakeword_local" && (
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
-                  <strong>openWakeWord Local Prototype</strong>
+                  <strong>openWakeWord Local Provider</strong>
                   <p className="settings-help">
                     Local/open wake path. Runs in Zayn's bundled Python worker. Wake audio is not sent to cloud.
                   </p>
                   
                   <div className="provider-status-row" style={{ marginTop: "0.75rem" }}>
-                    <span>Provider Status:</span>
-                    {wakeStatus?.openwakeword?.ready ? (
-                      <span className="status-badge status-ready">{wakeStatus.openwakeword.status}</span>
-                    ) : (
-                      <span className="status-badge status-warning">
-                        {wakeStatus?.openwakeword?.status || "Checking"}
-                      </span>
-                    )}
+                    <span>Worker Status:</span>
+                    <span className={`status-badge status-${wakeStatus?.openwakeword?.ready ? "ready" : "warning"}`}>
+                      {wakeStatus?.openwakeword?.status || "Checking"}
+                    </span>
+                  </div>
+
+                  <div className="settings-checklist" style={{ marginTop: "1rem" }}>
+                    <div className="checklist-item">
+                      {wakeStatus?.openwakeword?.dependency_status?.openwakeword ? "✅" : "❌"} Dependencies installed
+                    </div>
+                    <div className="checklist-item">
+                      {wakeStatus?.openwakeword?.runtime_models_configured ? "✅" : "❌"} Runtime models (melspectrogram, embedding)
+                    </div>
+                    <div className="checklist-item">
+                      {wakeStatus?.openwakeword?.model_configured ? "✅" : "❌"} Wake model selected
+                    </div>
+                    <div className="checklist-item">
+                      {settings.voice_presence.openwakeword?.selected_input_device_index !== undefined && settings.voice_presence.openwakeword.selected_input_device_index >= 0 ? "✅" : "⚠️"} Microphone selected
+                    </div>
                   </div>
 
                   <div className="settings-grid" style={{ marginTop: "1rem" }}>
                     <label className="settings-field">
                       <span className="field-label">Runtime Models (Required)</span>
-                      <div className="field-hint">
-                        Zayn needs <strong>melspectrogram.onnx</strong> and <strong>embedding_model.onnx</strong>.
-                      </div>
-                      <div className="field-group-row" style={{ marginTop: "0.5rem" }}>
-                        <span style={{ fontSize: "12px", color: wakeStatus?.openwakeword?.runtime_models_configured ? "var(--green-soft)" : "var(--red-soft)" }}>
-                          {wakeStatus?.openwakeword?.runtime_models_configured ? "✅ Runtime models installed" : "❌ Models missing"}
-                        </span>
+                      <div className="field-group-row">
                         <button 
                           type="button" 
                           className="btn btn-sm"
@@ -1189,7 +1210,7 @@ export function AppSettingsModal({
                             input.click();
                           }}
                         >
-                          Upload .onnx
+                          Upload Runtime .onnx
                         </button>
                       </div>
                     </label>
@@ -1222,16 +1243,66 @@ export function AppSettingsModal({
                             input.click();
                           }}
                         >
-                          {settings.voice_presence.openwakeword?.model_path ? "Change" : "Upload"}
+                          Upload Wake .onnx
                         </button>
-                      </div>
-                      <div className="field-hint">
-                        Upload a wake model (e.g. hey_jarvis.onnx). A real "Hey Zayn" model is still required for the final version.
                       </div>
                     </label>
 
                     <label className="settings-field">
-                      <span className="field-label">Threshold ({settings.voice_presence?.openwakeword?.threshold ?? 0.5})</span>
+                      <span className="field-label">Worker Microphone</span>
+                      <div className="field-group-row">
+                        <select
+                          className="field"
+                          value={settings.voice_presence.openwakeword?.selected_input_device_index ?? -1}
+                          onChange={(e) => {
+                            const index = parseInt(e.target.value);
+                            const device = owwDevices.find(d => d.index === index);
+                          const vp = settings.voice_presence || {
+                            enabled: false,
+                            mode: "push_to_talk",
+                            wake_provider: "manual_test",
+                            wake_phrase: "Hey Zayn",
+                            greeting_style: "casual",
+                            spoken_acknowledgements_enabled: true,
+                            spoken_progress_enabled: true,
+                            followup_listening_enabled: true,
+                            transcript_preview_required: true,
+                            store_audio: false,
+                            store_transcript_previews: true,
+                            store_full_voice_transcripts: false,
+                            local_wake_detection_enabled: false,
+                            global_wake_enabled: false,
+                          } as any;
+                          setSettings({
+                            ...settings,
+                            voice_presence: {
+                              ...vp,
+                              openwakeword: {
+                                ...(vp.openwakeword || {} as any),
+                                selected_input_device_index: index,
+                                selected_input_device_label: device?.name || "",
+                                selected_input_device_id: device?.id || ""
+                              }
+                            }
+                          });
+                          }}
+                        >
+                          <option value={-1}>System Default</option>
+                          {owwDevices.map(d => (
+                            <option key={d.id} value={d.index}>{d.name} ({d.hostapi})</option>
+                          ))}
+                        </select>
+                        <button type="button" className="btn btn-sm" onClick={handleRefreshOWWDevices}>
+                          Refresh
+                        </button>
+                      </div>
+                      <div className="field-hint">
+                        Choose the microphone the Python wake worker should listen through.
+                      </div>
+                    </label>
+
+                    <label className="settings-field">
+                      <span className="field-label">Sensitivity Threshold ({settings.voice_presence?.openwakeword?.threshold ?? 0.5})</span>
                       <input
                         type="range"
                         min="0.1"
@@ -1255,20 +1326,70 @@ export function AppSettingsModal({
                         }}
                       />
                       <div className="field-hint">
-                        Sensitivity for wake detection. Lower is more sensitive.
+                        Lower is more sensitive. Adjust based on calibration results.
                       </div>
                     </label>
                   </div>
 
-                  {wakeStatus?.openwakeword?.audio_devices?.length ? (
-                    <p className="field-hint" style={{ marginTop: "1rem" }}>
-                      Audio input: {wakeStatus.openwakeword.audio_devices[0].name}
+                  <div className="calibration-box" style={{ marginTop: "1.5rem", padding: "1rem", background: "rgba(255,255,255,0.03)", borderRadius: "8px" }}>
+                    <strong>Wake Calibration & Live Test</strong>
+                    <p className="settings-help">
+                      Test detection scores in real-time. Say the wake phrase: <strong>{wakeStatus?.openwakeword?.model_label || "configured phrase"}</strong>
                     </p>
-                  ) : null}
-                  
-                  <p className="settings-help" style={{ marginTop: "1rem" }}>
-                    {wakeStatus?.openwakeword?.message}
-                  </p>
+                    
+                    <div style={{ display: "flex", gap: "1rem", alignItems: "center", marginTop: "1rem" }}>
+                      <button 
+                        type="button" 
+                        className={`btn btn-sm ${wakeStatus?.openwakeword?.calibration_mode ? "btn-accent" : ""}`}
+                        onClick={() => {
+                          if (wakeStatus?.openwakeword?.calibration_mode) {
+                            stopOpenWakeWordProvider().then(() => handleRefreshWakeStatus());
+                          } else {
+                            startOpenWakeWordCalibration().then(() => handleRefreshWakeStatus());
+                          }
+                        }}
+                      >
+                        {wakeStatus?.openwakeword?.calibration_mode ? "Stop Test" : "Start Live Test"}
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn btn-sm"
+                        onClick={() => resetOpenWakeWordCalibration().then(() => handleRefreshWakeStatus())}
+                        disabled={!wakeStatus?.openwakeword?.calibration_mode}
+                      >
+                        Reset Max
+                      </button>
+                    </div>
+
+                    {wakeStatus?.openwakeword?.calibration_mode && (
+                      <div style={{ marginTop: "1rem" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", marginBottom: "4px" }}>
+                          <span>Current Score: {(wakeStatus.openwakeword.current_score || 0).toFixed(3)}</span>
+                          <span>Max: {(wakeStatus.openwakeword.max_score || 0).toFixed(3)}</span>
+                        </div>
+                        <div style={{ height: "8px", background: "rgba(255,255,255,0.1)", borderRadius: "4px", overflow: "hidden" }}>
+                          <div style={{ 
+                            height: "100%", 
+                            width: `${(wakeStatus.openwakeword.current_score || 0) * 100}%`,
+                            background: (wakeStatus.openwakeword.current_score || 0) >= (wakeStatus.openwakeword.threshold || 0.5) ? "var(--green-soft)" : "var(--gold-soft)",
+                            transition: "width 0.1s ease"
+                          }} />
+                        </div>
+                        <div style={{ 
+                          height: "2px", 
+                          width: "1px", 
+                          background: "var(--red-soft)", 
+                          position: "relative", 
+                          left: `${(wakeStatus.openwakeword.threshold || 0.5) * 100}%`,
+                          top: "-10px"
+                        }} title="Threshold" />
+                        
+                        <p style={{ fontSize: "12px", marginTop: "8px", color: "var(--text-dim)" }}>
+                          Detections this session: <strong>{wakeStatus.openwakeword.detection_count || 0}</strong>
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
 

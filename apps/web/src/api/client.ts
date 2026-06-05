@@ -778,7 +778,6 @@ export interface WakeStatusResponse {
     ready: boolean;
     dependency_status: Record<string, boolean>;
     audio_status: string;
-    audio_devices: WakeAudioDevice[];
     model_configured: boolean;
     runtime_models_configured: boolean;
     model_label: string;
@@ -787,6 +786,12 @@ export interface WakeStatusResponse {
     last_detection_at: string;
     last_error: string;
     message: string;
+    audio_devices: WakeAudioDevice[];
+    current_score: number;
+    max_score: number;
+    detection_count: number;
+    calibration_mode: boolean;
+    cooldown_ms: number;
   };
   available_models: Array<{
     filename: string;
@@ -818,6 +823,23 @@ export function startOpenWakeWordProvider(): Promise<{
   message: string;
 }> {
   return request("/voice/wake/openwakeword/start", { method: "POST" });
+}
+
+export function startOpenWakeWordCalibration(): Promise<{
+  status: string;
+  ready: boolean;
+  listening?: boolean;
+  message: string;
+}> {
+  return request("/voice/wake/openwakeword/calibration/start", { method: "POST" });
+}
+
+export function resetOpenWakeWordCalibration(): Promise<{ status: string }> {
+  return request("/voice/wake/openwakeword/calibration/reset", { method: "POST" });
+}
+
+export function getOpenWakeWordDevices(): Promise<WakeAudioDevice[]> {
+  return request<WakeAudioDevice[]>("/voice/wake/openwakeword/devices");
 }
 
 export function stopOpenWakeWordProvider(): Promise<{
