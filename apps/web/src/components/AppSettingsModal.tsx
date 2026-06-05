@@ -1053,8 +1053,13 @@ export function AppSettingsModal({
                               idle_timeout_ms: 20000,
                               followup_timeout_ms: 6000,
                               require_transcript_preview: true,
+                              hands_free_read_only_enabled: false,
+                              hands_free_review_countdown_ms: 3000,
+                              hands_free_allowed_safety: ["read_only"],
                               allow_read_only_auto_response: false,
                               allow_voice_confirmations_for_writes: false,
+                              allow_external_actions_hands_free: false,
+                              allow_settings_changes_hands_free: false,
                             },
                           } as any),
                           mode: e.target.value as any,
@@ -1682,9 +1687,58 @@ export function AppSettingsModal({
                     />
                   </label>
                 </div>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.conversation_mode?.hands_free_read_only_enabled ?? false}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...(vp.conversation_mode || {} as any),
+                            hands_free_read_only_enabled: e.target.checked,
+                          },
+                        },
+                      });
+                    }}
+                  />
+                  <span>Hands-free read-only replies</span>
+                </label>
+                <p className="settings-help">
+                  When enabled, Zayn can continue automatically for clearly read-only questions after a short transcript review countdown. Saves, tasks, Obsidian, settings, external actions, and anything uncertain still require confirmation.
+                </p>
+                <label className="settings-field compact">
+                  <span className="field-label">Read-only review countdown (ms)</span>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={10000}
+                    step={500}
+                    className="field"
+                    value={settings.voice_presence?.conversation_mode?.hands_free_review_countdown_ms ?? 3000}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          conversation_mode: {
+                            ...(vp.conversation_mode || {} as any),
+                            hands_free_review_countdown_ms: Number(e.target.value),
+                          },
+                        },
+                      });
+                    }}
+                  />
+                </label>
                 <div className="conversation-safety-list">
+                  <span>Read-only auto-reply only</span>
                   <span>Transcript preview required</span>
                   <span>Writes still require confirmation</span>
+                  <span>Full hands-free actions are not enabled</span>
                   <span>Say “stop” or “go to sleep” to end</span>
                   <span>Global/background wake is future only</span>
                 </div>

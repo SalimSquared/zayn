@@ -1502,8 +1502,13 @@ export interface LocalSettings {
       idle_timeout_ms: number;
       followup_timeout_ms: number;
       require_transcript_preview: boolean;
+      hands_free_read_only_enabled: boolean;
+      hands_free_review_countdown_ms: number;
+      hands_free_allowed_safety: ["read_only"];
       allow_read_only_auto_response: boolean;
       allow_voice_confirmations_for_writes: boolean;
+      allow_external_actions_hands_free: boolean;
+      allow_settings_changes_hands_free: boolean;
     };
     porcupine?: {
       access_key?: string;

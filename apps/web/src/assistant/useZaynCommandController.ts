@@ -47,6 +47,7 @@ import type {
   ZaynActionHistoryStatus,
   ZaynActionPermissionSettings,
 } from "../types";
+import { isActionHandsFreeReadOnlyEligible } from "./handsFreeEligibility";
 
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
@@ -676,6 +677,7 @@ export function useZaynCommandController({
   const submitCommand = useCallback((command: string, options: {
     autoExecute?: boolean;
     sourceLabel?: ZaynCommandControllerOptions["sourceLabel"];
+    submissionMode?: "manual" | "hands_free_read_only_auto";
   } = {}) => {
     const trimmed = command.trim();
     if (!trimmed) return null;
@@ -711,11 +713,21 @@ export function useZaynCommandController({
       return plannedAction;
     });
     setResult(routed);
-    const autoAction = routed.actions.find((action) => isAutoAction(action, actionPermissions));
+    const isHandsFreeAuto = options.submissionMode === "hands_free_read_only_auto";
+    const autoAction = routed.actions.find((action) => isHandsFreeAuto
+      ? isActionHandsFreeReadOnlyEligible(action)
+      : isAutoAction(action, actionPermissions));
     
     const needsConfirmation = routed.actions.some(a => a.status === "needs_confirmation");
     if (needsConfirmation) {
       onEvent?.("voice.confirmation.required", "I need your confirmation first", { level: "warning" });
+    }
+
+    if (isHandsFreeAuto && !autoAction) {
+      onEvent?.("voice.confirmation.required", "Review required before continuing", {
+        level: "warning",
+        detail: "Hands-free mode only auto-runs clearly read-only actions.",
+      });
     }
 
     if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {

@@ -27,6 +27,12 @@ interface CompanionPanelProps {
     turnCount: number;
     maxTurns: number;
     isActive: boolean;
+    handsFreeReadOnlyEnabled?: boolean;
+  } | null;
+  handsFreeReview?: {
+    enabled: boolean;
+    countdownMs: number;
+    reason: string;
   } | null;
   inputRef?: RefObject<HTMLInputElement>;
   onCommandChange: (value: string) => void;
@@ -34,6 +40,7 @@ interface CompanionPanelProps {
   onVoiceCommandSubmit: (command: string) => void;
   onWakeTranscriptSend: (command: string) => void;
   onWakeTranscriptCancel: () => void;
+  onWakeTranscriptRequireReview?: () => void;
   onEndConversation?: () => void;
   onPauseConversation?: () => void;
   onResumeConversation?: () => void;
@@ -53,12 +60,14 @@ export function CompanionPanel({
   wakeStatus,
   voiceEvents,
   conversation,
+  handsFreeReview,
   inputRef,
   onCommandChange,
   onCommandSubmit,
   onVoiceCommandSubmit,
   onWakeTranscriptSend,
   onWakeTranscriptCancel,
+  onWakeTranscriptRequireReview,
   onEndConversation,
   onPauseConversation,
   onResumeConversation,
@@ -100,6 +109,7 @@ export function CompanionPanel({
             <span>{conversation.mode === "conversation" ? "Conversation mode" : "Single command"}</span>
             <strong>{conversation.state.replace(/_/g, " ")}</strong>
             <small>Turn {conversation.turnCount} of {conversation.maxTurns} · review required before actions</small>
+            {conversation.handsFreeReadOnlyEnabled && <small>Read-only auto-reply enabled</small>}
           </div>
           <div className="companion-conversation-actions">
             {conversation.state === "paused" ? (
@@ -123,6 +133,8 @@ export function CompanionPanel({
           transcript={wakeTranscript}
           onSend={onWakeTranscriptSend}
           onCancel={onWakeTranscriptCancel}
+          handsFreeReview={handsFreeReview ?? undefined}
+          onRequireReview={onWakeTranscriptRequireReview}
         />
       )}
 

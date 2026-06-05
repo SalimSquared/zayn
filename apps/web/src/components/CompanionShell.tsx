@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus } from "../api/client";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
+import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
 import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
 import { useZaynCommandController } from "../assistant/useZaynCommandController";
 import type {
@@ -64,6 +65,7 @@ export function CompanionShell({
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
+  const [handsFreeReview, setHandsFreeReview] = useState<{ enabled: boolean; countdownMs: number; reason: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -195,6 +197,22 @@ export function CompanionShell({
 
       setWakeTranscript(nextTranscript);
       wakePresence.conversation.registerTranscript(res.text);
+      const eligibility = evaluateHandsFreeEligibility({
+        transcript: res.text,
+        context: contextSnapshot,
+        settings: settings?.voice_presence?.conversation_mode ?? null,
+        session: wakePresence.conversation.session,
+      });
+      const countdownMs = settings?.voice_presence?.conversation_mode?.hands_free_review_countdown_ms ?? 3000;
+      setHandsFreeReview(eligibility.eligible ? {
+        enabled: true,
+        countdownMs,
+        reason: eligibility.reason,
+      } : {
+        enabled: false,
+        countdownMs,
+        reason: eligibility.reason,
+      });
       setWakeStatusMessage(null);
       wakePresence.setState(isFollowUp ? "followup_preview" : "transcript_ready");
     }).catch(err => {
@@ -286,7 +304,11 @@ export function CompanionShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  function submitCommand(nextCommand?: string, sourceLabel: "typed_companion" | "voice_companion" = "typed_companion") {
+  function submitCommand(
+    nextCommand?: string,
+    sourceLabel: "typed_companion" | "voice_companion" = "typed_companion",
+    submissionMode: "manual" | "hands_free_read_only_auto" = "manual",
+  ) {
     const commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
     if (sourceLabel === "voice_companion") {
@@ -313,7 +335,7 @@ export function CompanionShell({
       }
     }
     setCommand(commandToSubmit);
-    commandController.submitCommand(commandToSubmit, { sourceLabel });
+    commandController.submitCommand(commandToSubmit, { sourceLabel, submissionMode });
     setCommand("");
   }
 
@@ -382,6 +404,7 @@ export function CompanionShell({
           wakeTranscript={wakeTranscript}
           wakeStatus={wakeStatusMessage}
           voiceEvents={wakePresence.events.events}
+          handsFreeReview={handsFreeReview}
           inputRef={inputRef}
           onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
@@ -390,20 +413,29 @@ export function CompanionShell({
             const exitCommand = wakePresence.conversation.detectExitCommand(transcript);
             if (exitCommand.matched && exitCommand.reason) {
               setWakeTranscript(null);
+              setHandsFreeReview(null);
               endConversationFromVoice(exitCommand.reason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", exitCommand.phrase);
               return;
             }
             wakePresence.conversation.registerReviewedTranscript(transcript);
-            submitCommand(transcript, "voice_companion");
+            submitCommand(transcript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
             setWakeTranscript(null);
+            setHandsFreeReview(null);
             wakePresence.resetToListening();
           }}
           onWakeTranscriptCancel={() => {
             setWakeTranscript(null);
+            setHandsFreeReview(null);
             wakePresence.conversation.updateState("paused");
             wakePresence.resetToListening();
           }}
-          conversation={wakePresence.conversation.summary}
+          onWakeTranscriptRequireReview={() => {
+            setHandsFreeReview((current) => current ? { ...current, enabled: false, reason: "Manual review required." } : current);
+          }}
+          conversation={wakePresence.conversation.summary ? {
+            ...wakePresence.conversation.summary,
+            handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,
+          } : null}
           onEndConversation={() => endConversationFromVoice("user_said_stop")}
           onPauseConversation={() => {
             wakePresence.conversation.pauseSession();

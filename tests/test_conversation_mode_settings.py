@@ -17,8 +17,13 @@ def test_conversation_mode_defaults():
     assert conversation["keep_listening_after_result"] is False
     assert conversation["max_turns_per_session"] == 8
     assert conversation["require_transcript_preview"] is True
+    assert conversation["hands_free_read_only_enabled"] is False
+    assert conversation["hands_free_review_countdown_ms"] == 3000
+    assert conversation["hands_free_allowed_safety"] == ["read_only"]
     assert conversation["allow_read_only_auto_response"] is False
     assert conversation["allow_voice_confirmations_for_writes"] is False
+    assert conversation["allow_external_actions_hands_free"] is False
+    assert conversation["allow_settings_changes_hands_free"] is False
     print("test_conversation_mode_defaults passed")
 
 
@@ -42,8 +47,13 @@ def test_conversation_mode_locks_and_validation():
                         "idle_timeout_ms": 1,
                         "followup_timeout_ms": 1,
                         "require_transcript_preview": False,
+                        "hands_free_read_only_enabled": True,
+                        "hands_free_review_countdown_ms": 999999,
+                        "hands_free_allowed_safety": ["read_only", "local_write", "forbidden"],
                         "allow_read_only_auto_response": True,
                         "allow_voice_confirmations_for_writes": True,
+                        "allow_external_actions_hands_free": True,
+                        "allow_settings_changes_hands_free": True,
                     }
                 }
             }))
@@ -57,8 +67,13 @@ def test_conversation_mode_locks_and_validation():
             assert conversation["idle_timeout_ms"] == 5000
             assert conversation["followup_timeout_ms"] == 3000
             assert conversation["require_transcript_preview"] is True
+            assert conversation["hands_free_read_only_enabled"] is True
+            assert conversation["hands_free_review_countdown_ms"] == 10000
+            assert conversation["hands_free_allowed_safety"] == ["read_only"]
             assert conversation["allow_read_only_auto_response"] is False
             assert conversation["allow_voice_confirmations_for_writes"] is False
+            assert conversation["allow_external_actions_hands_free"] is False
+            assert conversation["allow_settings_changes_hands_free"] is False
             print("test_conversation_mode_locks_and_validation passed")
         finally:
             ls.SETTINGS_PATH = orig_path

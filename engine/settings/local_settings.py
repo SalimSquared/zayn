@@ -134,8 +134,13 @@ DEFAULT_SETTINGS = {
             "idle_timeout_ms": 20000,
             "followup_timeout_ms": 6000,
             "require_transcript_preview": True,
+            "hands_free_read_only_enabled": False,
+            "hands_free_review_countdown_ms": 3000,
+            "hands_free_allowed_safety": ["read_only"],
             "allow_read_only_auto_response": False,
             "allow_voice_confirmations_for_writes": False,
+            "allow_external_actions_hands_free": False,
+            "allow_settings_changes_hands_free": False,
         },
         "porcupine": {
             "access_key": "",
@@ -306,8 +311,12 @@ def get_settings() -> Dict[str, Any]:
             "idle_timeout_ms": os.environ.get("ZAYN_CONVERSATION_IDLE_TIMEOUT_MS"),
             "followup_timeout_ms": os.environ.get("ZAYN_CONVERSATION_FOLLOWUP_TIMEOUT_MS"),
             "require_transcript_preview": os.environ.get("ZAYN_CONVERSATION_REQUIRE_TRANSCRIPT_PREVIEW"),
+            "hands_free_read_only_enabled": os.environ.get("ZAYN_CONVERSATION_HANDS_FREE_READ_ONLY"),
+            "hands_free_review_countdown_ms": os.environ.get("ZAYN_CONVERSATION_HANDS_FREE_COUNTDOWN_MS"),
             "allow_read_only_auto_response": os.environ.get("ZAYN_CONVERSATION_READ_ONLY_AUTO_RESPONSE"),
             "allow_voice_confirmations_for_writes": os.environ.get("ZAYN_CONVERSATION_VOICE_WRITE_CONFIRMATIONS"),
+            "allow_external_actions_hands_free": os.environ.get("ZAYN_CONVERSATION_EXTERNAL_HANDS_FREE"),
+            "allow_settings_changes_hands_free": os.environ.get("ZAYN_CONVERSATION_SETTINGS_HANDS_FREE"),
         },
         "voice_presence.porcupine": {
             "access_key": os.environ.get("ZAYN_PORCUPINE_ACCESS_KEY"),
@@ -328,9 +337,9 @@ def get_settings() -> Dict[str, Any]:
             outer, inner = section.split(".", 1)
             for k, v in overrides.items():
                 if v is not None:
-                    if inner == "conversation_mode" and k in {"enabled", "keep_listening_after_result", "require_transcript_preview", "allow_read_only_auto_response", "allow_voice_confirmations_for_writes"}:
+                    if inner == "conversation_mode" and k in {"enabled", "keep_listening_after_result", "require_transcript_preview", "hands_free_read_only_enabled", "allow_read_only_auto_response", "allow_voice_confirmations_for_writes", "allow_external_actions_hands_free", "allow_settings_changes_hands_free"}:
                         active[outer][inner][k] = v.strip().lower() not in {"0", "false", "no", "off"}
-                    elif inner == "conversation_mode" and k in {"max_turns_per_session", "idle_timeout_ms", "followup_timeout_ms"}:
+                    elif inner == "conversation_mode" and k in {"max_turns_per_session", "idle_timeout_ms", "followup_timeout_ms", "hands_free_review_countdown_ms"}:
                         try:
                             active[outer][inner][k] = int(v)
                         except ValueError:
@@ -371,6 +380,9 @@ def get_settings() -> Dict[str, Any]:
     conversation["require_transcript_preview"] = True
     conversation["allow_read_only_auto_response"] = False
     conversation["allow_voice_confirmations_for_writes"] = False
+    conversation["allow_external_actions_hands_free"] = False
+    conversation["allow_settings_changes_hands_free"] = False
+    conversation["hands_free_allowed_safety"] = ["read_only"]
     if conversation.get("default_mode") not in {"single_turn", "conversation"}:
         conversation["default_mode"] = "single_turn"
     try:
@@ -385,6 +397,10 @@ def get_settings() -> Dict[str, Any]:
         conversation["followup_timeout_ms"] = min(30000, max(3000, int(conversation.get("followup_timeout_ms", 6000))))
     except (TypeError, ValueError):
         conversation["followup_timeout_ms"] = 6000
+    try:
+        conversation["hands_free_review_countdown_ms"] = min(10000, max(1000, int(conversation.get("hands_free_review_countdown_ms", 3000))))
+    except (TypeError, ValueError):
+        conversation["hands_free_review_countdown_ms"] = 3000
 
     return active
 

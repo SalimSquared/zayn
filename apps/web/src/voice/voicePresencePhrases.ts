@@ -100,5 +100,22 @@ export const voicePresencePhrases = {
     "Paused.",
     "I'll wait.",
     "Got it."
+  ],
+
+  handsFreeContinuing: [
+    "I'll answer that.",
+    "That's read-only, I can handle it.",
+    "I'm checking."
+  ],
+
+  handsFreeReviewRequired: [
+    "I need you to review this first.",
+    "That needs confirmation.",
+    "I won't do that without approval."
+  ],
+
+  handsFreeCancelled: [
+    "Canceled.",
+    "No problem."
   ]
 };
