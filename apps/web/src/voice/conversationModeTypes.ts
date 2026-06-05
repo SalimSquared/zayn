@@ -78,3 +78,21 @@ export interface ConversationExitCommand {
   reason?: ConversationExitReason;
   phrase?: string;
 }
+
+export type ConversationControlKind =
+  | "none"
+  | "end_session"
+  | "sleep"
+  | "pause"
+  | "resume"
+  | "stop_speaking"
+  | "cancel_turn"
+  | "content_after_control";
+
+export interface ConversationControlCommand {
+  matched: boolean;
+  kind: ConversationControlKind;
+  phrase?: string;
+  remainder?: string;
+  exitReason?: ConversationExitReason;
+}

@@ -19,6 +19,8 @@ def test_voice_presence_defaults():
     assert vp["wake_phrase"] == "Hey Zayn"
     assert vp["transcript_preview_required"] is True
     assert vp["store_audio"] is False
+    assert vp["conversation_mode"]["turn_taking_enabled"] is True
+    assert vp["conversation_mode"]["allow_true_barge_in"] is False
     print("test_voice_presence_defaults passed")
 
 def test_voice_presence_env_overrides():

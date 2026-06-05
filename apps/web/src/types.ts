@@ -1509,6 +1509,14 @@ export interface LocalSettings {
       allow_voice_confirmations_for_writes: boolean;
       allow_external_actions_hands_free: boolean;
       allow_settings_changes_hands_free: boolean;
+      turn_taking_enabled: boolean;
+      followup_listen_after_speaking_ms: number;
+      followup_idle_timeout_ms: number;
+      thinking_silence_ms: number;
+      pause_words_enabled: boolean;
+      interruption_controls_enabled: boolean;
+      barge_in_mode: "off" | "stop_button_only" | "planned";
+      allow_true_barge_in: boolean;
     };
     porcupine?: {
       access_key?: string;

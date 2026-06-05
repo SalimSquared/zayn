@@ -4,6 +4,7 @@ import type { LocalSettings } from "../types";
 import type { LastVoiceResultContext } from "./voicePresenceTypes";
 import type {
   ConversationContextSummary,
+  ConversationControlCommand,
   ConversationExitCommand,
   ConversationExitReason,
   ConversationMode,
@@ -17,9 +18,48 @@ function makeId(prefix: string): string {
 }
 
 const STOP_PATTERNS: Array<[RegExp, ConversationExitReason]> = [
-  [/^(stop|stop listening|end conversation|that's all|that is all)$/i, "user_said_stop"],
+  [/^(stop|stop listening|end conversation|that's all|that is all|we're done|we are done)$/i, "user_said_stop"],
   [/^(go to sleep|sleep|sleep now)$/i, "user_said_sleep"],
-  [/^(never mind|nevermind|cancel|pause listening)$/i, "user_said_stop"],
+  [/^(never mind|nevermind|cancel)$/i, "user_said_stop"],
+];
+
+const PAUSE_PATTERNS = [
+  /^wait$/i,
+  /^hold on$/i,
+  /^pause$/i,
+  /^pause listening$/i,
+  /^one second$/i,
+  /^give me a second$/i,
+];
+
+const RESUME_PATTERNS = [
+  /^continue$/i,
+  /^go on$/i,
+  /^resume$/i,
+  /^keep going$/i,
+  /^okay continue$/i,
+  /^ok continue$/i,
+];
+
+const STOP_SPEAKING_PATTERNS = [
+  /^stop talking$/i,
+  /^stop speaking$/i,
+  /^quiet$/i,
+  /^enough$/i,
+  /^pause speaking$/i,
+];
+
+const CANCEL_TURN_PATTERNS = [
+  /^cancel$/i,
+  /^never mind$/i,
+  /^nevermind$/i,
+  /^forget that$/i,
+  /^ignore that$/i,
+];
+
+const LEADING_CONTROL_PATTERNS = [
+  /^(wait|hold on|one second|give me a second),?\s+(.+)$/i,
+  /^(pause),?\s+(.+)$/i,
 ];
 
 function cleanCommand(input: string): string {
@@ -167,6 +207,50 @@ export function useConversationMode(settings: LocalSettings | null) {
     return { matched: false };
   }, []);
 
+  const detectControlCommand = useCallback((input: string): ConversationControlCommand => {
+    const clean = cleanCommand(input);
+    if (!clean) return { matched: false, kind: "none" };
+
+    for (const pattern of LEADING_CONTROL_PATTERNS) {
+      const match = clean.match(pattern);
+      const remainder = match?.[2]?.trim();
+      if (remainder) {
+        return {
+          matched: true,
+          kind: "content_after_control",
+          phrase: match?.[1],
+          remainder,
+        };
+      }
+    }
+
+    for (const [pattern, reason] of STOP_PATTERNS) {
+      if (pattern.test(clean)) {
+        return {
+          matched: true,
+          kind: reason === "user_said_sleep" ? "sleep" : "end_session",
+          phrase: clean,
+          exitReason: reason,
+        };
+      }
+    }
+
+    if (PAUSE_PATTERNS.some((pattern) => pattern.test(clean))) {
+      return { matched: true, kind: "pause", phrase: clean };
+    }
+    if (RESUME_PATTERNS.some((pattern) => pattern.test(clean))) {
+      return { matched: true, kind: "resume", phrase: clean };
+    }
+    if (STOP_SPEAKING_PATTERNS.some((pattern) => pattern.test(clean))) {
+      return { matched: true, kind: "stop_speaking", phrase: clean };
+    }
+    if (CANCEL_TURN_PATTERNS.some((pattern) => pattern.test(clean))) {
+      return { matched: true, kind: "cancel_turn", phrase: clean };
+    }
+
+    return { matched: false, kind: "none" };
+  }, []);
+
   const shouldKeepListening = useCallback(() => {
     if (!session || session.state === "ended" || session.state === "sleeping" || session.state === "paused") return false;
     if (session.mode !== "conversation") return false;
@@ -220,6 +304,7 @@ export function useConversationMode(settings: LocalSettings | null) {
     registerActionStart,
     registerActionResult,
     detectExitCommand,
+    detectControlCommand,
     shouldKeepListening,
     buildConversationContextForNextTurn,
   };

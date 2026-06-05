@@ -8,6 +8,7 @@ export type PhraseCategory = keyof typeof voicePresencePhrases;
 export interface VoicePresenceSpeechOptions {
   onSpeechStart?: (text: string) => void;
   onSpeechEnd?: () => void;
+  onSpeechInterrupted?: () => void;
   onError?: (error: Error) => void;
 }
 
@@ -15,7 +16,7 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const stopSpeaking = useCallback(() => {
+  const stopSpeaking = useCallback((optionsForStop?: { interrupted?: boolean }) => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.src = "";
@@ -23,7 +24,11 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     }
     if (isSpeaking) {
       setIsSpeaking(false);
-      options?.onSpeechEnd?.();
+      if (optionsForStop?.interrupted) {
+        options?.onSpeechInterrupted?.();
+      } else {
+        options?.onSpeechEnd?.();
+      }
     }
   }, [isSpeaking, options]);
 

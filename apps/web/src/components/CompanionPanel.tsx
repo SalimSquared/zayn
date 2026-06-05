@@ -28,6 +28,10 @@ interface CompanionPanelProps {
     maxTurns: number;
     isActive: boolean;
     handsFreeReadOnlyEnabled?: boolean;
+    turnTakingEnabled?: boolean;
+    interruptionControlsEnabled?: boolean;
+    bargeInMode?: "off" | "stop_button_only" | "planned";
+    isSpeaking?: boolean;
   } | null;
   handsFreeReview?: {
     enabled: boolean;
@@ -44,6 +48,7 @@ interface CompanionPanelProps {
   onEndConversation?: () => void;
   onPauseConversation?: () => void;
   onResumeConversation?: () => void;
+  onStopSpeaking?: () => void;
   onOpenVoiceSettings: () => void;
   onExecuteAction: (action: ZaynCommandAction) => void;
   onCancelAction: (action: ZaynCommandAction) => void;
@@ -71,6 +76,7 @@ export function CompanionPanel({
   onEndConversation,
   onPauseConversation,
   onResumeConversation,
+  onStopSpeaking,
   onOpenVoiceSettings,
   onExecuteAction,
   onCancelAction,
@@ -110,8 +116,19 @@ export function CompanionPanel({
             <strong>{conversation.state.replace(/_/g, " ")}</strong>
             <small>Turn {conversation.turnCount} of {conversation.maxTurns} · review required before actions</small>
             {conversation.handsFreeReadOnlyEnabled && <small>Read-only auto-reply enabled</small>}
+            {conversation.turnTakingEnabled && <small>Interruptions: stop button / pause words</small>}
           </div>
           <div className="companion-conversation-actions">
+            {conversation.interruptionControlsEnabled && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={onStopSpeaking}
+                disabled={!conversation.isSpeaking}
+              >
+                Stop speaking
+              </button>
+            )}
             {conversation.state === "paused" ? (
               <button type="button" className="btn-ghost" onClick={onResumeConversation}>
                 Resume

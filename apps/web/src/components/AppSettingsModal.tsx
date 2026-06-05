@@ -1742,6 +1742,128 @@ export function AppSettingsModal({
                   <span>Say “stop” or “go to sleep” to end</span>
                   <span>Global/background wake is future only</span>
                 </div>
+
+                <div className="settings-sub-section nested">
+                  <strong>Natural Turn-Taking</strong>
+                  <p className="settings-help">
+                    Zayn can pause, stop speaking, and continue the session. Full voice barge-in is planned later after echo and feedback handling is safe.
+                  </p>
+                  <label className="settings-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.voice_presence?.conversation_mode?.turn_taking_enabled ?? true}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...(vp.conversation_mode || {} as any),
+                              turn_taking_enabled: e.target.checked,
+                            },
+                          },
+                        });
+                      }}
+                    />
+                    <span>Enable natural turn-taking</span>
+                  </label>
+                  <div className="settings-grid">
+                    <label className="settings-field compact">
+                      <span className="field-label">Follow-up delay after speaking (ms)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={5000}
+                        step={100}
+                        className="field"
+                        value={settings.voice_presence?.conversation_mode?.followup_listen_after_speaking_ms ?? 500}
+                        onChange={(e) => {
+                          const vp = settings.voice_presence || {} as any;
+                          setSettings({
+                            ...settings,
+                            voice_presence: {
+                              ...vp,
+                              conversation_mode: {
+                                ...(vp.conversation_mode || {} as any),
+                                followup_listen_after_speaking_ms: Number(e.target.value),
+                              },
+                            },
+                          });
+                        }}
+                      />
+                    </label>
+                    <label className="settings-field compact">
+                      <span className="field-label">Follow-up idle timeout (ms)</span>
+                      <input
+                        type="number"
+                        min={3000}
+                        max={30000}
+                        step={500}
+                        className="field"
+                        value={settings.voice_presence?.conversation_mode?.followup_idle_timeout_ms ?? 10000}
+                        onChange={(e) => {
+                          const vp = settings.voice_presence || {} as any;
+                          setSettings({
+                            ...settings,
+                            voice_presence: {
+                              ...vp,
+                              conversation_mode: {
+                                ...(vp.conversation_mode || {} as any),
+                                followup_idle_timeout_ms: Number(e.target.value),
+                              },
+                            },
+                          });
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <label className="settings-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.voice_presence?.conversation_mode?.pause_words_enabled ?? true}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...(vp.conversation_mode || {} as any),
+                              pause_words_enabled: e.target.checked,
+                            },
+                          },
+                        });
+                      }}
+                    />
+                    <span>Pause words: wait, hold on, pause</span>
+                  </label>
+                  <label className="settings-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.voice_presence?.conversation_mode?.interruption_controls_enabled ?? true}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            conversation_mode: {
+                              ...(vp.conversation_mode || {} as any),
+                              interruption_controls_enabled: e.target.checked,
+                            },
+                          },
+                        });
+                      }}
+                    />
+                    <span>Show stop-speaking controls</span>
+                  </label>
+                  <div className="conversation-safety-list">
+                    <span>Barge-in mode: stop button only</span>
+                    <span>True barge-in locked off</span>
+                    <span>No open mic while Zayn speaks</span>
+                  </div>
+                </div>
               </div>
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>

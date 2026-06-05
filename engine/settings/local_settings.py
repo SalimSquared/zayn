@@ -141,6 +141,14 @@ DEFAULT_SETTINGS = {
             "allow_voice_confirmations_for_writes": False,
             "allow_external_actions_hands_free": False,
             "allow_settings_changes_hands_free": False,
+            "turn_taking_enabled": True,
+            "followup_listen_after_speaking_ms": 500,
+            "followup_idle_timeout_ms": 10000,
+            "thinking_silence_ms": 600,
+            "pause_words_enabled": True,
+            "interruption_controls_enabled": True,
+            "barge_in_mode": "stop_button_only",
+            "allow_true_barge_in": False,
         },
         "porcupine": {
             "access_key": "",
@@ -317,6 +325,14 @@ def get_settings() -> Dict[str, Any]:
             "allow_voice_confirmations_for_writes": os.environ.get("ZAYN_CONVERSATION_VOICE_WRITE_CONFIRMATIONS"),
             "allow_external_actions_hands_free": os.environ.get("ZAYN_CONVERSATION_EXTERNAL_HANDS_FREE"),
             "allow_settings_changes_hands_free": os.environ.get("ZAYN_CONVERSATION_SETTINGS_HANDS_FREE"),
+            "turn_taking_enabled": os.environ.get("ZAYN_CONVERSATION_TURN_TAKING_ENABLED"),
+            "followup_listen_after_speaking_ms": os.environ.get("ZAYN_CONVERSATION_FOLLOWUP_DELAY_MS"),
+            "followup_idle_timeout_ms": os.environ.get("ZAYN_CONVERSATION_FOLLOWUP_IDLE_TIMEOUT_MS"),
+            "thinking_silence_ms": os.environ.get("ZAYN_CONVERSATION_THINKING_SILENCE_MS"),
+            "pause_words_enabled": os.environ.get("ZAYN_CONVERSATION_PAUSE_WORDS_ENABLED"),
+            "interruption_controls_enabled": os.environ.get("ZAYN_CONVERSATION_INTERRUPTION_CONTROLS_ENABLED"),
+            "barge_in_mode": os.environ.get("ZAYN_CONVERSATION_BARGE_IN_MODE"),
+            "allow_true_barge_in": os.environ.get("ZAYN_CONVERSATION_ALLOW_TRUE_BARGE_IN"),
         },
         "voice_presence.porcupine": {
             "access_key": os.environ.get("ZAYN_PORCUPINE_ACCESS_KEY"),
@@ -337,9 +353,9 @@ def get_settings() -> Dict[str, Any]:
             outer, inner = section.split(".", 1)
             for k, v in overrides.items():
                 if v is not None:
-                    if inner == "conversation_mode" and k in {"enabled", "keep_listening_after_result", "require_transcript_preview", "hands_free_read_only_enabled", "allow_read_only_auto_response", "allow_voice_confirmations_for_writes", "allow_external_actions_hands_free", "allow_settings_changes_hands_free"}:
+                    if inner == "conversation_mode" and k in {"enabled", "keep_listening_after_result", "require_transcript_preview", "hands_free_read_only_enabled", "allow_read_only_auto_response", "allow_voice_confirmations_for_writes", "allow_external_actions_hands_free", "allow_settings_changes_hands_free", "turn_taking_enabled", "pause_words_enabled", "interruption_controls_enabled", "allow_true_barge_in"}:
                         active[outer][inner][k] = v.strip().lower() not in {"0", "false", "no", "off"}
-                    elif inner == "conversation_mode" and k in {"max_turns_per_session", "idle_timeout_ms", "followup_timeout_ms", "hands_free_review_countdown_ms"}:
+                    elif inner == "conversation_mode" and k in {"max_turns_per_session", "idle_timeout_ms", "followup_timeout_ms", "hands_free_review_countdown_ms", "followup_listen_after_speaking_ms", "followup_idle_timeout_ms", "thinking_silence_ms"}:
                         try:
                             active[outer][inner][k] = int(v)
                         except ValueError:
@@ -382,9 +398,12 @@ def get_settings() -> Dict[str, Any]:
     conversation["allow_voice_confirmations_for_writes"] = False
     conversation["allow_external_actions_hands_free"] = False
     conversation["allow_settings_changes_hands_free"] = False
+    conversation["allow_true_barge_in"] = False
     conversation["hands_free_allowed_safety"] = ["read_only"]
     if conversation.get("default_mode") not in {"single_turn", "conversation"}:
         conversation["default_mode"] = "single_turn"
+    if conversation.get("barge_in_mode") not in {"off", "stop_button_only", "planned"}:
+        conversation["barge_in_mode"] = "stop_button_only"
     try:
         conversation["max_turns_per_session"] = min(20, max(1, int(conversation.get("max_turns_per_session", 8))))
     except (TypeError, ValueError):
@@ -401,6 +420,18 @@ def get_settings() -> Dict[str, Any]:
         conversation["hands_free_review_countdown_ms"] = min(10000, max(1000, int(conversation.get("hands_free_review_countdown_ms", 3000))))
     except (TypeError, ValueError):
         conversation["hands_free_review_countdown_ms"] = 3000
+    try:
+        conversation["followup_listen_after_speaking_ms"] = min(5000, max(0, int(conversation.get("followup_listen_after_speaking_ms", 500))))
+    except (TypeError, ValueError):
+        conversation["followup_listen_after_speaking_ms"] = 500
+    try:
+        conversation["followup_idle_timeout_ms"] = min(30000, max(3000, int(conversation.get("followup_idle_timeout_ms", 10000))))
+    except (TypeError, ValueError):
+        conversation["followup_idle_timeout_ms"] = 10000
+    try:
+        conversation["thinking_silence_ms"] = min(5000, max(0, int(conversation.get("thinking_silence_ms", 600))))
+    except (TypeError, ValueError):
+        conversation["thinking_silence_ms"] = 600
 
     return active
 

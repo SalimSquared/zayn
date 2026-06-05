@@ -22,6 +22,9 @@ export function useWakeWordPresence(
   const deviceId = settings?.voice_presence?.preferred_input_device_id;
   const wakePhrase = settings?.voice_presence?.wake_phrase || "Hey Zayn";
   const wakeProviderId = settings?.voice_presence?.wake_provider || "manual_test";
+  const conversationSettings = settings?.voice_presence?.conversation_mode;
+  const followupDelayMs = conversationSettings?.followup_listen_after_speaking_ms ?? 500;
+  const followupIdleTimeoutMs = conversationSettings?.followup_idle_timeout_ms ?? conversationSettings?.followup_timeout_ms ?? 10000;
 
   const setupStatus = useMemo(() => getVoiceSetupStatus(settings, wakeStatus), [settings, wakeStatus]);
 
@@ -37,26 +40,60 @@ export function useWakeWordPresence(
   
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
+  const followupDelayRef = useRef<number | null>(null);
+  const suppressSpeechEndRef = useRef(false);
+
+  const clearFollowupDelay = useCallback(() => {
+    if (followupDelayRef.current !== null) {
+      window.clearTimeout(followupDelayRef.current);
+      followupDelayRef.current = null;
+    }
+  }, []);
+
+  const beginFollowupListening = () => {
+    clearFollowupDelay();
+    if (!conversation.shouldKeepListening() && !settings?.voice_presence?.followup_listening_enabled) {
+      conversation.endSession("timeout");
+      provider.resume?.();
+      setState("wake_listening");
+      return;
+    }
+    conversation.registerTurnStart("followup");
+    conversation.updateState("followup_listening");
+    setState("followup_listening");
+    events.appendEvent("voice.conversation.followup_listening", "Listening again");
+    events.appendEvent("voice.followup.listening.started", "Listening for follow-up...");
+    commandCapture.startCapture();
+  };
+
+  const scheduleFollowupListening = useCallback(() => {
+    clearFollowupDelay();
+    const delay = Math.max(0, Math.min(5000, followupDelayMs));
+    followupDelayRef.current = window.setTimeout(beginFollowupListening, delay);
+  }, [beginFollowupListening, clearFollowupDelay, followupDelayMs]);
 
   const speech = useVoicePresenceSpeech({
     onSpeechEnd: () => {
+      if (suppressSpeechEndRef.current) {
+        suppressSpeechEndRef.current = false;
+        return;
+      }
       if (stateRef.current === "speaking") {
         setState("command_listening");
         events.appendEvent("voice.command.listening", "Go ahead...");
         commandCapture.startCapture();
       } else if (stateRef.current === "result_speaking") {
         if (conversation.shouldKeepListening() || settings?.voice_presence?.followup_listening_enabled) {
-          conversation.registerTurnStart("followup");
-          conversation.updateState("followup_listening");
-          setState("followup_listening");
-          events.appendEvent("voice.followup.listening.started", "Listening for follow-up...");
-          commandCapture.startCapture();
+          scheduleFollowupListening();
         } else {
           conversation.endSession("timeout");
           provider.resume?.();
           setState("wake_listening");
         }
       }
+    },
+    onSpeechInterrupted: () => {
+      events.appendEvent("voice.speech.interrupted", "Stopped speaking");
     },
     onError: (err) => {
       console.warn("Speech error, continuing flow", err);
@@ -75,6 +112,7 @@ export function useWakeWordPresence(
 
   const commandCapture = useWakeCommandCapture({
     deviceId,
+    initialSilenceTimeoutMs: followupIdleTimeoutMs,
     onSpeechStarted: () => {
       if (stateRef.current === "followup_listening") {
         conversation.updateState("speech_detected");
@@ -100,6 +138,7 @@ export function useWakeWordPresence(
     onTimeout: () => {
       if (stateRef.current === "followup_listening" || stateRef.current === "followup_speech_detected") {
         events.appendEvent("voice.followup.timeout", "No follow-up heard");
+        events.appendEvent("voice.conversation.timeout", "Conversation timed out");
         conversation.endSession("timeout");
         provider.resume?.();
         setState("wake_listening");
@@ -222,21 +261,63 @@ export function useWakeWordPresence(
   }, [state, deviceId, wakePhrase, commandCapture, provider, events, speech, settings, conversation, wakeProviderId]);
 
   const stopWakeListening = useCallback(async () => {
+    clearFollowupDelay();
     await provider.stop();
     commandCapture.cancelCapture();
-    speech.stopSpeaking();
+    speech.stopSpeaking({ interrupted: true });
     setState("off");
     conversation.endSession("disabled");
     events.appendEvent("voice.sleeping", "Wake mode off");
-  }, [commandCapture, provider, speech, events, conversation]);
+  }, [clearFollowupDelay, commandCapture, provider, speech, events, conversation]);
 
   const resetToListening = useCallback(() => {
+    clearFollowupDelay();
     commandCapture.cancelCapture();
     speech.stopSpeaking();
     provider.resume?.();
     setState("wake_listening");
     events.appendEvent("voice.wake.listening", `Waiting for "${wakePhrase}"`);
-  }, [commandCapture, provider, speech, events, wakePhrase]);
+  }, [clearFollowupDelay, commandCapture, provider, speech, events, wakePhrase]);
+
+  const pauseConversation = useCallback(() => {
+    clearFollowupDelay();
+    commandCapture.cancelCapture();
+    provider.pause?.();
+    conversation.pauseSession();
+    setState("paused");
+    events.appendEvent("voice.conversation.paused", "Conversation paused");
+  }, [clearFollowupDelay, commandCapture, conversation, events, provider]);
+
+  const resumeConversation = useCallback(() => {
+    clearFollowupDelay();
+    provider.pause?.();
+    conversation.resumeSession();
+    setState("followup_listening");
+    events.appendEvent("voice.conversation.resumed", "Listening again");
+    commandCapture.startCapture();
+  }, [clearFollowupDelay, commandCapture, conversation, events, provider]);
+
+  const endConversation = useCallback((reason: "user_said_stop" | "user_said_sleep" | "manual_close" | "timeout" = "manual_close") => {
+    clearFollowupDelay();
+    commandCapture.cancelCapture();
+    suppressSpeechEndRef.current = true;
+    speech.stopSpeaking({ interrupted: true });
+    conversation.endSession(reason);
+    provider.resume?.();
+    setState("wake_listening");
+    events.appendEvent("voice.conversation.ended", reason === "user_said_sleep" ? "Sleeping" : "Conversation ended", { level: "success" });
+  }, [clearFollowupDelay, commandCapture, conversation, events, provider, speech]);
+
+  const stopCurrentSpeech = useCallback(() => {
+    clearFollowupDelay();
+    suppressSpeechEndRef.current = true;
+    speech.stopSpeaking({ interrupted: true });
+    conversation.pauseSession();
+    provider.pause?.();
+    setState("paused");
+    events.appendEvent("voice.speech.stopped", "Stopped speaking");
+    events.appendEvent("voice.conversation.paused", "Conversation paused");
+  }, [clearFollowupDelay, conversation, events, provider, speech]);
 
   // Lifecycle
   useEffect(() => {
@@ -266,6 +347,10 @@ export function useWakeWordPresence(
     startWakeListening,
     stopWakeListening,
     resetToListening,
+    pauseConversation,
+    resumeConversation,
+    endConversation,
+    stopCurrentSpeech,
     speakActionResult,
     testWake: () => {
       if (provider.triggerWake) {

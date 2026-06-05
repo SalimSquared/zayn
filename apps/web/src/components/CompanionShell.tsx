@@ -127,12 +127,53 @@ export function CompanionShell({
   }
 
   function endConversationFromVoice(reason: "user_said_stop" | "user_said_sleep", phrase?: string) {
-    wakePresence.conversation.endSession(reason);
-    wakePresence.events.appendEvent("voice.conversation.ended", phrase || "Conversation ended", { level: "success" });
+    wakePresence.endConversation(reason);
     if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
       wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
     }
-    wakePresence.resetToListening();
+    setWakeStatusMessage(phrase || "Conversation ended");
+  }
+
+  function handleConversationControl(input: string): string | null {
+    const control = wakePresence.conversation.detectControlCommand(input);
+    if (!control.matched) return input;
+
+    wakePresence.events.appendEvent("voice.turn.control_detected", control.phrase || input);
+
+    if (control.kind === "content_after_control" && control.remainder) {
+      return control.remainder;
+    }
+
+    if (control.kind === "sleep" || control.kind === "end_session") {
+      endConversationFromVoice(control.exitReason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", control.phrase);
+      return null;
+    }
+
+    if (control.kind === "pause") {
+      wakePresence.pauseConversation();
+      if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+        wakePresence.speech.speakShortPhrase("conversationPause").catch(console.error);
+      }
+      return null;
+    }
+
+    if (control.kind === "resume") {
+      wakePresence.resumeConversation();
+      return null;
+    }
+
+    if (control.kind === "stop_speaking") {
+      wakePresence.stopCurrentSpeech();
+      return null;
+    }
+
+    if (control.kind === "cancel_turn") {
+      wakePresence.pauseConversation();
+      setWakeStatusMessage("Cancelled.");
+      return null;
+    }
+
+    return input;
   }
 
   // Handle transcription when wake or follow-up command capture completes
@@ -261,7 +302,7 @@ export function CompanionShell({
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
     ? "thinking"
-    : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking" || wakePresence.state === "result_speaking"
+      : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking" || wakePresence.state === "result_speaking"
       ? "speaking"
       : wakePresence.isListening || wakePresence.state === "command_listening" || wakePresence.state === "speech_detected" || wakePresence.state === "endpoint_waiting" || wakePresence.state === "followup_listening" || wakePresence.state === "followup_speech_detected" || wakePresence.state === "followup_endpoint_waiting"
         ? "listening"
@@ -309,15 +350,15 @@ export function CompanionShell({
     sourceLabel: "typed_companion" | "voice_companion" = "typed_companion",
     submissionMode: "manual" | "hands_free_read_only_auto" = "manual",
   ) {
-    const commandToSubmit = nextCommand ?? command;
+    let commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
     if (sourceLabel === "voice_companion") {
-      const exitCommand = wakePresence.conversation.detectExitCommand(commandToSubmit);
-      if (exitCommand.matched && exitCommand.reason) {
-        endConversationFromVoice(exitCommand.reason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", exitCommand.phrase);
+      const controlledCommand = handleConversationControl(commandToSubmit);
+      if (!controlledCommand) {
         setCommand("");
         return;
       }
+      commandToSubmit = controlledCommand;
       if (wakePresence.conversation.session) {
         wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
       } else if (settings?.voice_presence?.conversation_mode?.enabled) {
@@ -370,6 +411,7 @@ export function CompanionShell({
     if (state === "followup_listening") return "Listening for follow-up...";
     if (state === "followup_speech_detected") return "Listening...";
     if (state === "followup_endpoint_waiting") return "Finishing...";
+    if (state === "paused") return "Conversation paused";
     if (state === "transcribing" || state === "followup_transcribing") return "Transcribing...";
     if (state === "transcript_ready" || state === "followup_preview") return "Check transcript";
     if (state === "error") return "Voice capture issue";
@@ -410,15 +452,14 @@ export function CompanionShell({
           onCommandSubmit={submitCommand}
           onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
           onWakeTranscriptSend={(transcript) => {
-            const exitCommand = wakePresence.conversation.detectExitCommand(transcript);
-            if (exitCommand.matched && exitCommand.reason) {
+            const controlledTranscript = handleConversationControl(transcript);
+            if (!controlledTranscript) {
               setWakeTranscript(null);
               setHandsFreeReview(null);
-              endConversationFromVoice(exitCommand.reason === "user_said_sleep" ? "user_said_sleep" : "user_said_stop", exitCommand.phrase);
               return;
             }
-            wakePresence.conversation.registerReviewedTranscript(transcript);
-            submitCommand(transcript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
+            wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
+            submitCommand(controlledTranscript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
             setWakeTranscript(null);
             setHandsFreeReview(null);
             wakePresence.resetToListening();
@@ -435,16 +476,15 @@ export function CompanionShell({
           conversation={wakePresence.conversation.summary ? {
             ...wakePresence.conversation.summary,
             handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,
+            turnTakingEnabled: settings?.voice_presence?.conversation_mode?.turn_taking_enabled !== false,
+            interruptionControlsEnabled: settings?.voice_presence?.conversation_mode?.interruption_controls_enabled !== false,
+            bargeInMode: settings?.voice_presence?.conversation_mode?.barge_in_mode ?? "stop_button_only",
+            isSpeaking: wakePresence.speech.isSpeaking || wakePresence.state === "result_speaking" || wakePresence.state === "speaking",
           } : null}
           onEndConversation={() => endConversationFromVoice("user_said_stop")}
-          onPauseConversation={() => {
-            wakePresence.conversation.pauseSession();
-            wakePresence.events.appendEvent("voice.conversation.paused", "Conversation paused");
-          }}
-          onResumeConversation={() => {
-            wakePresence.conversation.resumeSession();
-            wakePresence.events.appendEvent("voice.conversation.resumed", "Conversation resumed");
-          }}
+          onPauseConversation={wakePresence.pauseConversation}
+          onResumeConversation={wakePresence.resumeConversation}
+          onStopSpeaking={wakePresence.stopCurrentSpeech}
           onOpenVoiceSettings={() => openSettingsSection("voice")}
           onExecuteAction={(action) => void commandController.executeAction(action)}
           onCancelAction={commandController.cancelAction}

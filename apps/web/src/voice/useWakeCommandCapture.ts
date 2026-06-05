@@ -18,6 +18,9 @@ function chooseMimeType(): string {
 
 export interface WakeCommandCaptureOptions {
   deviceId?: string;
+  silenceMsEndpoint?: number;
+  maxDurationMs?: number;
+  initialSilenceTimeoutMs?: number;
   onSpeechStarted?: () => void;
   onEndpointed?: () => void;
   onTimeout?: () => void;
@@ -46,6 +49,9 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
   const maxTimerRef = useRef<number | null>(null);
   const initTimerRef = useRef<number | null>(null);
   const isStoppingRef = useRef(false);
+  const silenceMsEndpoint = options?.silenceMsEndpoint ?? SILENCE_MS_ENDPOINT;
+  const maxDurationMs = options?.maxDurationMs ?? MAX_DURATION_MS;
+  const initialSilenceTimeoutMs = options?.initialSilenceTimeoutMs ?? INITIAL_SILENCE_TIMEOUT_MS;
 
   const clearTimers = useCallback(() => {
     if (maxTimerRef.current !== null) window.clearTimeout(maxTimerRef.current);
@@ -122,7 +128,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     } else if (st.hasSpeech) {
       if (st.silenceStart === 0) {
         st.silenceStart = now;
-      } else if (now - st.silenceStart > SILENCE_MS_ENDPOINT) {
+      } else if (now - st.silenceStart > silenceMsEndpoint) {
         // Endpoint reached
         isStoppingRef.current = true;
         options?.onEndpointed?.();
@@ -132,7 +138,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     }
 
     animFrameRef.current = window.requestAnimationFrame(processAudio);
-  }, [isCapturing, options, stopCapture]);
+  }, [isCapturing, options, silenceMsEndpoint, stopCapture]);
 
   const startCapture = useCallback(async () => {
     cleanup();
@@ -193,12 +199,12 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
       maxTimerRef.current = window.setTimeout(() => {
         options?.onEndpointed?.();
         stopCapture();
-      }, MAX_DURATION_MS);
+      }, maxDurationMs);
 
       initTimerRef.current = window.setTimeout(() => {
         options?.onTimeout?.();
         cancelCapture();
-      }, INITIAL_SILENCE_TIMEOUT_MS);
+      }, initialSilenceTimeoutMs);
 
       // Start processing loop
       animFrameRef.current = window.requestAnimationFrame(processAudio);
@@ -208,7 +214,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
       setError(err instanceof Error ? err.message : String(err));
       cleanup();
     }
-  }, [cleanup, options, processAudio, stopCapture, cancelCapture]);
+  }, [cleanup, options, processAudio, stopCapture, cancelCapture, maxDurationMs, initialSilenceTimeoutMs]);
 
   return {
     startCapture,
