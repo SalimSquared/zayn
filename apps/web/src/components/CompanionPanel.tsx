@@ -1,10 +1,12 @@
 import type { RefObject } from "react";
 import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction } from "../assistant/actionTypes";
+import type { VoiceTranscript } from "../voice/voiceTypes";
 import { ActionResultStack } from "./ActionResultStack";
 import { CompanionCommandInput } from "./CompanionCommandInput";
 import { CompanionContextChips } from "./CompanionContextChips";
 import { CompanionQuickActions } from "./CompanionQuickActions";
 import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
+import { WakeTranscriptPreview } from "./WakeTranscriptPreview";
 
 interface CompanionPanelProps {
   activeSurface: ActiveSurface;
@@ -12,10 +14,14 @@ interface CompanionPanelProps {
   command: string;
   result: AskZaynRouteResult | null;
   helperCopy: string;
+  wakeTranscript?: VoiceTranscript | null;
+  wakeStatus?: string | null;
   inputRef?: RefObject<HTMLInputElement>;
   onCommandChange: (value: string) => void;
   onCommandSubmit: (command?: string) => void;
   onVoiceCommandSubmit: (command: string) => void;
+  onWakeTranscriptSend: (command: string) => void;
+  onWakeTranscriptCancel: () => void;
   onOpenVoiceSettings: () => void;
   onExecuteAction: (action: ZaynCommandAction) => void;
   onCancelAction: (action: ZaynCommandAction) => void;
@@ -28,10 +34,14 @@ export function CompanionPanel({
   command,
   result,
   helperCopy,
+  wakeTranscript,
+  wakeStatus,
   inputRef,
   onCommandChange,
   onCommandSubmit,
   onVoiceCommandSubmit,
+  onWakeTranscriptSend,
+  onWakeTranscriptCancel,
   onOpenVoiceSettings,
   onExecuteAction,
   onCancelAction,
@@ -53,6 +63,20 @@ export function CompanionPanel({
       <CompanionContextChips snapshot={contextSnapshot} />
 
       <p className="companion-helper-line">{helperCopy}</p>
+
+      {wakeStatus && (
+        <div className="companion-wake-status-card">
+          <p>{wakeStatus}</p>
+        </div>
+      )}
+
+      {wakeTranscript && (
+        <WakeTranscriptPreview
+          transcript={wakeTranscript}
+          onSend={onWakeTranscriptSend}
+          onCancel={onWakeTranscriptCancel}
+        />
+      )}
 
       <div className="companion-composer" aria-label="Ask Zayn">
         <CompanionCommandInput

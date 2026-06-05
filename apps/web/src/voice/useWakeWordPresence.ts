@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type { VoicePresenceState } from "./voicePresenceTypes";
 import type { LocalSettings } from "../types";
 import { voicePresencePhrases } from "./voicePresencePhrases";
 import { manualWakeTestProvider } from "./manualWakeProvider";
+import { useWakeCommandCapture } from "./useWakeCommandCapture";
 
 export function useWakeWordPresence(settings: LocalSettings | null) {
   const [state, setState] = useState<VoicePresenceState>("off");
@@ -15,6 +16,28 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
 
   const provider = manualWakeTestProvider; // Hardcoded to manual fallback for V-3 prototype
   
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
+
+  const commandCapture = useWakeCommandCapture({
+    deviceId,
+    onSpeechStarted: () => setState("speech_detected"),
+    onEndpointed: () => setState("endpoint_waiting"),
+    onTimeout: () => {
+      if (stateRef.current !== "transcribing" && stateRef.current !== "transcript_ready") {
+        provider.resume?.();
+        setState("wake_listening");
+      }
+    }
+  });
+
+  // Watch for audio capture completion
+  useEffect(() => {
+    if (commandCapture.audioBlob && state === "endpoint_waiting") {
+      setState("command_captured");
+    }
+  }, [commandCapture.audioBlob, state]);
+
   const startWakeListening = useCallback(async () => {
     if (state === "wake_listening" || state === "ready") return;
     setState("ready");
@@ -30,6 +53,7 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
           else if (status === "unavailable") setState("unavailable");
         },
         onDetected: () => {
+          if (stateRef.current !== "wake_listening") return;
           setState("wake_detected");
           
           // Deterministic greeting
@@ -38,16 +62,17 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
           setLastGreeting(greeting);
           setState("greeting");
           
-          // Simulate TTS playback time and feedback protection
+          // Pause wake engine
           provider.pause?.();
+          
           setTimeout(() => {
             setState("speaking");
             
             setTimeout(() => {
-              // Finish greeting, resume listening
-              provider.resume?.();
-              setState("wake_listening");
-            }, 1500); // Simulated speaking duration
+              // Transition to command listening
+              setState("command_listening");
+              commandCapture.startCapture();
+            }, 1200); 
           }, 200);
         },
         onError: () => setState("error")
@@ -56,12 +81,19 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
       console.error("Failed to start wake provider", error);
       setState("error");
     }
-  }, [state, deviceId, wakePhrase]);
+  }, [state, deviceId, wakePhrase, commandCapture, provider]);
 
   const stopWakeListening = useCallback(async () => {
     await provider.stop();
+    commandCapture.cancelCapture();
     setState("off");
-  }, []);
+  }, [commandCapture, provider]);
+
+  const resetToListening = useCallback(() => {
+    commandCapture.cancelCapture();
+    provider.resume?.();
+    setState("wake_listening");
+  }, [commandCapture, provider]);
 
   // Lifecycle
   useEffect(() => {
@@ -77,11 +109,16 @@ export function useWakeWordPresence(settings: LocalSettings | null) {
 
   return {
     state,
+    setState, // Allow external override (e.g. for transcribing)
     isListening: state === "wake_listening",
-    isUnavailable: provider.kind === "manual_test", // Since V-3 is a prototype using manual
+    isUnavailable: provider.kind === "manual_test",
     lastGreeting,
+    audioBlob: commandCapture.audioBlob,
+    mimeType: commandCapture.mimeType,
     startWakeListening,
     stopWakeListening,
+    resetToListening,
     testWake: provider.triggerWake.bind(provider)
   };
 }
+

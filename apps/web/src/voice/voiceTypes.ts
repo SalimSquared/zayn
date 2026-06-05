@@ -16,6 +16,7 @@ export type VoiceState =
 
 export type VoiceInputSource =
   | "companion_push_to_talk"
+  | "wake_command"
   | "future_home_voice"
   | "future_global_hotkey"
   | "future_wake_word";

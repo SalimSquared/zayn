@@ -2319,6 +2319,26 @@ p {
   animation: companion-pulse 0.8s ease-in-out infinite alternate;
 }
 
+.companion-wake-status-card {
+  padding: 12px;
+  background: rgba(184, 145, 85, 0.08);
+  border-left: 3px solid var(--gold-deep);
+  margin-bottom: 12px;
+  border-radius: 4px;
+}
+
+.companion-wake-status-card p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gold-soft);
+  font-weight: 500;
+}
+
+.wake-transcript-preview {
+  border: 1px solid rgba(184, 145, 85, 0.3);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
 @keyframes companion-pulse {
   0%,
   100% {

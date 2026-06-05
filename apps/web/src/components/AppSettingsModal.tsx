@@ -1094,16 +1094,16 @@ export function AppSettingsModal({
                     disabled
                   />
                   <div className="field-hint">
-                    Wake engine is currently using a manual fallback prototype. Real local engine (e.g. Porcupine) will be integrated in a future phase.
+                    Experimental. The current wake trigger uses a manual test provider. After wake, Zayn can listen for a command, transcribe it, and show a preview. Real local wake-word detection is still pending engine integration.
                   </div>
                 </label>
               </div>
 
               {settings.voice_presence?.enabled && settings.voice_presence.mode === "in_app_wake" && (
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
-                  <strong>Wake Detection Test</strong>
+                  <strong>Voice Command Flow Test</strong>
                   <p className="settings-help">
-                    Use this button to manually trigger a wake detection event to test Zayn's visual and spoken response.
+                    Trigger a wake detection event. Zayn will greet you, listen for a command via your selected mic, and show a transcript preview.
                   </p>
                   <button
                     type="button"
