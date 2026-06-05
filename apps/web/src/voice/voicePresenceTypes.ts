@@ -1,3 +1,14 @@
+export type BackgroundWakeStatus = 
+  | "off"
+  | "active"
+  | "paused"
+  | "setup_required"
+  | "mic_unavailable"
+  | "model_missing"
+  | "listening_local_only"
+  | "waking_showing_window"
+  | "error";
+
 export type VoicePresenceState =
   | "off"
   | "ready"

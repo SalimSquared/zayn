@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import type { VoicePresenceState, LastVoiceResultContext } from "./voicePresenceTypes";
+import type { VoicePresenceState, LastVoiceResultContext, BackgroundWakeStatus } from "./voicePresenceTypes";
 import type { LocalSettings, WakeStatusResponse } from "../types";
 import { createWakeProvider } from "./wakeProviderFactory";
 import { useWakeCommandCapture } from "./useWakeCommandCapture";
@@ -39,6 +39,21 @@ export function useWakeWordPresence(
   const events = useVoiceActionEvents();
   const conversation = useConversationMode(settings);
   
+  const backgroundWakeStatus = useMemo((): BackgroundWakeStatus => {
+    if (!settings?.voice_presence?.global_wake?.enabled) return "off";
+    if (!setupStatus.isReady) {
+      const missingModel = setupStatus.steps.find(s => s.id.includes("model") && (s.status === "error" || s.status === "missing"));
+      if (missingModel) return "model_missing";
+      const micIssue = setupStatus.steps.find(s => s.id === "microphone" && s.status === "error");
+      if (micIssue) return "mic_unavailable";
+      return "setup_required";
+    }
+    if (state === "paused") return "paused";
+    if (state === "wake_listening") return "active";
+    if (state === "error") return "error";
+    return "active";
+  }, [settings?.voice_presence?.global_wake?.enabled, setupStatus, state]);
+
   const lastDetectionTimeRef = useRef(0);
   const DETECTION_COOLDOWN_MS = 3000;
 
@@ -357,6 +372,7 @@ export function useWakeWordPresence(
   return {
     state,
     setState, // Allow external override
+    backgroundWakeStatus,
     setupStatus,
     isListening: state === "wake_listening",
     isUnavailable: !setupStatus.isReady && mode === "in_app_wake",

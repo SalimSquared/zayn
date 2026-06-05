@@ -170,11 +170,11 @@ export function CompanionPanel({
               )}
               {conversation.globalWake && (
                 <div className="memory-item">
-                  <span className="memory-label">Global</span>
-                  <span className="memory-value">
+                  <span className="memory-label">Background</span>
+                  <span className={`memory-value ${conversation.globalWake.enabled ? "text-success" : ""}`}>
                     {conversation.globalWake.enabled 
-                      ? (conversation.globalWake.paused ? "Background Wake Paused" : "Global Wake Active · No buffering")
-                      : "Background Wake Off"}
+                      ? (conversation.globalWake.paused ? "Paused" : "Active · No buffering")
+                      : "Off"}
                   </span>
                 </div>
               )}

@@ -8,9 +8,9 @@
 mod backend;
 
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager,
+    Emitter, Manager,
 };
 use std::sync::Mutex;
 
@@ -54,10 +54,23 @@ fn main() {
             set_global_wake_enabled,
         ])
         .setup(|app| {
-            let quit_i = MenuItem::with_id(app, "quit", "Quit Zayn", true, None::<&str>)?;
             let show_i = MenuItem::with_id(app, "show", "Show Zayn", true, None::<&str>)?;
             let hide_i = MenuItem::with_id(app, "hide", "Hide Window", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_i, &hide_i, &quit_i])?;
+            let pause_i = MenuItem::with_id(app, "pause", "Pause Background Wake", true, None::<&str>)?;
+            let resume_i = MenuItem::with_id(app, "resume", "Resume Background Wake", true, None::<&str>)?;
+            let sleep_i = MenuItem::with_id(app, "sleep", "Go to Sleep / Stop Listening", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit Zayn", true, None::<&str>)?;
+            
+            let menu = Menu::with_items(app, &[
+                &show_i, 
+                &hide_i, 
+                &PredefinedMenuItem::separator(app)?,
+                &pause_i, 
+                &resume_i, 
+                &sleep_i,
+                &PredefinedMenuItem::separator(app)?,
+                &quit_i
+            ])?;
 
             let tray_builder = TrayIconBuilder::new()
                 .menu(&menu)
@@ -76,6 +89,15 @@ fn main() {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.hide();
                         }
+                    }
+                    "pause" => {
+                        let _ = app.emit("background-wake-control", "pause");
+                    }
+                    "resume" => {
+                        let _ = app.emit("background-wake-control", "resume");
+                    }
+                    "sleep" => {
+                        let _ = app.emit("background-wake-control", "sleep");
                     }
                     _ => {}
                 })

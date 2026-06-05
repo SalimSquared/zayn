@@ -2574,6 +2574,41 @@ p {
   white-space: nowrap;
 }
 
+.text-success {
+  color: var(--gold-soft);
+}
+
+.text-warning {
+  color: #ffcc00;
+}
+
+.settings-status-box {
+  background: rgba(203, 169, 92, 0.05);
+  border: 1px solid rgba(203, 169, 92, 0.15);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.status-item {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.status-label {
+  color: var(--text-dim);
+}
+
+.status-value {
+  font-weight: 600;
+}
+
+.status-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
 .companion-study-card {
   margin-top: 12px;
   padding: 12px;

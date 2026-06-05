@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus, setGlobalWakeEnabled } from "../api/client";
+import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
 import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
@@ -110,6 +111,29 @@ export function CompanionShell({
       setGlobalWakeEnabled(settings.voice_presence.global_wake.enabled).catch(console.error);
     }
   }, [settings?.voice_presence?.global_wake?.enabled]);
+
+  // Listen for background wake controls from Tauri tray menu
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+
+    const setup = async () => {
+      unlisten = await listen<string>("background-wake-control", (event) => {
+        console.log("[Zayn] Received background wake control:", event.payload);
+        if (event.payload === "pause") {
+          wakePresence.pauseConversation();
+        } else if (event.payload === "resume") {
+          wakePresence.resumeConversation();
+        } else if (event.payload === "sleep") {
+          endConversationFromVoice("user_said_sleep", "Sleeping...");
+        }
+      });
+    };
+
+    setup();
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [wakePresence, endConversationFromVoice]);
 
   // Handle spoken study feedback
   useEffect(() => {

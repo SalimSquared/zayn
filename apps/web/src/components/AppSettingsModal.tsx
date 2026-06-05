@@ -1811,7 +1811,24 @@ export function AppSettingsModal({
                 </label>
 
                 <div className="settings-section-divider" />
-                <strong>Global Wake / Menu Bar (GW-2)</strong>
+                <strong>Global Wake / Menu Bar (GW-4)</strong>
+                
+                {settings.voice_presence?.global_wake?.enabled && (
+                  <div className="settings-status-box" style={{ marginBottom: "1rem" }}>
+                    <div className="status-item">
+                      <span className="status-label">Background Status:</span>
+                      <span className={`status-value ${setupStatus.isReady ? "text-success" : "text-warning"}`}>
+                        {setupStatus.isReady ? "Active (Local Only)" : "Setup Needed"}
+                      </span>
+                    </div>
+                    {!setupStatus.isReady && (
+                      <div className="status-hint">
+                        Zayn needs models and microphone permission to listen in the background.
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <label className="settings-checkbox">
                   <input
                     type="checkbox"
@@ -1855,7 +1872,7 @@ export function AppSettingsModal({
                   <span>Keep Zayn running in menu bar when window closes</span>
                 </label>
                 <div className="settings-hint" style={{ fontSize: "11px", color: "var(--text-dim)", marginTop: "4px" }}>
-                  Wake detection stays local. Zayn does not record your command until the app is visible.
+                  <strong>Privacy:</strong> Wake detection stays 100% local. Zayn does not record your command until the app is visible. No command buffering.
                 </div>
 
                 <div className="settings-section-divider" />
