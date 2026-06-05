@@ -1154,6 +1154,25 @@ export function AppSettingsModal({
                   />
                   <span>Spoken progress and confirmation updates (Active)</span>
                 </label>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.followup_listening_enabled ?? true}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...(settings.voice_presence || {} as any),
+                          followup_listening_enabled: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <span>Follow-up listening (Experimental)</span>
+                </label>
+                <div className="field-hint" style={{ marginLeft: "1.5rem", marginBottom: "1rem" }}>
+                  After Zayn speaks a short result, he can listen briefly for a follow-up. Follow-up commands still show a transcript preview before anything runs.
+                </div>
               </div>
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>

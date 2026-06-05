@@ -22,7 +22,9 @@ export function WakeTranscriptPreview({
     <div className="voice-transcript-card wake-transcript-preview">
       <div className="voice-ptt-head">
         <div>
-          <span className="voice-ptt-kicker">Heard after Hey Zayn</span>
+          <span className="voice-ptt-kicker">
+            {transcript.source === "wake_followup" ? "Follow-up after Zayn" : "Heard after Hey Zayn"}
+          </span>
           <strong>{transcript.provider}</strong>
         </div>
       </div>

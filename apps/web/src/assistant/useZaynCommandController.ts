@@ -60,6 +60,7 @@ interface ZaynCommandControllerOptions {
   onLocalTasksChanged?: () => Promise<void> | void;
   onNavigateHomeFromCompanion?: () => void;
   onEvent?: (type: string, label: string, options?: any) => void;
+  onActionResult?: (action: ZaynCommandAction) => void;
 }
 
 function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | undefined {
@@ -175,6 +176,7 @@ export function useZaynCommandController({
   onLocalTasksChanged,
   onNavigateHomeFromCompanion,
   onEvent,
+  onActionResult,
 }: ZaynCommandControllerOptions) {
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -253,6 +255,11 @@ export function useZaynCommandController({
         disabledReason: blocked.message,
         resultSummary: blocked.title,
         resultMarkdown: blocked.message,
+        executionStatus: blocked.status === "future" ? "future" : "blocked",
+      });
+      onActionResult?.({
+        ...action,
+        status: plan.decision === "missing_context" ? "missing_context" : "unavailable",
         executionStatus: blocked.status === "future" ? "future" : "blocked",
       });
       return;
@@ -573,6 +580,7 @@ export function useZaynCommandController({
       onEvent?.("voice.action.failed", "Action failed", { detail: messageOf(error), level: "error" });
     } finally {
       setIsRunning(false);
+      onActionResult?.(action);
     }
   }, [
     askDocumentAction,
@@ -647,7 +655,12 @@ export function useZaynCommandController({
       disabledReason: "Canceled. Nothing was written or executed.",
       resultSummary: "Action canceled.",
     });
-  }, [rememberResult, updateAction]);
+    onActionResult?.({
+      ...action,
+      status: "unavailable",
+      executionStatus: "cancelled",
+    });
+  }, [rememberResult, updateAction, onActionResult]);
 
   const clearResults = useCallback(() => setResult(null), []);
 

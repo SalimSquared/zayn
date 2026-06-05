@@ -11,6 +11,12 @@ export type VoicePresenceState =
   | "command_captured"
   | "transcribing"
   | "transcript_ready"
+  | "result_speaking"
+  | "followup_listening"
+  | "followup_speech_detected"
+  | "followup_endpoint_waiting"
+  | "followup_transcribing"
+  | "followup_preview"
   | "sleeping"
   | "error"
   | "unavailable";
@@ -35,6 +41,15 @@ export type VoicePresenceEvent =
   | { type: "command.transcription.completed" }
   | { type: "command.transcription.failed" }
   | { type: "command.transcript.previewed" }
+  | { type: "followup.listening.started" }
+  | { type: "followup.speech.started" }
+  | { type: "followup.speech.ended" }
+  | { type: "followup.timeout" }
+  | { type: "followup.transcription.started" }
+  | { type: "followup.transcription.completed" }
+  | { type: "followup.previewed" }
+  | { type: "followup.cancelled" }
+  | { type: "followup.submitted" }
   | { type: "presence.error"; message: string }
   | { type: "presence.unavailable"; reason: string };
 
@@ -59,6 +74,17 @@ export type VoiceActionEventType =
   | "voice.action.failed"
   | "voice.action.cancelled"
   | "voice.action.blocked"
+  | "voice.result.speaking.started"
+  | "voice.result.speaking.finished"
+  | "voice.followup.listening.started"
+  | "voice.followup.speech.started"
+  | "voice.followup.speech.ended"
+  | "voice.followup.timeout"
+  | "voice.followup.transcription.started"
+  | "voice.followup.transcription.completed"
+  | "voice.followup.previewed"
+  | "voice.followup.cancelled"
+  | "voice.followup.submitted"
   | "voice.tts.started"
   | "voice.tts.finished"
   | "voice.error"
@@ -74,6 +100,20 @@ export type VoiceActionEvent = {
   source?: "wake" | "push_to_talk" | "typed" | "system";
   planId?: string;
   actionId?: string;
+};
+
+export type LastVoiceResultContext = {
+  source: "wake_command" | "push_to_talk" | "typed";
+  lastTranscriptPreview?: string;
+  lastActionId?: string;
+  lastPlanId?: string;
+  lastResultStatus?: string;
+  lastResultTitle?: string;
+  lastResultSummary?: string;
+  selectedDocumentId?: string | null;
+  selectedPassagePreview?: string;
+  activeProjectId?: string | null;
+  createdAt: string;
 };
 
 export type WakeProviderStatus =

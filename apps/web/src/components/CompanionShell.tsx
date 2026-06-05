@@ -106,23 +106,36 @@ export function CompanionShell({
     };
   }
 
-  // Handle transcription when wake command capture completes
+  // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
-    if (!wakePresence.audioBlob || wakePresence.state !== "command_captured") return;
+    const isInitial = wakePresence.state === "command_captured";
+    const isFollowUp = wakePresence.state === "followup_transcribing";
+    
+    if (!wakePresence.audioBlob || (!isInitial && !isFollowUp)) return;
+    
+    // We already set transcribing state in useWakeWordPresence for follow-up,
+    // but we need to do it for initial here if not already done.
+    if (isInitial) {
+      wakePresence.setState("transcribing");
+    }
 
     let cancelled = false;
     const acks = voicePresencePhrases.commandAcknowledgements;
     const ack = acks[Math.floor(Math.random() * acks.length)];
     
     setWakeStatus(ack);
-    wakePresence.setState("transcribing");
     setIsOpen(true); // Ensure companion is open to show the result
 
+    const source = isFollowUp ? "wake_followup" : "wake_command";
+
     transcribeVoiceAudio(wakePresence.audioBlob, {
-      source: "wake_command",
+      source,
       surface: activeSurface,
       mimeType: wakePresence.mimeType,
-      contextSnapshotSummary: buildContextSnapshotSummary(),
+      contextSnapshotSummary: {
+        ...buildContextSnapshotSummary(),
+        lastVoiceResult: wakePresence.lastResultContext,
+      },
     }).then((res) => {
       if (cancelled) return;
       if (res.status !== "ok" && res.status !== "completed") {
@@ -147,14 +160,14 @@ export function CompanionShell({
         durationMs: res.duration_ms ?? 0,
         createdAt: new Date().toISOString(),
         provider: res.provider_label ?? res.provider,
-        source: "wake_command",
+        source: source as any,
         surface: activeSurface,
         status: "ready",
       };
 
       setWakeTranscript(nextTranscript);
       setWakeStatus(null);
-      wakePresence.setState("transcript_ready");
+      wakePresence.setState(isFollowUp ? "followup_preview" : "transcript_ready");
     }).catch(err => {
       if (cancelled) return;
       setWakeStatus(`Transcription error: ${err.message || String(err)}`);
@@ -162,7 +175,7 @@ export function CompanionShell({
     });
 
     return () => { cancelled = true; };
-  }, [wakePresence.audioBlob, wakePresence.state, activeSurface]);
+  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext]);
 
   const commandController = useZaynCommandController({
     sourceLabel: "typed_companion",
@@ -182,24 +195,27 @@ export function CompanionShell({
     onEvent: (type, label, options) => {
       wakePresence.events.appendEvent(type as any, label, options);
       
-      // Spoken responses for action milestones
+      // Spoken responses for early action milestones
       if (settings?.voice_presence?.spoken_progress_enabled) {
         if (type === "voice.confirmation.required") {
+          // Handled by speakActionResult in V-6 if action triggered,
+          // but we still want it here for initial routing to confirmation.
           wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
-        } else if (type === "voice.action.succeeded") {
-          wakePresence.speech.speakShortPhrase("completionError").catch(console.error);
-        } else if (type === "voice.action.failed") {
-          wakePresence.speech.speakShortPhrase("completionError").catch(console.error);
         }
+      }
+    },
+    onActionResult: (action) => {
+      if (settings?.voice_presence?.spoken_progress_enabled) {
+        wakePresence.speakActionResult(action).catch(console.error);
       }
     }
   });
 
-  const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing"
+  const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
     ? "thinking"
-    : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking"
+    : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking" || wakePresence.state === "result_speaking"
       ? "speaking"
-      : wakePresence.isListening || wakePresence.state === "command_listening" || wakePresence.state === "speech_detected" || wakePresence.state === "endpoint_waiting"
+      : wakePresence.isListening || wakePresence.state === "command_listening" || wakePresence.state === "speech_detected" || wakePresence.state === "endpoint_waiting" || wakePresence.state === "followup_listening" || wakePresence.state === "followup_speech_detected" || wakePresence.state === "followup_endpoint_waiting"
         ? "listening"
         : isOpen
           ? "focused"
@@ -272,11 +288,15 @@ export function CompanionShell({
     if (state === "speaking" || state === "greeting" || state === "wake_detected") {
       return lastGreeting ? `“${lastGreeting}”` : "Heard you";
     }
+    if (state === "result_speaking") return "Answering...";
     if (state === "command_listening") return "Go ahead...";
     if (state === "speech_detected") return "Listening...";
     if (state === "endpoint_waiting" || state === "command_captured") return "Finishing...";
-    if (state === "transcribing") return "Transcribing...";
-    if (state === "transcript_ready") return "Check transcript";
+    if (state === "followup_listening") return "Listening for follow-up...";
+    if (state === "followup_speech_detected") return "Listening...";
+    if (state === "followup_endpoint_waiting") return "Finishing...";
+    if (state === "transcribing" || state === "followup_transcribing") return "Transcribing...";
+    if (state === "transcript_ready" || state === "followup_preview") return "Check transcript";
     if (state === "error" || state === "unavailable") return "Voice capture issue";
     if (wakePresence.isListening) return "Waiting for Hey Zayn";
     if (isOpen) return "Companion open";

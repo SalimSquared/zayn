@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { runTtsBenchmark } from "../api/client";
 import { voicePresencePhrases } from "./voicePresencePhrases";
+import type { ZaynCommandAction } from "../assistant/actionTypes";
 
 export type PhraseCategory = keyof typeof voicePresencePhrases;
 
@@ -72,10 +73,42 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     return phrase;
   }, [speakText]);
 
+  const speakActionResultSummary = useCallback(async (action: ZaynCommandAction) => {
+    let phrase = "";
+
+    if (action.status === "completed" || action.executionStatus === "succeeded") {
+      if (action.id.startsWith("task.")) {
+        phrase = "Done. I updated your tasks.";
+      } else if (action.id.startsWith("nav.") || action.id.startsWith("settings.")) {
+        phrase = "Done.";
+      } else if (action.id === "document.summarize_current") {
+        phrase = "Done. I summarized the document.";
+      } else if (action.id === "document.explain_selection") {
+        phrase = "I found an explanation for you.";
+      } else {
+        phrase = "Done.";
+      }
+    } else if (action.status === "needs_confirmation" || action.executionStatus === "awaiting_confirmation") {
+      phrase = "I need your confirmation first.";
+    } else if (action.executionStatus === "blocked" || action.executionStatus === "future") {
+      phrase = "I can't do that yet.";
+    } else if (action.status === "failed" || action.executionStatus === "failed") {
+      phrase = "Something went wrong.";
+    } else if (action.executionStatus === "cancelled") {
+      phrase = "Cancelled.";
+    }
+
+    if (phrase) {
+      await speakText(phrase);
+    }
+    return phrase;
+  }, [speakText]);
+
   return {
     isSpeaking,
     speakText,
     speakShortPhrase,
+    speakActionResultSummary,
     stopSpeaking,
   };
 }

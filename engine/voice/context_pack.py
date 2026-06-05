@@ -49,6 +49,10 @@ def build_voice_context_prompt(context: dict[str, Any] | None, settings: dict[st
     source_title = _clean(context.get("activeSourceTitle"), 140)
     selected = _clean(context.get("selectedPassageText") or context.get("activeSegmentText"), 500)
 
+    last_result = context.get("lastVoiceResult") or {}
+    last_title = _clean(last_result.get("lastResultTitle"), 120)
+    last_summary = _clean(last_result.get("lastResultSummary"), 240)
+
     lines = [
         "Transcribe a spoken Zayn command accurately.",
         "Zayn is a local-first reading, notes, projects, tasks, and Obsidian assistant.",
@@ -63,6 +67,8 @@ def build_voice_context_prompt(context: dict[str, Any] | None, settings: dict[st
         lines.append(f"Active source: {source_title}.")
     if active_question:
         lines.append(f"Active question: {active_question}.")
+    if last_title or last_summary:
+        lines.append(f"Context from last answer: {last_title} - {last_summary}".strip(" -"))
     if selected:
         lines.append(f"Selected text excerpt: {selected}")
     lines.append("Common commands: " + ", ".join(COMMAND_HINTS) + ".")
