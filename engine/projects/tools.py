@@ -12,7 +12,7 @@ from pathlib import Path
 
 from engine.knowledge_weaving.obsidian_writer import append_link_to_managed_section
 from engine.knowledge_weaving.validation import absolute_destination, is_safe_relative_path
-from engine.projects import memory_store, store
+from engine.projects import memory_store, research_service, store
 from engine.projects.context_engine import build_project_context_bundle
 from engine.projects.models import (
     ProjectSynthesisApplyResponse,
@@ -98,12 +98,18 @@ def compare_sources(project_id: str, payload: ProjectToolRequest) -> ProjectTool
         lines.extend([f"### {item.title}", item.excerpt, ""])
     if not bundle.source_segments:
         lines.append("No parsed source segments were available for this comparison.")
+    research = research_service.compare_sources(
+        project_id,
+        question,
+        source_ids=payload.source_ids,
+    )
     return ProjectToolResponse(
         status="ok",
         project_id=project_id,
         title="Compare Sources",
         markdown="\n".join(lines).rstrip() + "\n",
         trace={**bundle.trace, "warnings": warnings},
+        research=research,
     )
 
 
@@ -144,7 +150,55 @@ def find_tensions(project_id: str, payload: ProjectToolRequest) -> ProjectToolRe
         "- What source evidence would confirm or disconfirm this possible tension?",
         "- Which project source should be read next to clarify it?",
     ])
-    return ProjectToolResponse(status="ok", project_id=project_id, title="Find Tensions", markdown="\n".join(lines).rstrip() + "\n", trace=bundle.trace)
+    return ProjectToolResponse(
+        status="ok",
+        project_id=project_id,
+        title="Find Tensions",
+        markdown="\n".join(lines).rstrip() + "\n",
+        trace=bundle.trace,
+        research=research_service.find_tensions(project_id, question),
+    )
+
+
+def find_relevant_sources(project_id: str, payload: ProjectToolRequest) -> ProjectToolResponse:
+    project = store.get_project(project_id)
+    if not project:
+        raise ValueError(f"Project not found: {project_id}")
+    query = payload.question or payload.term or payload.user_goal or project.active_question or "Find relevant project sources."
+    research = research_service.find_relevant_sources(project_id, query)
+    refs = research.get("sources", [])
+    lines = [
+        f"# Relevant Sources - {project.title}",
+        "",
+        f"Query: {query}",
+        "",
+        "## Best Local Matches",
+    ]
+    if refs:
+        for ref in refs[:8]:
+            location = f" ({ref.get('location')})" if ref.get("location") else ""
+            lines.extend([
+                f"### {ref.get('source_title') or 'Untitled source'}{location}",
+                ref.get("snippet") or "No snippet available.",
+                "",
+            ])
+    else:
+        lines.append("No local project source matched this query yet.")
+    lines.extend([
+        "## Coverage",
+        research.get("coverage_note") or "Local project search only.",
+        "",
+        "## Next Actions",
+        *[f"- {item}" for item in research.get("next_actions", [])],
+    ])
+    return ProjectToolResponse(
+        status="ok",
+        project_id=project_id,
+        title="Find Relevant Sources",
+        markdown="\n".join(lines).rstrip() + "\n",
+        trace={"project_id": project_id, "project_title": project.title, "query": query, "local_only": True},
+        research=research,
+    )
 
 
 def _synthesis_title(project: ZaynProject, payload: ProjectToolRequest) -> str:
@@ -221,12 +275,14 @@ def preview_synthesis(project_id: str, payload: ProjectToolRequest) -> ProjectSy
     warnings = []
     if not sources:
         warnings.append("No project sources are linked yet.")
+    source_refs = research_service.source_refs_from_bundle(bundle, limit=8)
+    markdown = "\n".join(lines).rstrip() + "\n"
     return ProjectSynthesisPreviewResponse(
         status="ok",
         project_id=project_id,
         title=title,
         destination_path=destination,
-        markdown="\n".join(lines).rstrip() + "\n",
+        markdown=markdown,
         sources_used=sources,
         warnings=warnings,
         confidence="medium" if sources else "low",
@@ -234,6 +290,9 @@ def preview_synthesis(project_id: str, payload: ProjectToolRequest) -> ProjectSy
             "project_md": f"- [[{title}]]",
             "project_map": f"- [[{title}]]",
         },
+        source_refs=source_refs,
+        body_preview=markdown[:900],
+        requires_apply=True,
     )
 
 

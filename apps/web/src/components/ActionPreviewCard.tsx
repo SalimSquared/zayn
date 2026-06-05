@@ -3,7 +3,8 @@ import { isExecutableAction } from "../assistant/actionTypes";
 import { getActionSafetyCopyForClass } from "../assistant/actionRegistry";
 import { ContextSnapshotChips } from "./ContextSnapshotChips";
 import { VoicePlaybackResult } from "./VoicePlaybackResult";
-import type { TtsBenchmarkResponse } from "../types";
+import { ResearchActionResultCard } from "./ResearchActionResultCard";
+import type { ProjectResearchResult, ProjectSynthesisPreviewResponse, TtsBenchmarkResponse } from "../types";
 
 interface ActionPreviewCardProps {
   action: ZaynCommandAction;
@@ -75,6 +76,8 @@ function ctaFor(action: ZaynCommandAction): string {
 export function ActionPreviewCard({ action, compact = false, onExecute, onCancel }: ActionPreviewCardProps) {
   const executable = isExecutableAction(action);
   const ttsResult = action.payload.ttsResult as TtsBenchmarkResponse | undefined;
+  const researchResult = action.payload.researchResult as ProjectResearchResult | undefined;
+  const synthesisPreview = action.payload.synthesisPreview as ProjectSynthesisPreviewResponse | undefined;
 
   return (
     <article
@@ -125,6 +128,14 @@ export function ActionPreviewCard({ action, compact = false, onExecute, onCancel
         />
       )}
 
+      {action.status === "completed" && (researchResult || synthesisPreview) && (
+        <ResearchActionResultCard
+          research={researchResult}
+          synthesisPreview={synthesisPreview}
+          compact={compact}
+        />
+      )}
+
       {action.status === "completed" && action.id === "document.explain_selection" && action.resultMarkdown && !compact && (
         <div className="action-explanation-card">
           <div className="action-explanation-head">
@@ -143,7 +154,7 @@ export function ActionPreviewCard({ action, compact = false, onExecute, onCancel
           <summary>Show result</summary>
           <pre className="action-result-markdown">{action.resultMarkdown}</pre>
         </details>
-      ) : action.resultMarkdown && action.id !== "tts.speak_selected" && action.id !== "document.explain_selection" && (
+      ) : action.resultMarkdown && action.id !== "tts.speak_selected" && action.id !== "document.explain_selection" && !(researchResult || synthesisPreview) && (
         <pre className="action-result-markdown">{action.resultMarkdown}</pre>
       )}
       

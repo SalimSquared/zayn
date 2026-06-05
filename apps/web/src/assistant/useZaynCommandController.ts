@@ -5,6 +5,7 @@ import {
   compareProjectSources,
   completeTask,
   createTask,
+  findRelevantProjectSources,
   findProjectTensions,
   getTaskSummary,
   getActionPermissions,
@@ -413,6 +414,7 @@ export function useZaynCommandController({
           executionStatus: "succeeded",
           resultSummary: summary.title,
           resultMarkdown: summary.markdown,
+          payload: { ...action.payload, researchResult: summary.research },
         });
         onEvent?.("voice.research.done", "Summary ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
@@ -420,6 +422,7 @@ export function useZaynCommandController({
           status: "completed",
           resultSummary: summary.title,
           resultMarkdown: summary.markdown,
+          payload: { ...action.payload, researchResult: summary.research },
         });
       } else if (action.id === "project.trace_term") {
         const projectId = action.payload.projectId;
@@ -435,6 +438,7 @@ export function useZaynCommandController({
           executionStatus: "succeeded",
           resultSummary: traced.title,
           resultMarkdown: traced.markdown,
+          payload: { ...action.payload, researchResult: traced.research },
         });
         onEvent?.("voice.research.done", "Trace ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
@@ -442,6 +446,7 @@ export function useZaynCommandController({
           status: "completed",
           resultSummary: traced.title,
           resultMarkdown: traced.markdown,
+          payload: { ...action.payload, researchResult: traced.research },
         });
       } else if (action.id === "project.compare_sources" || action.id === "project.find_tensions") {
         const projectId = action.payload.projectId;
@@ -461,6 +466,7 @@ export function useZaynCommandController({
           executionStatus: "succeeded",
           resultSummary: toolResult.title,
           resultMarkdown: toolResult.markdown,
+          payload: { ...action.payload, researchResult: toolResult.research },
         });
         onEvent?.("voice.research.done", action.id === "project.compare_sources" ? "Comparison ready" : "Tensions ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
@@ -468,6 +474,7 @@ export function useZaynCommandController({
           status: "completed",
           resultSummary: toolResult.title,
           resultMarkdown: toolResult.markdown,
+          payload: { ...action.payload, researchResult: toolResult.research },
         });
       } else if (action.id === "project.create_synthesis_preview") {
         const projectId = action.payload.projectId;
@@ -489,6 +496,7 @@ export function useZaynCommandController({
             `Destination: ${preview.destination_path}`,
             `Confidence: ${preview.confidence}`,
             preview.warnings.length ? `Warnings: ${preview.warnings.join("; ")}` : "",
+            preview.source_refs?.length ? `Source refs: ${preview.source_refs.length}` : "",
             "",
             preview.markdown,
             "",
@@ -502,6 +510,7 @@ export function useZaynCommandController({
           status: "completed",
           resultSummary: `Synthesis preview ready: ${preview.title}`,
           resultMarkdown: preview.markdown,
+          payload: { ...action.payload, synthesisPreview: preview },
         });
       } else if (action.id === "project.find_relevant_sources") {
         const projectId = action.payload.projectId;
@@ -509,19 +518,21 @@ export function useZaynCommandController({
         const question = typeof action.payload.question === "string" ? action.payload.question : "Find relevant project sources.";
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.searching_local_sources", "Searching local sources...");
-        const traced = await traceProjectTerm(projectId, question);
+        const sources = await findRelevantProjectSources(projectId, { question });
         updateAction(action, {
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Relevant sources ready.",
-          resultMarkdown: traced.markdown,
+          resultMarkdown: sources.markdown,
+          payload: { ...action.payload, researchResult: sources.research },
         });
         onEvent?.("voice.research.done", "Sources ready", { level: "success" });
         lastCaptureSourceRef.current = createCaptureSourceFromAction({
           ...action,
           status: "completed",
           resultSummary: "Relevant sources ready.",
-          resultMarkdown: traced.markdown,
+          resultMarkdown: sources.markdown,
+          payload: { ...action.payload, researchResult: sources.research },
         });
       } else if (
         action.id === "project.show_active_question" ||

@@ -508,6 +508,20 @@ export function compareProjectSources(
   );
 }
 
+export function findRelevantProjectSources(
+  projectId: string,
+  payload: { source_ids?: string[]; question?: string; term?: string },
+): Promise<ProjectToolResponse> {
+  return request<ProjectToolResponse>(
+    `/projects/${encodeURIComponent(projectId)}/tools/relevant-sources`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
 export function findProjectTensions(
   projectId: string,
   payload: { source_ids?: string[]; question?: string },

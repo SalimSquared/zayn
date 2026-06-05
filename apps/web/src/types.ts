@@ -1655,6 +1655,60 @@ export interface ProjectToolResponse {
   title: string;
   markdown: string;
   trace: Record<string, unknown>;
+  research?: ProjectResearchResult;
+}
+
+export interface ProjectResearchSourceRef {
+  source_id: string;
+  source_title: string;
+  role: string;
+  document_id?: string | null;
+  segment_id?: string | null;
+  location?: string | null;
+  snippet: string;
+  relevance_score?: number;
+  rank?: number;
+  note?: string;
+}
+
+export interface ProjectResearchTension {
+  title: string;
+  description: string;
+  sources_in_tension: ProjectResearchSourceRef[];
+  why_it_matters: string;
+  open_question: string;
+}
+
+export interface ProjectResearchResult {
+  kind:
+    | "project_summary"
+    | "trace_term"
+    | "relevant_sources"
+    | "compare_sources"
+    | "tensions"
+    | string;
+  project_id: string;
+  project_title?: string;
+  active_question?: string;
+  source_count?: number;
+  summary?: string;
+  key_points?: string[];
+  term?: string;
+  total_hits?: number;
+  hits?: ProjectResearchSourceRef[];
+  query?: string;
+  sources?: ProjectResearchSourceRef[];
+  best_snippets?: ProjectResearchSourceRef[];
+  why_relevant?: string[];
+  topic?: string;
+  sources_compared?: ProjectResearchSourceRef[];
+  agreements?: string[];
+  differences?: string[];
+  tensions?: Array<ProjectResearchTension | string>;
+  source_refs?: ProjectResearchSourceRef[];
+  gaps?: string[];
+  coverage_note?: string;
+  next_actions?: string[];
 }
 
 export interface ProjectSynthesisPreviewResponse {
@@ -1667,6 +1721,9 @@ export interface ProjectSynthesisPreviewResponse {
   warnings: string[];
   confidence: "low" | "medium" | "high";
   proposed_updates: Record<string, unknown>;
+  source_refs?: ProjectResearchSourceRef[];
+  body_preview?: string;
+  requires_apply?: boolean;
 }
 
 export interface ProjectSynthesisApplyResponse {

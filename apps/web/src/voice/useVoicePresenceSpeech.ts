@@ -85,6 +85,18 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Done. I summarized the document.";
       } else if (action.id === "document.explain_selection") {
         phrase = "I found an explanation for you.";
+      } else if (action.id === "project.summarize_state") {
+        phrase = "I summarized the project. Check the card.";
+      } else if (action.id === "project.trace_term") {
+        phrase = "I found the local mentions. Check the snippets.";
+      } else if (action.id === "project.find_relevant_sources") {
+        phrase = "I found the most relevant local sources.";
+      } else if (action.id === "project.compare_sources") {
+        phrase = "I compared the sources and found key differences.";
+      } else if (action.id === "project.find_tensions") {
+        phrase = "I found a few tensions worth reviewing.";
+      } else if (action.id === "project.create_synthesis_preview") {
+        phrase = "I prepared a synthesis preview.";
       } else {
         phrase = "Done.";
       }

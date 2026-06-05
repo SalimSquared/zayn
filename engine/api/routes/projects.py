@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, HTTPException
 from pydantic import BaseModel
 
-from engine.projects import chat_service, context_pack, instruction_generator, map_service, memory_store, service, store, tools
+from engine.projects import chat_service, context_pack, instruction_generator, map_service, memory_store, research_service, service, store, tools
 from engine.projects.context_engine import build_project_context_bundle
 from engine.projects.models import (
     CreateProjectMemoryProposalRequest,
@@ -389,7 +389,14 @@ def summarize_project_state(project_id: str, payload: ProjectToolRequest | None 
     else:
         lines.append("No accepted project memory yet.")
     lines.extend(["", "## Context Trace", f"- Used {len(bundle.source_summaries)} sources, {len(bundle.project_notes)} project notes, {len(bundle.knowledge_notes)} knowledge notes."])
-    return ProjectToolResponse(status="ok", project_id=project_id, title="Project State", markdown="\n".join(lines), trace=bundle.trace)
+    return ProjectToolResponse(
+        status="ok",
+        project_id=project_id,
+        title="Project State",
+        markdown="\n".join(lines),
+        trace=bundle.trace,
+        research=research_service.summarize_project(project_id, payload.question if payload else ""),
+    )
 
 
 @router.post("/{project_id}/tools/trace-term")
@@ -420,7 +427,22 @@ def trace_project_term(project_id: str, payload: ProjectToolRequest) -> ProjectT
             lines.extend([f"- {item.title} ({item.path})", f"  - {item.excerpt[:220]}"])
     else:
         lines.append("No matching 02 Knowledge notes were found.")
-    return ProjectToolResponse(status="ok", project_id=project_id, title=f"Trace Term - {term}", markdown="\n".join(lines), trace=bundle.trace)
+    return ProjectToolResponse(
+        status="ok",
+        project_id=project_id,
+        title=f"Trace Term - {term}",
+        markdown="\n".join(lines),
+        trace=bundle.trace,
+        research=research_service.trace_term(project_id, term),
+    )
+
+
+@router.post("/{project_id}/tools/relevant-sources")
+def find_relevant_project_sources(project_id: str, payload: ProjectToolRequest) -> ProjectToolResponse:
+    try:
+        return tools.find_relevant_sources(project_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/{project_id}/context-preview")

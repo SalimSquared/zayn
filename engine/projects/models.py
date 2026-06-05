@@ -266,6 +266,7 @@ class ProjectToolResponse(BaseModel):
     title: str
     markdown: str
     trace: dict = Field(default_factory=dict)
+    research: dict = Field(default_factory=dict)
 
 
 class ProjectSynthesisPreviewResponse(BaseModel):
@@ -278,6 +279,9 @@ class ProjectSynthesisPreviewResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     confidence: Literal["low", "medium", "high"] = "medium"
     proposed_updates: dict = Field(default_factory=dict)
+    source_refs: list[dict] = Field(default_factory=list)
+    body_preview: str = ""
+    requires_apply: bool = True
 
 
 class ProjectSynthesisApplyRequest(BaseModel):
