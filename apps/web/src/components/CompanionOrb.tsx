@@ -1,4 +1,4 @@
-export type CompanionVisualState = "idle" | "focused" | "thinking" | "future";
+export type CompanionVisualState = "idle" | "focused" | "thinking" | "listening" | "speaking" | "future";
 
 interface CompanionOrbProps {
   state: CompanionVisualState;

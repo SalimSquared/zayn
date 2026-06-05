@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getTaskSummary } from "../api/client";
+import { getTaskSummary, getSettings } from "../api/client";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
 import { useZaynCommandController } from "../assistant/useZaynCommandController";
@@ -11,10 +11,12 @@ import type {
   TaskSummary,
   KnowledgeCaptureSource,
   ZaynProject,
+  LocalSettings
 } from "../types";
 import type { PlaybackController } from "../usePlayback";
 import { CompanionOrb, type CompanionVisualState } from "./CompanionOrb";
 import { CompanionPanel } from "./CompanionPanel";
+import { useWakeWordPresence } from "../voice/useWakeWordPresence";
 
 interface CompanionShellProps {
   activeSurface: ActiveSurface;
@@ -56,7 +58,18 @@ export function CompanionShell({
   const [isOpen, setIsOpen] = useState(false);
   const [command, setCommand] = useState("");
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
+  const [settings, setSettings] = useState<LocalSettings | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    getSettings().then(s => {
+      if (active) setSettings(s);
+    }).catch(console.error);
+    return () => { active = false; };
+  }, [isOpen]); // Re-fetch on open or mount
+
+  const wakePresence = useWakeWordPresence(settings);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
   const contextSnapshot = createContextSnapshot({
@@ -96,9 +109,13 @@ export function CompanionShell({
 
   const visualState: CompanionVisualState = commandController.isRunning
     ? "thinking"
-    : isOpen
-      ? "focused"
-      : "idle";
+    : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking"
+      ? "speaking"
+      : wakePresence.isListening
+        ? "listening"
+        : isOpen
+          ? "focused"
+          : "idle";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -196,7 +213,16 @@ export function CompanionShell({
         <CompanionOrb state={visualState} isOpen={isOpen} />
         <span>
           <strong>Zayn</strong>
-          <small>{isOpen ? "Companion open" : document ? "Use current context" : "Companion"}</small>
+          <small>
+            {wakePresence.state === "speaking" || wakePresence.state === "greeting"
+              ? (wakePresence.lastGreeting ? `“${wakePresence.lastGreeting}”` : "Speaking...")
+              : wakePresence.isListening
+                ? "Listening..."
+                : wakePresence.state === "error" || wakePresence.state === "unavailable"
+                  ? "Wake unavailable"
+                  : isOpen ? "Companion open" : document ? "Use current context" : "Companion"
+            }
+          </small>
         </span>
       </button>
     </div>

@@ -1016,9 +1016,32 @@ export function AppSettingsModal({
                   >
                     <option value="push_to_talk">Push-to-Talk (Active)</option>
                     <option value="conversation" disabled>Conversation Mode (Planned)</option>
-                    <option value="in_app_wake" disabled>In-App "Hey Zayn" (Planned)</option>
+                    <option value="in_app_wake">In-App "Hey Zayn" (Experimental)</option>
                     <option value="global" disabled>Global Background Wake (Future)</option>
                   </select>
+                </label>
+
+                <label className="settings-field">
+                  <span className="field-label">Enable Local Wake Engine</span>
+                  <label className="settings-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={settings.voice_presence?.enabled ?? false}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...(settings.voice_presence || {} as any),
+                            enabled: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    <span>Allow offline wake detection while app is active</span>
+                  </label>
+                  <div className="field-hint">
+                    In-app wake listens locally while Zayn is open. Ambient audio is not sent to cloud transcription for wake detection.
+                  </div>
                 </label>
 
                 <label className="settings-field">
@@ -1071,10 +1094,28 @@ export function AppSettingsModal({
                     disabled
                   />
                   <div className="field-hint">
-                    Wake phrase support is planned for the next phase. This setting prepares the phrase Zayn will listen for.
+                    Wake engine is currently using a manual fallback prototype. Real local engine (e.g. Porcupine) will be integrated in a future phase.
                   </div>
                 </label>
               </div>
+
+              {settings.voice_presence?.enabled && settings.voice_presence.mode === "in_app_wake" && (
+                <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                  <strong>Wake Detection Test</strong>
+                  <p className="settings-help">
+                    Use this button to manually trigger a wake detection event to test Zayn's visual and spoken response.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-accent"
+                    onClick={() => {
+                      import("../voice/manualWakeProvider").then(m => m.manualWakeTestProvider.triggerWake());
+                    }}
+                  >
+                    Simulate "Hey Zayn"
+                  </button>
+                </div>
+              )}
 
               <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
                 <strong>Spoken Responses (Preview)</strong>

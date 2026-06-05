@@ -2306,6 +2306,19 @@ p {
   box-shadow: inset 0 1px 7px rgba(255, 255, 255, 0.09), 0 0 0 5px rgba(184, 145, 85, 0.12);
 }
 
+.companion-orb-listening {
+  border-color: rgba(94, 213, 168, 0.68);
+  background: radial-gradient(circle at 34% 28%, rgba(94, 213, 168, 0.72), rgba(30, 136, 100, 0.22) 44%, rgba(14, 21, 19, 0.2) 72%);
+  box-shadow: inset 0 1px 7px rgba(255, 255, 255, 0.09), 0 0 0 5px rgba(94, 213, 168, 0.16);
+  animation: companion-pulse 2s ease-in-out infinite;
+}
+
+.companion-orb-speaking {
+  border-color: rgba(184, 145, 85, 0.68);
+  box-shadow: inset 0 1px 7px rgba(255, 255, 255, 0.09), 0 0 0 5px rgba(184, 145, 85, 0.16);
+  animation: companion-pulse 0.8s ease-in-out infinite alternate;
+}
+
 @keyframes companion-pulse {
   0%,
   100% {
