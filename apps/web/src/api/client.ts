@@ -752,11 +752,27 @@ export function transcribeVoiceAudio(
 export interface WakeStatusResponse {
   wake_provider: string;
   local_wake_detection_enabled: boolean;
+  providers?: Record<string, {
+    status: string;
+    ready: boolean;
+    message: string;
+    dependency_status?: Record<string, boolean>;
+    model_configured?: boolean;
+    model_label?: string;
+  }>;
   porcupine: {
     access_key_configured: boolean;
     keyword_model_configured: boolean;
     keyword_model_label: string;
     sensitivity: number;
+  };
+  openwakeword?: {
+    status: string;
+    ready: boolean;
+    dependency_status: Record<string, boolean>;
+    model_configured: boolean;
+    model_label: string;
+    message: string;
   };
   available_models: Array<{
     filename: string;
@@ -767,6 +783,24 @@ export interface WakeStatusResponse {
 
 export function getWakeStatus(): Promise<WakeStatusResponse> {
   return request<WakeStatusResponse>("/voice/wake/status");
+}
+
+export function startOpenWakeWordProvider(): Promise<{
+  status: string;
+  ready: boolean;
+  listening?: boolean;
+  message: string;
+}> {
+  return request("/voice/wake/openwakeword/start", { method: "POST" });
+}
+
+export function stopOpenWakeWordProvider(): Promise<{
+  status: string;
+  ready: boolean;
+  listening?: boolean;
+  message: string;
+}> {
+  return request("/voice/wake/openwakeword/stop", { method: "POST" });
 }
 
 export interface PorcupineCredentials {

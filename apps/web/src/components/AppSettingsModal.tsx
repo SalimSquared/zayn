@@ -28,6 +28,7 @@ import {
   getModelRolesStatus,
   getTtsStatus,
   getVoiceStatus,
+  getWakeStatus,
   getActionHistory,
   updateActionPermissions,
   clearActionHistory,
@@ -45,6 +46,7 @@ import {
   deletePicovoiceKey,
   uploadKeywordModel,
   deleteKeywordModel,
+  type WakeStatusResponse,
 } from "../api/client";
 import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
@@ -191,6 +193,7 @@ export function AppSettingsModal({
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
   const [voiceInputStatus, setVoiceInputStatus] =
     useState<VoiceStatusResponse | null>(null);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
   const [modelRolesStatus, setModelRolesStatus] =
     useState<ModelRolesStatusResponse | null>(null);
   const [learningProfileStatus, setLearningProfileStatus] =
@@ -224,6 +227,7 @@ export function AppSettingsModal({
       void handleRefreshAppleStatus();
       void handleRefreshTtsStatus();
       void handleRefreshVoiceInputStatus();
+      void handleRefreshWakeStatus();
       void handleRefreshModelRoles();
       void handleRefreshActionHistory();
     } else {
@@ -237,6 +241,7 @@ export function AppSettingsModal({
       setObsidianCleanupResult(null);
       setTtsStatus(null);
       setVoiceInputStatus(null);
+      setWakeStatus(null);
       setModelRolesStatus(null);
       setLearningProfileStatus(null);
       setPersonalContextStatus(null);
@@ -290,6 +295,14 @@ export function AppSettingsModal({
       setVoiceInputStatus(await getVoiceStatus());
     } catch (err) {
       setTtsStatusMessage("Failed to load voice input status: " + messageOf(err));
+    }
+  }
+
+  async function handleRefreshWakeStatus() {
+    try {
+      setWakeStatus(await getWakeStatus());
+    } catch (err) {
+      setTtsStatusMessage("Failed to load wake provider status: " + messageOf(err));
     }
   }
 
@@ -1114,22 +1127,54 @@ export function AppSettingsModal({
                       })
                     }
                   >
-                    <option value="manual_test">Manual Test Provider (No real mic trigger)</option>
-                    <option value="porcupine_web">Porcupine Web (WASM / Local)</option>
-                    <option value="openwakeword_future" disabled>openWakeWord (Future)</option>
+                    <option value="manual_test">Manual Test Provider — Works now</option>
+                    <option value="openwakeword_local">openWakeWord Local — Open/local prototype</option>
+                    <option value="porcupine_web">Porcupine Web — Optional Picovoice setup</option>
                     <option value="sherpa_onnx_future" disabled>sherpa-onnx (Future)</option>
                   </select>
                   <div className="field-hint">
-                    Choose the local engine that will listen for "{settings.voice_presence?.wake_phrase || "Hey Zayn"}".
+                    Zayn can use different local wake engines. Manual test is always available. openWakeWord is the preferred open/local path. Porcupine remains optional if you already have Picovoice credentials and a Web .ppn model.
                   </div>
                 </label>
               </div>
+
+              {settings.voice_presence?.wake_provider === "openwakeword_local" && (
+                <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
+                  <strong>openWakeWord Local Prototype</strong>
+                  <p className="settings-help">
+                    Local/open wake path. V-7C adds the provider shell and readiness checks; it does not fake wake detections.
+                  </p>
+                  <div className="provider-status-row" style={{ marginTop: "0.75rem" }}>
+                    <span>Provider Status:</span>
+                    {wakeStatus?.openwakeword?.ready ? (
+                      <span className="status-badge status-ready">{wakeStatus.openwakeword.status}</span>
+                    ) : (
+                      <span className="status-badge status-warning">
+                        {wakeStatus?.openwakeword?.status || "Checking"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="settings-help">
+                    {wakeStatus?.openwakeword?.message || "Checking local dependencies and model availability."}
+                  </p>
+                  {wakeStatus?.openwakeword?.dependency_status && (
+                    <div className="action-capability-row">
+                      {Object.entries(wakeStatus.openwakeword.dependency_status).map(([name, ready]) => (
+                        <span key={name}>{name}: {ready ? "installed" : "missing"}</span>
+                      ))}
+                    </div>
+                  )}
+                  <p className="field-hint">
+                    Models should live in Zayn App Support as user-provided .onnx files. Do not commit model files.
+                  </p>
+                </div>
+              )}
 
               {settings.voice_presence?.wake_provider === "porcupine_web" && (
                 <div className="settings-sub-section" style={{ marginTop: "1rem" }}>
                   <strong>Porcupine Web Configuration</strong>
                   <p className="settings-help">
-                    Requires a Picovoice AccessKey and a .ppn keyword model file.
+                    Optional Picovoice path. Requires a Picovoice AccessKey and a Web .ppn keyword model file.
                   </p>
                   
                   <div className="settings-grid">
@@ -1160,7 +1205,7 @@ export function AppSettingsModal({
                         )}
                       </div>
                       <div className="field-hint">
-                        Get a free key at <a href="https://console.picovoice.ai/" target="_blank" rel="noreferrer">Picovoice Console</a>.
+                        Porcupine Web is optional and requires Picovoice Console setup.
                       </div>
                     </label>
 
@@ -1202,7 +1247,7 @@ export function AppSettingsModal({
                         )}
                       </div>
                       <div className="field-hint">
-                        Upload your "Hey Zayn" .ppn model file for Web.
+                        Upload your "Hey Zayn" Web .ppn model file if you already use Picovoice.
                       </div>
                     </label>
 
@@ -1263,7 +1308,7 @@ export function AppSettingsModal({
                     {settings.voice_presence.porcupine?.access_key_configured && settings.voice_presence.porcupine?.keyword_model_configured ? (
                       <span className="status-badge status-ready">Ready to listen</span>
                     ) : (
-                      <span className="status-badge status-warning">Setup required</span>
+                      <span className="status-badge status-warning">Picovoice setup required</span>
                     )}
                   </div>
                 </div>

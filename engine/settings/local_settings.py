@@ -131,6 +131,11 @@ DEFAULT_SETTINGS = {
             "keyword_model_path": "",
             "keyword_model_label": "",
             "sensitivity": 0.5
+        },
+        "openwakeword": {
+            "model_path": "",
+            "model_label": "",
+            "threshold": 0.5
         }
     },
     "exports": {
@@ -282,6 +287,10 @@ def get_settings() -> Dict[str, Any]:
             "access_key": os.environ.get("ZAYN_PORCUPINE_ACCESS_KEY"),
             "keyword_model_path": os.environ.get("ZAYN_PORCUPINE_MODEL_PATH"),
             "sensitivity": os.environ.get("ZAYN_PORCUPINE_SENSITIVITY"),
+        },
+        "voice_presence.openwakeword": {
+            "model_path": os.environ.get("ZAYN_OPENWAKEWORD_MODEL_PATH"),
+            "threshold": os.environ.get("ZAYN_OPENWAKEWORD_THRESHOLD"),
         }
     }
     

@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 
 from engine.storage import wake_model_store
 from engine.settings.local_settings import get_settings, save_settings_file
+from engine.voice.wake import openwakeword_provider
 
 router = APIRouter(tags=["voice"])
 
@@ -40,18 +41,53 @@ def wake_status() -> dict:
     settings = get_settings()
     voice_presence = settings.get("voice_presence", {})
     porcupine = voice_presence.get("porcupine", {})
+    openwakeword = voice_presence.get("openwakeword", {})
+    openwakeword_status = openwakeword_provider.get_status(openwakeword).model_dump()
     
     return {
         "wake_provider": voice_presence.get("wake_provider", "manual_test"),
         "local_wake_detection_enabled": voice_presence.get("local_wake_detection_enabled", False),
+        "providers": {
+            "manual_test": {
+                "status": "ready",
+                "ready": True,
+                "message": "Manual wake trigger is always available for testing.",
+            },
+            "porcupine_web": {
+                "status": "ready" if porcupine.get("access_key") and porcupine.get("keyword_model_path") else "setup_required",
+                "ready": bool(porcupine.get("access_key") and porcupine.get("keyword_model_path")),
+                "message": "Optional Picovoice setup. Requires AccessKey and Web .ppn model.",
+            },
+            "openwakeword_local": openwakeword_status,
+            "sherpa_onnx_future": {
+                "status": "future",
+                "ready": False,
+                "message": "sherpa-onnx is a future heavier local wake candidate.",
+            },
+        },
         "porcupine": {
             "access_key_configured": bool(porcupine.get("access_key")),
             "keyword_model_configured": bool(porcupine.get("keyword_model_path")),
             "keyword_model_label": porcupine.get("keyword_model_label"),
             "sensitivity": porcupine.get("sensitivity", 0.5)
         },
+        "openwakeword": openwakeword_status,
         "available_models": wake_model_store.list_models()
     }
+
+
+@router.post("/voice/wake/openwakeword/start")
+def start_openwakeword() -> dict:
+    """Start the local openWakeWord provider if dependencies/model are ready."""
+    settings = get_settings()
+    config = settings.get("voice_presence", {}).get("openwakeword", {})
+    return openwakeword_provider.start(config)
+
+
+@router.post("/voice/wake/openwakeword/stop")
+def stop_openwakeword() -> dict:
+    """Stop the local openWakeWord provider."""
+    return openwakeword_provider.stop()
 
 
 @router.post("/voice/wake/picovoice-key")

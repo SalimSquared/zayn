@@ -18,7 +18,9 @@ def test_wake_provider_settings_defaults():
     vp = settings["voice_presence"]
     assert vp["wake_provider"] == "manual_test"
     assert "porcupine" in vp
+    assert "openwakeword" in vp
     assert vp["porcupine"]["access_key"] == ""
+    assert vp["openwakeword"]["model_path"] == ""
     print("test_wake_provider_settings_defaults passed")
 
 def test_model_store_basics():
@@ -53,7 +55,28 @@ def test_invalid_model_extension():
     except ValueError:
         print("test_invalid_model_extension passed")
 
+def test_wake_status_lists_provider_pivot():
+    from fastapi.testclient import TestClient
+    from engine.api.main import app
+
+    client = TestClient(app)
+    resp = client.get("/voice/wake/status")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["wake_provider"] == "manual_test"
+    assert body["providers"]["manual_test"]["ready"] is True
+    assert body["providers"]["porcupine_web"]["status"] in {"ready", "setup_required"}
+    assert body["providers"]["openwakeword_local"]["status"] in {
+        "ready",
+        "dependency_missing",
+        "model_missing",
+    }
+    assert body["providers"]["sherpa_onnx_future"]["status"] == "future"
+    assert "access_key" not in body["porcupine"]
+    print("test_wake_status_lists_provider_pivot passed")
+
 if __name__ == "__main__":
     test_wake_provider_settings_defaults()
     test_model_store_basics()
     test_invalid_model_extension()
+    test_wake_status_lists_provider_pivot()
