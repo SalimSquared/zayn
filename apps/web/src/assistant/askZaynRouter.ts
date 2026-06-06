@@ -1247,9 +1247,30 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
   // --- Multi-step Planning ---
 
   if (/\b(start|run|do|begin)\s+(the\s+)?plan\b/.test(clean) || /\bgo\s+ahead\b/.test(clean)) {
+    // If we have an active plan, this is already handled by plan.start
+    // But if we have a single pending confirmation, we should handle that too.
+    if (!context.conversationMemory?.studySession?.isActive && context.conversationMemory?.lastSafetyDecision === "needs_confirmation") {
+       return route(input, "Confirming.", [
+         action(input, context.conversationMemory.lastActionId as any, "Confirm action", "Executing the pending action after voice confirmation.", {
+           status: "ready",
+           confirmationRequired: false,
+         }),
+       ]);
+    }
     return route(input, "Starting the plan.", [
       action(input, "plan.start", "Start plan", "Begin executing the prepared sequence of actions."),
     ]);
+  }
+
+  if (/^(yes|confirm|do it|go ahead|yep|yeah|sure)\b/.test(clean)) {
+     if (context.conversationMemory?.lastSafetyDecision === "needs_confirmation") {
+        return route(input, "Confirmed.", [
+          action(input, context.conversationMemory.lastActionId as any, "Confirm", "Executing after voice confirmation.", {
+            status: "ready",
+            confirmationRequired: false,
+          }),
+        ]);
+     }
   }
 
   if (/\b(next|continue)\s+(the\s+)?plan\b/.test(clean) || /\b(run\s+)?next\s+step\b/.test(clean) || /\byes\s+continue\b/.test(clean)) {

@@ -11,6 +11,7 @@ export function buildConversationMemory(session: ConversationSession | null): Co
     lastUserIntent: lastTurn?.intent,
     lastAssistantResultSummary: session.contextSummary?.lastResultSummary,
     lastActionId: session.contextSummary?.lastActionId,
+    lastSafetyDecision: session.turns.slice(-1)[0]?.safetyDecision,
     activeProjectId: session.contextSummary?.activeProjectId,
     activeDocumentId: session.contextSummary?.activeDocumentId,
     lastReadPassage: session.contextSummary?.lastReadPassage,
