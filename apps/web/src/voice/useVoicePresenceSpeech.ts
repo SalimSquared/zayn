@@ -118,11 +118,11 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
       if (action.id.startsWith("task.")) {
         phrase = "Done. I updated your tasks.";
       } else if (action.id === "assistant.answer_general") {
-        phrase = "I've found an answer for you.";
+        phrase = action.resultSummary === "Zayn is ready." ? "I'm here." : "I've found an answer for you.";
       } else if (action.id === "nav.home") {
         phrase = "Opening your Home command center.";
       } else if (action.id === "nav.reader") {
-        phrase = "Opening the document Reader.";
+        phrase = "Opening Reader.";
       } else if (action.id === "nav.projects") {
         phrase = "Opening your Research Projects.";
       } else if (action.id === "nav.notes") {
@@ -221,7 +221,15 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     } else if (action.status === "needs_confirmation" || action.executionStatus === "awaiting_confirmation") {
       phrase = "I need your confirmation first.";
     } else if (action.executionStatus === "blocked" || action.executionStatus === "future") {
-      phrase = "I can't do that yet.";
+      if (action.id.includes("mail") || action.id.includes("email")) {
+        phrase = "That integration is not connected yet.";
+      } else if (action.id.includes("calendar")) {
+        phrase = "Calendar is not connected yet.";
+      } else if (action.id.includes("browser") || action.id.includes("youtube")) {
+        phrase = "That external integration is not connected yet.";
+      } else {
+        phrase = "I can't do that yet.";
+      }
     } else if (action.status === "failed" || action.executionStatus === "failed") {
       phrase = "Something went wrong.";
     } else if (action.executionStatus === "cancelled") {

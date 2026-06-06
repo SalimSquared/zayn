@@ -39,6 +39,7 @@ import type {
   AskZaynRouteResult,
   ContextSnapshot,
   SettingsTarget,
+  ZaynCommandLifecycle,
   ZaynCommandAction,
 } from "./actionTypes";
 import type { KnowledgeCaptureSource } from "../types";
@@ -162,6 +163,12 @@ function actionKey(action: ZaynCommandAction): string {
   return `${action.id}:${JSON.stringify(action.payload)}`;
 }
 
+function sourceForLifecycle(sourceLabel: ZaynCommandControllerOptions["sourceLabel"]): ZaynCommandLifecycle["source"] {
+  if (sourceLabel === "voice_companion") return "push_to_talk";
+  if (sourceLabel === "voice_transcript_future") return "wake";
+  return "text_input";
+}
+
 function historyStatusFromPatch(patch: Partial<ZaynCommandAction>): ZaynActionHistoryStatus | null {
   if (patch.executionStatus === "cancelled") return "cancelled";
   if (patch.executionStatus === "future") return "future";
@@ -230,6 +237,7 @@ export function useZaynCommandController({
 }: ZaynCommandControllerOptions) {
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
+  const [commandLifecycle, setCommandLifecycle] = useState<ZaynCommandLifecycle | null>(null);
   const [recentActionPlans, setRecentActionPlans] = useState<ZaynActionPlan[]>([]);
   const [recentActionResults, setRecentActionResults] = useState<ZaynActionExecutionResult[]>([]);
   const [activePlan, setActivePlan] = useState<ActionPlan | null>(null);
@@ -291,6 +299,18 @@ export function useZaynCommandController({
 
   const executeAction = useCallback(async (action: ZaynCommandAction) => {
     if (!action.canExecute || !["ready", "needs_confirmation"].includes(action.status)) return;
+    let finalAction: ZaynCommandAction = action;
+    const patchAction = (patch: Partial<ZaynCommandAction>) => {
+      finalAction = { ...finalAction, ...patch };
+      updateAction(action, patch);
+      setCommandLifecycle((current) => current ? {
+        ...current,
+        stage: patch.executionStatus === "failed" || patch.status === "failed" ? "error" : current.stage,
+        actionId: finalAction.id,
+        responseText: patch.resultSummary ?? patch.resultMarkdown ?? current.responseText ?? null,
+        error: patch.errorMessage ?? current.error ?? null,
+      } : current);
+    };
     if (
       action.executionDecision === "blocked_future" ||
       action.executionDecision === "blocked_forbidden" ||
@@ -301,7 +321,7 @@ export function useZaynCommandController({
       const blocked = createBlockedResult(plan);
       rememberResult(blocked);
       persistHistoryRecord(createHistoryRecordFromPlan(plan, action, blocked.status === "future" ? "future" : "blocked", blocked.message));
-      updateAction(action, {
+      patchAction({
         status: plan.decision === "missing_context" ? "missing_context" : "unavailable",
         canExecute: false,
         disabledReason: blocked.message,
@@ -309,15 +329,18 @@ export function useZaynCommandController({
         resultMarkdown: blocked.message,
         executionStatus: blocked.status === "future" ? "future" : "blocked",
       });
-      onActionResult?.({
-        ...action,
-        status: plan.decision === "missing_context" ? "missing_context" : "unavailable",
-        executionStatus: blocked.status === "future" ? "future" : "blocked",
-      });
+      setCommandLifecycle((current) => current ? {
+        ...current,
+        stage: "complete",
+        actionId: finalAction.id,
+        responseText: finalAction.resultSummary ?? finalAction.resultMarkdown ?? blocked.message,
+        completedAt: new Date().toISOString(),
+      } : current);
+      onActionResult?.(finalAction);
       return;
     }
     setIsRunning(true);
-    updateAction(action, { status: "running", executionStatus: "executing" });
+    patchAction({ status: "running", executionStatus: "executing" });
     onEvent?.("voice.action.executing", `Executing: ${action.label}`);
 
     const timeoutId = window.setTimeout(() => {
@@ -328,101 +351,101 @@ export function useZaynCommandController({
       if (action.id === "nav.home") {
         navigateToSurface("home");
         onNavigateHomeFromCompanion?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Home / Command Center." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Home / Command Center." });
         onEvent?.("voice.action.succeeded", "Opened Home", { level: "success" });
       } else if (action.id === "nav.reader" || action.id === "document.import_pdf_prompt") {
         navigateToSurface("reader");
         onNavigateHomeFromCompanion?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Reader." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Reader." });
         onEvent?.("voice.action.succeeded", "Opened Reader", { level: "success" });
       } else if (action.id === "document.import_text_prompt") {
         navigateToSurface("reader");
         onNavigateHomeFromCompanion?.();
         openTextImport();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened the text import flow." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened the text import flow." });
         onEvent?.("voice.action.succeeded", "Opened text import", { level: "success" });
       } else if (action.id === "nav.projects" || action.id === "project.open" || action.id === "project.open_active_chat") {
         navigateToSurface("projects");
         onNavigateHomeFromCompanion?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Projects." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Projects." });
         onEvent?.("voice.action.succeeded", "Opened Projects", { level: "success" });
       } else if (action.id === "nav.notes" || action.id === "notes.open") {
         navigateToSurface("notes");
         onNavigateHomeFromCompanion?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Notes." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Notes." });
         onEvent?.("voice.action.succeeded", "Opened Notes", { level: "success" });
       } else if (action.id === "nav.tasks" || action.id === "task.list" || action.id === "task.show_today" || action.id === "task.show_overdue") {
         navigateToSurface("tasks");
         onNavigateHomeFromCompanion?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Tasks." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Tasks." });
         onEvent?.("voice.action.succeeded", "Opened Tasks", { level: "success" });
       } else if (action.id === "nav.settings" || action.id.startsWith("settings.")) {
         openSettingsSection(settingsTargetFromAction(action));
         setCompanionOpen?.(false);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Settings." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened Settings." });
         onEvent?.("voice.action.succeeded", "Opened Settings", { level: "success" });
       } else if (action.id === "reader.pause") {
         playback?.pause();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Paused reading." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Paused reading." });
         onEvent?.("voice.action.succeeded", "Paused", { level: "success" });
       } else if (action.id === "reader.resume") {
         playback?.togglePlay();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Resumed reading." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Resumed reading." });
         onEvent?.("voice.action.succeeded", "Resumed", { level: "success" });
       } else if (action.id === "reader.next") {
         playback?.next();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Reading next part." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Reading next part." });
         onEvent?.("voice.action.succeeded", "Continuing", { level: "success" });
       } else if (action.id === "reader.previous") {
         playback?.previous();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Repeating last part." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Repeating last part." });
         onEvent?.("voice.action.succeeded", "Repeating", { level: "success" });
       } else if (action.id === "voice.pause_wake") {
         onPauseWake?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection paused." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection paused." });
         onEvent?.("voice.action.succeeded", "Wake paused", { level: "success" });
       } else if (action.id === "voice.resume_wake") {
         onResumeWake?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection resumed." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection resumed." });
         onEvent?.("voice.action.succeeded", "Wake resumed", { level: "success" });
       } else if (action.id === "voice.sleep") {
         onSleep?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Zayn is now asleep." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Zayn is now asleep." });
         onEvent?.("voice.action.succeeded", "Asleep", { level: "success" });
       } else if (action.id === "voice.show_diagnostics") {
         openSettingsSection("advanced");
         setCompanionOpen?.(false);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Showing voice diagnostics." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Showing voice diagnostics." });
         onEvent?.("voice.action.succeeded", "Showing diagnostics", { level: "success" });
       } else if (action.id === "companion.open") {
         setCompanionOpen?.(true);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Companion opened." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Companion opened." });
         onEvent?.("voice.action.succeeded", "Companion open", { level: "success" });
       } else if (action.id === "companion.hide") {
         setCompanionOpen?.(false);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Companion hidden." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Companion hidden." });
         onEvent?.("voice.action.succeeded", "Companion hidden", { level: "success" });
       } else if (action.id === "companion.expand") {
         setCompanionExpanded?.(true);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar expanded." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar expanded." });
         onEvent?.("voice.action.succeeded", "Expanded", { level: "success" });
       } else if (action.id === "companion.collapse") {
         setCompanionExpanded?.(false);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar collapsed." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar collapsed." });
         onEvent?.("voice.action.succeeded", "Collapsed", { level: "success" });
       } else if (action.id === "companion.clear_conversation" || action.id === "companion.new_conversation") {
         clearConversation?.();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Conversation cleared." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Conversation cleared." });
         onEvent?.("voice.action.succeeded", "Cleared", { level: "success" });
       } else if (action.id === "assistant.make_plan") {
         const plan = action.payload.plan as ActionPlan;
         setActivePlan(plan);
         onPlanCreated?.(plan);
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Plan prepared." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Plan prepared." });
         onEvent?.("voice.plan.created", `Prepared ${plan.steps.length}-step plan: ${plan.title}`);
       } else if (action.id === "plan.start" || action.id === "plan.next_step") {
         if (!activePlan) {
-          updateAction(action, { status: "failed", errorMessage: "No active plan found." });
+          patchAction({ status: "failed", errorMessage: "No active plan found." });
           return;
         }
         
@@ -432,7 +455,7 @@ export function useZaynCommandController({
         if (!step) {
           setActivePlan(null);
           onPlanCompleted?.(activePlan);
-          updateAction(action, { status: "completed", resultSummary: "Plan finished." });
+          patchAction({ status: "completed", resultSummary: "Plan finished." });
           return;
         }
 
@@ -470,7 +493,7 @@ export function useZaynCommandController({
 
         // Execute the actual step action
         await executeAction(stepAction);
-        updateAction(action, { status: "completed", resultSummary: `Executed ${step.label}.` });
+        patchAction({ status: "completed", resultSummary: `Executed ${step.label}.` });
 
       } else if (action.id === "plan.skip_step") {
         if (!activePlan) return;
@@ -485,34 +508,34 @@ export function useZaynCommandController({
           onPlanUpdated?.(updated);
           return updated;
         });
-        updateAction(action, { status: "completed", resultSummary: "Step skipped." });
+        patchAction({ status: "completed", resultSummary: "Step skipped." });
       } else if (action.id === "plan.cancel") {
         setActivePlan(null);
-        updateAction(action, { status: "completed", resultSummary: "Plan canceled." });
+        patchAction({ status: "completed", resultSummary: "Plan canceled." });
         onEvent?.("voice.plan.canceled", "Action plan discarded.");
       } else if (action.id === "study.quiz_me") {
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Starting study quiz." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Starting study quiz." });
         onEvent?.("voice.action.succeeded", "Quiz started", { level: "success" });
       } else if (action.id === "study.give_hint") {
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Here is your hint." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Here is your hint." });
         onEvent?.("voice.action.succeeded", "Hint provided", { level: "success" });
       } else if (action.id === "study.next_question") {
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Next question." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Next question." });
         onEvent?.("voice.action.succeeded", "Next question", { level: "success" });
       } else if (action.id === "study.stop_quiz") {
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Ended study session." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Ended study session." });
         onEvent?.("voice.action.succeeded", "Quiz ended", { level: "success" });
       } else if (action.id === "voice.open_push_to_talk") {
         if (action.contextSnapshot.activeSurface === "home" || action.contextSnapshot.activeSurface === "settings") {
           openSettingsSection("voice");
           setCompanionOpen?.(false);
-          updateAction(action, {
+          patchAction({
             status: "completed",
             resultSummary: "Opened Voice Input settings.",
             resultMarkdown: "Open Zayn Companion from Reader, Projects, Tasks, or Notes to use in-app push-to-talk. Zayn does not listen in the background.",
           });
         } else {
-          updateAction(action, {
+          patchAction({
             status: "completed",
             resultSummary: "Push-to-talk is available in this Companion panel.",
             resultMarkdown: "Use the Talk button, review or edit the transcript, then send it as a normal Ask Zayn command.",
@@ -539,7 +562,7 @@ export function useZaynCommandController({
           mirror_to_obsidian: false,
         });
         await onLocalTasksChanged?.();
-      updateAction(action, {
+      patchAction({
         status: "completed",
         executionStatus: "succeeded",
         safetyClass: "internal_write_completed",
@@ -564,7 +587,7 @@ export function useZaynCommandController({
           ? await completeTask(candidates[0].id)
           : await reopenTask(candidates[0].id);
         await onLocalTasksChanged?.();
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           safetyClass: "internal_write_completed",
@@ -577,7 +600,7 @@ export function useZaynCommandController({
       } else if (action.id === "task.clear_completed") {
         const cleared = await clearCompletedTasks();
         await onLocalTasksChanged?.();
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           safetyClass: "internal_write_completed",
@@ -588,7 +611,7 @@ export function useZaynCommandController({
       } else if (action.id === "day.plan") {
         const summary = (await getTaskSummary()).summary;
         const markdown = dayPlanMarkdown(summary);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Prepared a local day plan.",
@@ -603,7 +626,7 @@ export function useZaynCommandController({
         });
       } else if (action.id === "day.morning_briefing") {
         openBriefing();
-        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened local Morning Briefing." });
+        patchAction({ status: "completed", executionStatus: "succeeded", resultSummary: "Opened local Morning Briefing." });
         onEvent?.("voice.action.succeeded", "Briefing opened", { level: "success" });
       } else if (action.id === "daily.morning_briefing") {
         const briefing = buildDailyBriefing(action.contextSnapshot);
@@ -621,7 +644,7 @@ export function useZaynCommandController({
           briefing.caveats.length ? `*Note: ${briefing.caveats.join(" ")}*` : "",
         ].filter(Boolean).join("\n");
 
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Morning briefing ready.",
@@ -642,7 +665,7 @@ export function useZaynCommandController({
           "Use 'Turn this plan into tasks' to draft items in your local list.",
         ].join("\n");
 
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Daily plan created.",
@@ -651,7 +674,7 @@ export function useZaynCommandController({
         onEvent?.("voice.action.succeeded", "Plan ready", { level: "success" });
       } else if (action.id === "daily.next_action") {
         const briefing = buildDailyBriefing(action.contextSnapshot);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Next action identified.",
@@ -659,7 +682,7 @@ export function useZaynCommandController({
         });
       } else if (action.id === "daily.review_tasks") {
         navigateToSurface("tasks");
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Reviewing tasks.",
@@ -677,7 +700,7 @@ export function useZaynCommandController({
           `*${plan.distractionNote}*`,
         ].join("\n");
 
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Focus plan ready.",
@@ -697,7 +720,7 @@ export function useZaynCommandController({
           "Good work. Sleep well.",
         ].join("\n");
 
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "End of day review ready.",
@@ -705,7 +728,7 @@ export function useZaynCommandController({
         });
       } else if (action.id === "daily.convert_plan_to_tasks") {
         // Placeholder for drafting tasks from a plan
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Drafted 3 tasks from your plan.",
@@ -718,7 +741,7 @@ export function useZaynCommandController({
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.sources_loading", "Reading project context...");
         const summary = await summarizeProjectState(projectId);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: summary.title,
@@ -742,7 +765,7 @@ export function useZaynCommandController({
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.searching_local_sources", "Searching local sources...");
         const traced = await traceProjectTerm(projectId, term);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: traced.title,
@@ -770,7 +793,7 @@ export function useZaynCommandController({
         const toolResult = action.id === "project.compare_sources"
           ? await compareProjectSources(projectId, { question })
           : await findProjectTensions(projectId, { question });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: toolResult.title,
@@ -797,7 +820,7 @@ export function useZaynCommandController({
           user_goal: userGoal,
           title_hint: titleHint,
         });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: `Synthesis preview ready: ${preview.title}`,
@@ -826,7 +849,7 @@ export function useZaynCommandController({
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.sources_loading", "Reading active source...");
         const result = await compareProjectSources(action.payload.projectId as string, { source_ids: [sourceId] });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: `Summary of ${action.contextSnapshot.activeSourceTitle}`,
@@ -839,7 +862,7 @@ export function useZaynCommandController({
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.searching_local_sources", "Analyzing sources...");
         const result = await compareProjectSources(action.payload.projectId as string, { question });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: `Answering: ${question}`,
@@ -848,7 +871,7 @@ export function useZaynCommandController({
         });
         onEvent?.("voice.research.done", "Question answered", { level: "success" });
       } else if (action.id === "project.show_active_question") {
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Active Project Question",
@@ -858,7 +881,7 @@ export function useZaynCommandController({
         const projectId = action.payload.projectId as string;
         onEvent?.("voice.research.searching_local_sources", "Finding evidence...");
         const result = await findRelevantProjectSources(projectId, { question: action.contextSnapshot.activeQuestion || "current claims" });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Evidence found",
@@ -879,7 +902,7 @@ export function useZaynCommandController({
          };
          onPrepareKnowledgeCapture?.({ ...source, preferredDestinationId: "project_synthesis" });
          navigateToSurface("notes");
-         updateAction(action, {
+         patchAction({
            status: "completed",
            executionStatus: "succeeded",
            resultSummary: "Synthesis preview prepared.",
@@ -892,7 +915,7 @@ export function useZaynCommandController({
         if (!source) throw new Error("No context found to save to memory.");
         onPrepareKnowledgeCapture?.({ ...source, preferredDestinationId: "working_memory" });
         navigateToSurface("notes");
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Working memory proposal ready.",
@@ -902,7 +925,7 @@ export function useZaynCommandController({
         // This is a future / slightly deeper tool. For now, we'll route to the existing 
         // memory proposal center if possible, or just open the proposals list.
         navigateToSurface("projects");
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Opened memory proposals.",
@@ -914,7 +937,7 @@ export function useZaynCommandController({
         onEvent?.("voice.research.context_resolving", "Finding project...");
         onEvent?.("voice.research.searching_local_sources", "Searching local sources...");
         const sources = await findRelevantProjectSources(projectId, { question });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Relevant sources ready.",
@@ -935,7 +958,7 @@ export function useZaynCommandController({
         action.id === "project.create_synthesis_preview_unavailable"
       ) {
         navigateToSurface("projects");
-        updateAction(action, {
+        patchAction({
           status: action.id === "project.create_synthesis_preview_unavailable" ? "unavailable" : "completed",
           executionStatus: action.id === "project.create_synthesis_preview_unavailable" ? "future" : "succeeded",
           resultSummary: "Opened Projects.",
@@ -947,7 +970,7 @@ export function useZaynCommandController({
           : "Help with the current document.";
         onEvent?.("voice.research.context_resolving", "Checking document...");
         const answer = await askDocumentAction(question);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Document assistant answered.",
@@ -965,7 +988,7 @@ export function useZaynCommandController({
           ? action.payload.question
           : lastCommandRef.current;
         const answer = await askGeneralAssistant(question);
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: `Answered with ${answer.provider} · ${answer.model}`,
@@ -990,7 +1013,7 @@ export function useZaynCommandController({
           provider: "azure_speech",
           voice_profile: "zayn",
         });
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: `Microsoft TTS audio ready (${tts.cached ? "cached" : "generated"}).`,
@@ -999,7 +1022,7 @@ export function useZaynCommandController({
       } else if (action.id.startsWith("obsidian.") || action.id === "notes.create_preview") {
         if (action.id === "obsidian.apply_preview_requires_confirmation") {
           navigateToSurface("notes");
-          updateAction(action, {
+          patchAction({
             status: "completed",
             executionStatus: "succeeded",
             resultSummary: "Opened Notes for explicit apply.",
@@ -1014,7 +1037,7 @@ export function useZaynCommandController({
           ? lastCaptureSourceRef.current ?? contextSource
           : contextSource ?? lastCaptureSourceRef.current;
         if (!source) {
-          updateAction(action, {
+          patchAction({
             status: "missing_context",
             disabledReason: "There is no selected passage, assistant result, project output, or day plan to turn into a note.",
             resultSummary: "No note preview was created.",
@@ -1027,14 +1050,14 @@ export function useZaynCommandController({
           preferredDestinationId: preferredObsidianDestination(action) ?? source.preferredDestinationId ?? null,
         });
         navigateToSurface("notes");
-        updateAction(action, {
+        patchAction({
           status: "completed",
           executionStatus: "succeeded",
           resultSummary: "Prepared a reviewed Obsidian preview.",
           resultMarkdown: `Opened Notes with "${source.title}". Choose a destination, generate the preview, then apply explicitly. No vault write happened.`,
         });
       } else {
-        updateAction(action, {
+        patchAction({
           status: "unavailable",
           executionStatus: "blocked",
           disabledReason: "This action is not executable from this assistant surface yet.",
@@ -1042,7 +1065,7 @@ export function useZaynCommandController({
         onEvent?.("voice.action.blocked", "Action unavailable", { level: "warning" });
       }
     } catch (error) {
-      updateAction(action, {
+      patchAction({
         status: "failed",
         executionStatus: "failed",
         errorMessage: messageOf(error),
@@ -1051,7 +1074,15 @@ export function useZaynCommandController({
     } finally {
       window.clearTimeout(timeoutId);
       setIsRunning(false);
-      onActionResult?.(action);
+      setCommandLifecycle((current) => current ? {
+        ...current,
+        stage: finalAction.status === "failed" || finalAction.executionStatus === "failed" ? "error" : "complete",
+        actionId: finalAction.id,
+        responseText: finalAction.resultSummary ?? finalAction.resultMarkdown ?? current.responseText ?? null,
+        error: finalAction.errorMessage ?? current.error ?? null,
+        completedAt: new Date().toISOString(),
+      } : current);
+      onActionResult?.(finalAction);
     }
   }, [
     askDocumentAction,
@@ -1092,12 +1123,30 @@ export function useZaynCommandController({
       lastCommandRef.current = trimmed;
       const effectiveSourceLabel = options.sourceLabel ?? sourceLabel;
       lastSourceLabelRef.current = effectiveSourceLabel;
+      const commandId = `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      setCommandLifecycle({
+        commandId,
+        source: sourceForLifecycle(effectiveSourceLabel),
+        transcriptPreview: trimmed.slice(0, 180),
+        transcriptLength: trimmed.length,
+        stage: "sending",
+        routeLabel: null,
+        confidence: null,
+        actionId: null,
+        responseText: null,
+        speakText: null,
+        speechStatus: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        completedAt: null,
+      });
       
       onEvent?.("voice.command.submitted", `Sent command: "${trimmed.slice(0, 30)}${trimmed.length > 30 ? "..." : ""}"`, {
         source: effectiveSourceLabel.startsWith("voice") ? "wake" : "typed"
       });
       
       onEvent?.("voice.intent.understanding", "Understanding command...");
+      setCommandLifecycle((current) => current ? { ...current, stage: "routing" } : current);
 
       const context = buildContextSnapshot();
       const routed = routeAskZayn({
@@ -1106,6 +1155,14 @@ export function useZaynCommandController({
       });
 
       onEvent?.("voice.action.planning", `Found ${routed.actions.length} possible action${routed.actions.length === 1 ? "" : "s"}`);
+      setCommandLifecycle((current) => current ? {
+        ...current,
+        stage: "responding",
+        routeLabel: routed.actions[0]?.label ?? routed.assistantMessage,
+        confidence: routed.confidence,
+        actionId: routed.actions[0]?.id ?? null,
+        responseText: routed.assistantMessage,
+      } : current);
 
       routed.actions = routed.actions.map((item) => {
         const sourcedAction: ZaynCommandAction = {
@@ -1145,13 +1202,34 @@ export function useZaynCommandController({
 
       if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
         window.setTimeout(() => void executeAction(autoAction), 0);
+      } else {
+        const completedAction = routed.actions.find((action) =>
+          action.status === "completed" || action.executionStatus === "succeeded"
+        );
+        if (completedAction) {
+          onActionResult?.(completedAction);
+        }
+        setCommandLifecycle((current) => current ? {
+          ...current,
+          stage: options.submissionMode === "hands_free_read_only_auto" && !autoAction ? "transcript_preview" : "complete",
+          responseText: completedAction?.resultSummary ?? completedAction?.resultMarkdown ?? current.responseText,
+          completedAt: options.submissionMode === "hands_free_read_only_auto" && !autoAction ? null : new Date().toISOString(),
+        } : current);
       }
       
       return routed;
+    } catch (error) {
+      setCommandLifecycle((current) => current ? {
+        ...current,
+        stage: "error",
+        error: messageOf(error),
+        completedAt: new Date().toISOString(),
+      } : current);
+      throw error;
     } finally {
       isRoutingRef.current = false;
     }
-  }, [actionPermissions, buildContextSnapshot, executeAction, persistHistoryRecord, rememberPlan, sourceLabel, onEvent]);
+  }, [actionPermissions, buildContextSnapshot, executeAction, persistHistoryRecord, rememberPlan, sourceLabel, onEvent, onActionResult]);
 
   const cancelAction = useCallback((action: ZaynCommandAction) => {
     const plan = createActionPlan(action, lastCommandRef.current, lastSourceLabelRef.current);
@@ -1169,7 +1247,10 @@ export function useZaynCommandController({
     });
   }, [rememberResult, updateAction, onActionResult]);
 
-  const clearResults = useCallback(() => setResult(null), []);
+  const clearResults = useCallback(() => {
+    setResult(null);
+    setCommandLifecycle(null);
+  }, []);
 
   const lastAssistantMessage = result?.assistantMessage ?? null;
 
@@ -1177,6 +1258,7 @@ export function useZaynCommandController({
     result,
     activePlan,
     isRunning,
+    commandLifecycle,
     lastAssistantMessage,
     submitCommand,
     executeAction,
@@ -1189,6 +1271,7 @@ export function useZaynCommandController({
     result,
     activePlan,
     isRunning,
+    commandLifecycle,
     lastAssistantMessage,
     submitCommand,
     executeAction,

@@ -13,6 +13,7 @@ export function ActionResultStack({ result, compact = false, onExecute, onCancel
     <div className={`ask-zayn-action-stack${compact ? " ask-zayn-action-stack-compact" : ""}`}>
       <div className="action-route-summary">
         <span>Deterministic route · {result.confidence} confidence</span>
+        <small>User said: "{result.command}"</small>
         <p>{result.assistantMessage}</p>
         {result.clarificationPrompt && <small>{result.clarificationPrompt}</small>}
       </div>

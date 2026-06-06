@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  getSettings,
   getModelRolesStatus,
   getTaskSummary,
   getTtsStatus,
+  getVoiceStatus,
+  getWakeStatus,
   listProjects,
   listTasks,
 } from "../api/client";
@@ -14,6 +17,7 @@ import type {
   AssistantStatusResponse,
   BackendStatus,
   DocumentSummary,
+  LocalSettings,
   LocalTask,
   ModelRolesStatusResponse,
   ReaderSelection,
@@ -21,11 +25,15 @@ import type {
   TaskSummary,
   KnowledgeCaptureSource,
   TtsStatusResponse,
+  VoiceStatusResponse,
+  WakeStatusResponse,
   ZaynProject,
 } from "../types";
 import type { PlaybackController } from "../usePlayback";
 import { ActionResultStack } from "./ActionResultStack";
 import { AskZaynInput } from "./AskZaynInput";
+import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
+import { useVoicePresenceSpeech } from "../voice/useVoicePresenceSpeech";
 
 interface HomeCommandCenterProps {
   backendStatus: BackendStatus;
@@ -98,7 +106,22 @@ export function HomeCommandCenter({
   const [modelRolesStatus, setModelRolesStatus] =
     useState<ModelRolesStatusResponse | null>(null);
   const [voiceStatus, setVoiceStatus] = useState<TtsStatusResponse | null>(null);
+  const [voiceInputStatus, setVoiceInputStatus] = useState<VoiceStatusResponse | null>(null);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
+  const [settings, setSettings] = useState<LocalSettings | null>(null);
+  const [micPermissionStatus, setMicPermissionStatus] = useState<"unknown" | "granted" | "denied" | "unavailable">("unknown");
+  const [voiceSetupMessage, setVoiceSetupMessage] = useState<string | null>(null);
+  const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<"off" | "ready" | "speaking" | "error">("off");
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const speech = useVoicePresenceSpeech({
+    onSpeechStart: () => setSpeechFeedbackStatus("speaking"),
+    onSpeechEnd: () => setSpeechFeedbackStatus("ready"),
+    onSpeechInterrupted: () => setSpeechFeedbackStatus("ready"),
+    onError: (error) => {
+      setSpeechFeedbackStatus("error");
+      setVoiceSetupMessage(`Speech feedback failed: ${messageOf(error)}`);
+    },
+  });
 
   async function loadHomeContext(cancelled = false) {
       try {
@@ -108,12 +131,18 @@ export function HomeCommandCenter({
           taskSummaryResponse,
           modelResponse,
           voiceResponse,
+          voiceInputResponse,
+          wakeResponse,
+          settingsResponse,
         ] = await Promise.all([
           listProjects(),
           listTasks({ open_only: true }),
           getTaskSummary(),
           getModelRolesStatus(),
           getTtsStatus(),
+          getVoiceStatus(),
+          getWakeStatus(),
+          getSettings(),
         ]);
         if (cancelled) return;
         setProjects(projectResponse.projects);
@@ -121,6 +150,10 @@ export function HomeCommandCenter({
         setTaskSummary(taskSummaryResponse.summary);
         setModelRolesStatus(modelResponse);
         setVoiceStatus(voiceResponse);
+        setVoiceInputStatus(voiceInputResponse);
+        setWakeStatus(wakeResponse);
+        setSettings(settingsResponse);
+        setSpeechFeedbackStatus(settingsResponse.voice_presence?.spoken_progress_enabled === false ? "off" : "ready");
         setSummaryError(null);
       } catch (error) {
         if (!cancelled) setSummaryError(messageOf(error));
@@ -177,6 +210,71 @@ export function HomeCommandCenter({
       ? "Microsoft TTS ready"
       : "Add Microsoft TTS key"
     : "Checking voice";
+  const transcriptionReady = voiceInputStatus?.configured === true && voiceInputStatus.supports_transcription === true;
+  const transcriptionLabel = voiceInputStatus
+    ? transcriptionReady
+      ? `${voiceInputStatus.provider_label} ready`
+      : voiceInputStatus.user_message || "Transcription setup required"
+    : "Checking transcription";
+  const activeWakeProvider = wakeStatus?.wake_provider ?? settings?.voice_presence?.wake_provider ?? "manual_test";
+  const providerStatus = wakeStatus?.providers?.[activeWakeProvider] ?? wakeStatus?.openwakeword ?? null;
+  const wakeEnabled = settings?.voice_presence?.mode === "in_app_wake" && settings?.voice_presence?.enabled === true;
+  const wakeReady = Boolean(wakeEnabled && providerStatus?.ready && providerStatus?.listening);
+  const wakeMissingReason = !wakeEnabled
+    ? "Wake word off"
+    : providerStatus?.ready
+      ? providerStatus?.listening ? "Ready" : "Worker stopped"
+      : providerStatus?.message || "Setup required";
+  const wakeLabel = wakeReady
+    ? `Wake phrase ready: ${providerStatus?.model_label || settings?.voice_presence?.wake_phrase || "Hey Zayn"}`
+    : `Hey Zayn setup required: ${wakeMissingReason}`;
+  const spokenFeedbackOn = settings?.voice_presence?.spoken_progress_enabled !== false;
+  const spokenFeedbackLabel = !spokenFeedbackOn
+    ? "Spoken feedback off"
+    : speechFeedbackStatus === "speaking"
+      ? "Speaking"
+      : speechFeedbackStatus === "error"
+        ? "Speech output error"
+        : voiceReady
+          ? "Spoken feedback on"
+          : "Speech output setup required";
+
+  async function requestMicPermission() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicPermissionStatus("unavailable");
+      setVoiceSetupMessage("Microphone permission is unavailable in this WebView.");
+      return;
+    }
+    setVoiceSetupMessage("Requesting microphone permission...");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      setMicPermissionStatus("granted");
+      setVoiceSetupMessage("Microphone permission granted. Audio is captured only when you press Talk or enable wake listening.");
+    } catch (error) {
+      setMicPermissionStatus("denied");
+      setVoiceSetupMessage(`Microphone permission needed: ${messageOf(error)}`);
+    }
+  }
+
+  async function testSpeechOutput() {
+    if (!spokenFeedbackOn) {
+      setVoiceSetupMessage("Spoken feedback is off in Voice settings.");
+      return;
+    }
+    try {
+      await speech.speakText("Zayn speech output is ready.");
+      setVoiceSetupMessage("Speech output test completed.");
+    } catch (error) {
+      setVoiceSetupMessage(`Speech output test failed: ${messageOf(error)}`);
+    }
+  }
+
+  function resetVoiceState() {
+    speech.stopSpeaking({ interrupted: true });
+    commandController.clearResults();
+    setVoiceSetupMessage("Voice state reset. Pending speech and visible command results were cleared.");
+  }
 
   const commandController = useZaynCommandController({
     sourceLabel: "typed_home",
@@ -213,6 +311,24 @@ export function HomeCommandCenter({
     askDocumentAction: onAskDocumentAction,
     onPrepareKnowledgeCapture,
     onLocalTasksChanged: () => loadHomeContext(),
+    onActionResult: (action) => {
+      if (!spokenFeedbackOn) {
+        setSpeechFeedbackStatus("off");
+        return;
+      }
+      if (!voiceReady) {
+        setSpeechFeedbackStatus("error");
+        setVoiceSetupMessage("Spoken feedback is on, but speech output is not ready. Open Voice settings or run Test speech output.");
+        return;
+      }
+      setSpeechFeedbackStatus("speaking");
+      speech.speakActionResultSummary(action)
+        .then(() => setSpeechFeedbackStatus("ready"))
+        .catch((error) => {
+          setSpeechFeedbackStatus("error");
+          setVoiceSetupMessage(`Spoken feedback failed: ${messageOf(error)}`);
+        });
+    },
   });
 
   function submitAsk(commandOverride?: string) {
@@ -247,6 +363,98 @@ export function HomeCommandCenter({
             onSubmit={submitAsk}
           />
 
+          <div className="home-voice-setup-card" aria-label="Zayn voice readiness">
+            <div className="home-voice-setup-head">
+              <div>
+                <span>Voice readiness</span>
+                <strong>Set up Zayn Voice</strong>
+              </div>
+              <button type="button" onClick={() => onOpenSettings("voice")}>
+                Voice settings
+              </button>
+            </div>
+            <div className="home-voice-readiness-grid">
+              <div>
+                <span>Microphone</span>
+                <strong>{micPermissionStatus === "unknown" ? "Check permission" : micPermissionStatus}</strong>
+              </div>
+              <div>
+                <span>Transcription</span>
+                <strong>{transcriptionLabel}</strong>
+              </div>
+              <div>
+                <span>Speech output</span>
+                <strong>{voiceReady ? "Ready" : "Setup required"}</strong>
+              </div>
+              <div>
+                <span>Hey Zayn</span>
+                <strong>{wakeLabel}</strong>
+              </div>
+            </div>
+            <p>
+              Zayn needs microphone access for Talk and Hey Zayn. Audio is only captured when you press Talk or enable wake listening.
+            </p>
+            {voiceSetupMessage && <small>{voiceSetupMessage}</small>}
+            <div className="home-voice-setup-actions">
+              <button type="button" onClick={requestMicPermission}>
+                Test mic permission
+              </button>
+              <button type="button" onClick={testSpeechOutput}>
+                Test speech output
+              </button>
+              <button type="button" onClick={resetVoiceState}>
+                Reset voice state
+              </button>
+              <button type="button" onClick={() => setVoiceSetupMessage("Voice setup hidden for now. You can reopen it from Voice settings.")}>
+                Skip for now
+              </button>
+            </div>
+          </div>
+
+          <div className="home-voice-command-row">
+            <VoicePushToTalkButton
+              activeSurface="home"
+              contextSnapshot={commandController.result?.actions[0]?.contextSnapshot ?? createContextSnapshot({
+                activeSurface: "home",
+                document: selectedDocument,
+                selectedContext: selectedReaderContext,
+                activeSegmentId: playback.activeSegmentId,
+                activeSegmentText: null,
+                activeSegmentIndex: playback.activeIndex >= 0 ? playback.activeIndex : null,
+                activeProject: recentProject,
+                playback,
+                assistantStatus,
+                taskContext: {
+                  openTaskCount: taskSummary?.open ?? openTasks.length,
+                  dueTodayTaskCount: taskSummary?.due_today ?? null,
+                  overdueTaskCount: taskSummary?.overdue ?? null,
+                  nextTaskTitle: nextTask?.title ?? null,
+                },
+              })}
+              onTranscriptSubmit={submitAsk}
+              onOpenVoiceSettings={() => onOpenSettings("voice")}
+            />
+            <div className="home-command-lifecycle" role="status" aria-live="polite">
+              <span>Command lifecycle</span>
+              <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? "idle"}</strong>
+              {commandController.commandLifecycle?.transcriptPreview && (
+                <small>Heard: "{commandController.commandLifecycle.transcriptPreview}"</small>
+              )}
+              {commandController.commandLifecycle?.routeLabel && (
+                <small>Route: {commandController.commandLifecycle.routeLabel} · {commandController.commandLifecycle.confidence ?? "unknown"} confidence</small>
+              )}
+              <small>Spoken feedback: {spokenFeedbackLabel}</small>
+              <div className="home-command-lifecycle-actions">
+                <button type="button" onClick={() => speech.stopSpeaking({ interrupted: true })}>
+                  Stop speaking
+                </button>
+                <button type="button" onClick={resetVoiceState}>
+                  Reset
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="home-capability-strip" aria-label="Brain and voice status">
             <button type="button" onClick={() => onOpenSettings("models")}>
               <span>Brain</span>
@@ -264,6 +472,15 @@ export function HomeCommandCenter({
 
           {commandController.result && (
             <div className="home-command-preview" role="status" aria-live="polite">
+              <div className="home-command-preview-head">
+                <div>
+                  <span>Latest Ask Zayn result</span>
+                  <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? "complete"}</strong>
+                </div>
+                <button type="button" onClick={commandController.clearResults}>
+                  Clear
+                </button>
+              </div>
               <ActionResultStack
                 result={commandController.result}
                 onExecute={(action) => void commandController.executeAction(action)}

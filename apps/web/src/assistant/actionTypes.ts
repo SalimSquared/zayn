@@ -272,6 +272,34 @@ export interface AskZaynRouteResult {
   actions: ZaynCommandAction[];
 }
 
+export type ZaynCommandStage =
+  | "idle"
+  | "listening"
+  | "transcript_preview"
+  | "sending"
+  | "routing"
+  | "responding"
+  | "speaking"
+  | "complete"
+  | "error";
+
+export interface ZaynCommandLifecycle {
+  commandId: string;
+  source: "text_input" | "push_to_talk" | "wake" | "follow_up";
+  transcriptPreview: string;
+  transcriptLength: number;
+  stage: ZaynCommandStage;
+  routeLabel?: string | null;
+  confidence?: AskZaynRouteResult["confidence"] | null;
+  actionId?: string | null;
+  responseText?: string | null;
+  speakText?: string | null;
+  speechStatus?: "off" | "queued" | "speaking" | "complete" | "error" | null;
+  error?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+}
+
 export function isExecutableAction(action: ZaynCommandAction): boolean {
   return action.canExecute && (action.status === "ready" || action.status === "needs_confirmation");
 }
