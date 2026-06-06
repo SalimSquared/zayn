@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useMemo } from "react";
 import type { StudySessionState, StudyQuestion, StudyDifficulty } from "./studyModeTypes";
 
 const INITIAL_STATE: StudySessionState = {
@@ -123,7 +123,7 @@ export function useStudyMode() {
 
   const currentQuestion = state.questions[state.currentQuestionIndex] || null;
 
-  return {
+  return useMemo(() => ({
     state,
     currentQuestion,
     startQuiz,
@@ -132,5 +132,5 @@ export function useStudyMode() {
     repeatQuestion,
     answerQuestion,
     setDifficulty: changeDifficulty,
-  };
+  }), [state, currentQuestion, startQuiz, stopQuiz, nextQuestion, repeatQuestion, answerQuestion, changeDifficulty]);
 }

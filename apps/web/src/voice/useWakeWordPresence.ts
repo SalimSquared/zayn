@@ -414,7 +414,7 @@ export function useWakeWordPresence(
     };
   }, [enabled, mode, startWakeListening, stopWakeListening]);
 
-  return {
+  return useMemo(() => ({
     state,
     setState: (s: VoicePresenceState) => {
        if (s === "wake_listening") lastDetectionTimeRef.current = 0; // Clear cooldown on reset
@@ -447,5 +447,27 @@ export function useWakeWordPresence(
         console.warn("Current wake provider does not support manual triggering.");
       }
     }
-  };
+  }), [
+    state,
+    backgroundWakeStatus,
+    diagnostics,
+    setupStatus,
+    mode,
+    lastGreeting,
+    lastResultContext,
+    commandCapture.audioBlob,
+    commandCapture.mimeType,
+    events,
+    speech,
+    conversation,
+    startWakeListening,
+    stopWakeListening,
+    resetToListening,
+    pauseConversation,
+    resumeConversation,
+    endConversation,
+    stopCurrentSpeech,
+    speakActionResult,
+    provider,
+  ]);
 }

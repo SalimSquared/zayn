@@ -221,7 +221,11 @@ export function useConversationMode(settings: LocalSettings | null) {
   }, [updateLatestTurn, updateState]);
 
   const updateStudySession = useCallback((studySession: StudySessionState | null) => {
-    setSession((current) => current ? { ...current, studySession, updatedAt: new Date().toISOString() } : current);
+    setSession((current) => {
+       if (!current) return current;
+       if (JSON.stringify(current.studySession) === JSON.stringify(studySession)) return current;
+       return { ...current, studySession, updatedAt: new Date().toISOString() };
+    });
   }, []);
 
   const detectExitCommand = useCallback((input: string): ConversationExitCommand => {
@@ -313,7 +317,10 @@ export function useConversationMode(settings: LocalSettings | null) {
     };
   }, [maxTurns, session]);
 
-  return {
+  const buildMemory = useCallback(() => buildConversationMemory(session), [session]);
+  const buildContextPack = useCallback(() => buildContextPackForRouting(session), [session]);
+
+  return useMemo(() => ({
     session,
     summary,
     mode,
@@ -333,7 +340,29 @@ export function useConversationMode(settings: LocalSettings | null) {
     detectControlCommand,
     shouldKeepListening,
     buildConversationContextForNextTurn,
-    buildConversationMemory: () => buildConversationMemory(session),
-    buildContextPackForRouting: () => buildContextPackForRouting(session),
-  };
+    buildConversationMemory: buildMemory,
+    buildContextPackForRouting: buildContextPack,
+  }), [
+    session,
+    summary,
+    mode,
+    maxTurns,
+    startSession,
+    endSession,
+    pauseSession,
+    resumeSession,
+    updateState,
+    registerTurnStart,
+    registerTranscript,
+    registerReviewedTranscript,
+    registerActionStart,
+    registerActionResult,
+    updateStudySession,
+    detectExitCommand,
+    detectControlCommand,
+    shouldKeepListening,
+    buildConversationContextForNextTurn,
+    buildMemory,
+    buildContextPack,
+  ]);
 }

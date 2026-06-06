@@ -331,23 +331,28 @@ export function useZaynCommandController({
         onEvent?.("voice.action.succeeded", "Opened Home", { level: "success" });
       } else if (action.id === "nav.reader" || action.id === "document.import_pdf_prompt") {
         navigateToSurface("reader");
+        onNavigateHomeFromCompanion?.();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Reader." });
         onEvent?.("voice.action.succeeded", "Opened Reader", { level: "success" });
       } else if (action.id === "document.import_text_prompt") {
         navigateToSurface("reader");
+        onNavigateHomeFromCompanion?.();
         openTextImport();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened the text import flow." });
         onEvent?.("voice.action.succeeded", "Opened text import", { level: "success" });
       } else if (action.id === "nav.projects" || action.id === "project.open" || action.id === "project.open_active_chat") {
         navigateToSurface("projects");
+        onNavigateHomeFromCompanion?.();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Projects." });
         onEvent?.("voice.action.succeeded", "Opened Projects", { level: "success" });
       } else if (action.id === "nav.notes" || action.id === "notes.open") {
         navigateToSurface("notes");
+        onNavigateHomeFromCompanion?.();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Notes." });
         onEvent?.("voice.action.succeeded", "Opened Notes", { level: "success" });
       } else if (action.id === "nav.tasks" || action.id === "task.list" || action.id === "task.show_today" || action.id === "task.show_overdue") {
         navigateToSurface("tasks");
+        onNavigateHomeFromCompanion?.();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Tasks." });
         onEvent?.("voice.action.succeeded", "Opened Tasks", { level: "success" });
       } else if (action.id === "nav.settings" || action.id.startsWith("settings.")) {
@@ -1057,9 +1062,22 @@ export function useZaynCommandController({
     onPrepareKnowledgeCapture,
     sourceLabel,
     updateAction,
+    onEvent,
+    onActionResult,
+    setCompanionOpen,
+    activePlan,
+    onPlanCreated,
+    onPlanUpdated,
+    onPlanCompleted,
+    setCompanionExpanded,
+    clearConversation,
+    onPauseWake,
+    onResumeWake,
+    onSleep,
+    playback,
   ]);
 
-  const submitCommand = useCallback((command: string, options: {
+  const submitCommand = useCallback((command: string, options: { 
     autoExecute?: boolean;
     sourceLabel?: ZaynCommandControllerOptions["sourceLabel"];
     submissionMode?: "manual" | "hands_free_read_only_auto";
@@ -1070,57 +1088,62 @@ export function useZaynCommandController({
     isRoutingRef.current = true;
     try {
       lastCommandRef.current = trimmed;
-    const effectiveSourceLabel = options.sourceLabel ?? sourceLabel;
-    lastSourceLabelRef.current = effectiveSourceLabel;
-    
-    onEvent?.("voice.command.submitted", `Sent command: "${trimmed.slice(0, 30)}${trimmed.length > 30 ? "..." : ""}"`, {
-      source: effectiveSourceLabel.startsWith("voice") ? "wake" : "typed"
-    });
-    
-    onEvent?.("voice.intent.understanding", "Understanding command...");
-
-    const routed = routeAskZayn({
-      command: trimmed,
-      context: buildContextSnapshot(),
-    });
-
-    onEvent?.("voice.action.planning", `Found ${routed.actions.length} possible action${routed.actions.length === 1 ? "" : "s"}`);
-
-    routed.actions = routed.actions.map((item) => {
-      const sourcedAction = {
-        ...item,
-        payload: {
-          ...item.payload,
-          inputSource: effectiveSourceLabel,
-        },
-      };
-      const plan = createActionPlan(sourcedAction, trimmed, effectiveSourceLabel);
-      rememberPlan(plan);
-      const plannedAction = applyPlanToAction(sourcedAction, plan);
-      persistHistoryRecord(createHistoryRecordFromPlan(plan, plannedAction, historyStatusForPlan(plan)));
-      return plannedAction;
-    });
-    setResult(routed);
-    const isHandsFreeAuto = options.submissionMode === "hands_free_read_only_auto";
-    const autoAction = routed.actions.find((action) => isHandsFreeAuto
-      ? isActionHandsFreeReadOnlyEligible(action)
-      : isAutoAction(action, actionPermissions));
-    
-    const needsConfirmation = routed.actions.some(a => a.status === "needs_confirmation");
-    if (needsConfirmation) {
-      onEvent?.("voice.confirmation.required", "I need your confirmation first", { level: "warning" });
-    }
-
-    if (isHandsFreeAuto && !autoAction) {
-      onEvent?.("voice.confirmation.required", "Review required before continuing", {
-        level: "warning",
-        detail: "Hands-free mode only auto-runs clearly read-only actions.",
+      const effectiveSourceLabel = options.sourceLabel ?? sourceLabel;
+      lastSourceLabelRef.current = effectiveSourceLabel;
+      
+      onEvent?.("voice.command.submitted", `Sent command: "${trimmed.slice(0, 30)}${trimmed.length > 30 ? "..." : ""}"`, {
+        source: effectiveSourceLabel.startsWith("voice") ? "wake" : "typed"
       });
-    }
+      
+      onEvent?.("voice.intent.understanding", "Understanding command...");
 
-    if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
-      window.setTimeout(() => void executeAction(autoAction), 0);
-    }
+      const context = buildContextSnapshot();
+      const routed = routeAskZayn({
+        command: trimmed,
+        context,
+      });
+
+      onEvent?.("voice.action.planning", `Found ${routed.actions.length} possible action${routed.actions.length === 1 ? "" : "s"}`);
+
+      routed.actions = routed.actions.map((item) => {
+        const sourcedAction = {
+          ...item,
+          payload: {
+            ...item.payload,
+            inputSource: effectiveSourceLabel,
+          },
+        };
+        const plan = createActionPlan(sourcedAction, trimmed, effectiveSourceLabel);
+        rememberPlan(plan);
+        const plannedAction = applyPlanToAction(sourcedAction, plan);
+        persistHistoryRecord(createHistoryRecordFromPlan(plan, plannedAction, historyStatusForPlan(plan)));
+        return plannedAction;
+      });
+      
+      setResult(routed);
+      
+      const autoAction = routed.actions.find((action) => 
+        options.submissionMode === "hands_free_read_only_auto"
+          ? isActionHandsFreeReadOnlyEligible(action)
+          : isAutoAction(action, actionPermissions)
+      );
+
+      const needsConfirmation = routed.actions.some(a => a.status === "needs_confirmation");
+      if (needsConfirmation) {
+        onEvent?.("voice.confirmation.required", "I need your confirmation first", { level: "warning" });
+      }
+
+      if (options.submissionMode === "hands_free_read_only_auto" && !autoAction) {
+        onEvent?.("voice.confirmation.required", "Review required before continuing", {
+          level: "warning",
+          detail: "Hands-free mode only auto-runs clearly read-only actions.",
+        });
+      }
+
+      if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
+        window.setTimeout(() => void executeAction(autoAction), 0);
+      }
+      
       return routed;
     } finally {
       isRoutingRef.current = false;

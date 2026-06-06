@@ -81,7 +81,7 @@ export function CompanionShell({
   // Sync study state to conversation session
   useEffect(() => {
     wakePresence.conversation.updateStudySession(studyMode.state.isActive ? studyMode.state : null);
-  }, [studyMode.state, wakePresence.conversation]);
+  }, [studyMode.state, wakePresence.conversation.updateStudySession]);
 
   // Auto-expand on wake
   useEffect(() => {
@@ -89,6 +89,17 @@ export function CompanionShell({
       setIsOpen(true);
     }
   }, [wakePresence.state]);
+
+  const endConversationFromVoice = useCallback((reason: "user_said_stop" | "user_said_sleep", phrase?: string) => {
+    wakePresence.endConversation(reason);
+    if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+      wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
+    }
+    setWakeStatusMessage(phrase || "Conversation ended");
+    if (studyMode.state.isActive) {
+      studyMode.stopQuiz();
+    }
+  }, [wakePresence.endConversation, wakePresence.speech, settings?.voice_presence?.spoken_acknowledgements_enabled, studyMode.state.isActive, studyMode.stopQuiz]);
 
   // Listen for background wake controls from Tauri tray menu
   useEffect(() => {
@@ -111,7 +122,7 @@ export function CompanionShell({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [wakePresence]);
+  }, [wakePresence.pauseConversation, wakePresence.resumeConversation, endConversationFromVoice]);
 
   // Handle spoken study feedback
   useEffect(() => {
@@ -156,18 +167,7 @@ export function CompanionShell({
     };
   }
 
-  function endConversationFromVoice(reason: "user_said_stop" | "user_said_sleep", phrase?: string) {
-    wakePresence.endConversation(reason);
-    if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
-      wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
-    }
-    setWakeStatusMessage(phrase || "Conversation ended");
-    if (studyMode.state.isActive) {
-      studyMode.stopQuiz();
-    }
-  }
-
-  function handleConversationControl(input: string): string | null {
+  const handleConversationControl = useCallback((input: string): string | null => {
     const control = wakePresence.conversation.detectControlCommand(input);
     if (!control.matched) return input;
 
@@ -207,7 +207,7 @@ export function CompanionShell({
     }
 
     return input;
-  }
+  }, [wakePresence.conversation, wakePresence.events, endConversationFromVoice, wakePresence.pauseConversation, settings?.voice_presence?.spoken_acknowledgements_enabled, wakePresence.speech, wakePresence.resumeConversation, wakePresence.stopCurrentSpeech]);
 
   // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
@@ -297,7 +297,7 @@ export function CompanionShell({
     });
 
     return () => { cancelled = true; };
-  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode]);
+  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode, wakePresence.conversation, wakePresence.setState, wakePresence.resetToListening]);
 
   const handleEvent = useCallback((type: string, label: string, options?: any) => {
     wakePresence.events.appendEvent(type as any, label, options);
@@ -427,11 +427,11 @@ export function CompanionShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  function submitCommand(
+  const submitCommand = useCallback((
     nextCommand?: string,
     sourceLabel: "typed_companion" | "voice_companion" = "typed_companion",
     submissionMode: "manual" | "hands_free_read_only_auto" = "manual",
-  ) {
+  ) => {
     let commandToSubmit = nextCommand ?? command;
     if (!commandToSubmit.trim()) return;
     
@@ -467,7 +467,7 @@ export function CompanionShell({
     setCommand(commandToSubmit);
     commandController.submitCommand(commandToSubmit, { sourceLabel, submissionMode });
     setCommand("");
-  }
+  }, [command, studyMode, handleConversationControl, wakePresence.conversation, settings?.voice_presence?.conversation_mode?.enabled, activeSurface, contextSnapshot, wakePresence.lastResultContext, commandController]);
 
   function helperCopy(): string {
     if (activeSurface === "reader") {
