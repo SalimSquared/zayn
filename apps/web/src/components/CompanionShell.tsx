@@ -81,6 +81,13 @@ export function CompanionShell({
     wakePresence.conversation.updateStudySession(studyMode.state.isActive ? studyMode.state : null);
   }, [studyMode.state, wakePresence.conversation]);
 
+  // Auto-expand on wake
+  useEffect(() => {
+    if (wakePresence.state === "wake_detected") {
+      setIsOpen(true);
+    }
+  }, [wakePresence.state]);
+
   // Listen for background wake controls from Tauri tray menu
   useEffect(() => {
     let unlisten: (() => void) | null = null;

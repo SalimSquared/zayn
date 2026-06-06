@@ -54,6 +54,9 @@ import {
   resetOpenWakeWordCalibration,
   stopOpenWakeWordProvider,
   setGlobalWakeEnabled,
+  enableStartAtLogin,
+  disableStartAtLogin,
+  isStartAtLoginEnabled,
 } from "../api/client";
 import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
@@ -208,6 +211,13 @@ export function AppSettingsModal({
   const [testExportResult, setTestExportResult] = useState<string | null>(null);
   const [obsidianCleanupResult, setObsidianCleanupResult] = useState<string | null>(null);
   const [ttsStatus, setTtsStatus] = useState<TtsStatusResponse | null>(null);
+  const [autostartEnabled, setAutostartEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      isStartAtLoginEnabled().then(setAutostartEnabled).catch(console.error);
+    }
+  }, [isOpen]);
   const [voiceInputStatus, setVoiceInputStatus] =
     useState<VoiceStatusResponse | null>(null);
   const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
@@ -1059,7 +1069,11 @@ export function AppSettingsModal({
                               pause_when_speaking: true,
                               keep_app_alive_in_menu_bar: false,
                               show_menu_bar_status: true,
-                              start_at_login: false,
+                              start_at_login: {
+                                enabled: false,
+                                launch_mode: "menu_bar_only",
+                                requires_explicit_global_wake_for_listening: true
+                              },
                               no_command_buffering: true
                             },
                             conversation_mode: {
@@ -1553,7 +1567,11 @@ export function AppSettingsModal({
                               pause_when_speaking: true,
                               keep_app_alive_in_menu_bar: false,
                               show_menu_bar_status: true,
-                              start_at_login: false,
+                              start_at_login: {
+                                enabled: false,
+                                launch_mode: "menu_bar_only",
+                                requires_explicit_global_wake_for_listening: true
+                              },
                               no_command_buffering: true
                             },
                           };
@@ -1820,7 +1838,7 @@ export function AppSettingsModal({
                 </label>
 
                 <div className="settings-section-divider" />
-                <strong>Global Wake / Menu Bar (GW-5)</strong>
+                <strong>Global Wake / Menu Bar (GW-7)</strong>
                 
                 {settings.voice_presence?.global_wake?.enabled && (
                   <div className="settings-status-box" style={{ marginBottom: "1rem" }}>
@@ -1917,6 +1935,83 @@ export function AppSettingsModal({
                 </label>
                 <div className="settings-hint" style={{ fontSize: "11px", color: "var(--text-dim)", marginTop: "4px" }}>
                   <strong>Privacy:</strong> Wake detection stays 100% local. Zayn does not record your command until the app is visible. No command buffering.
+                </div>
+
+                <div className="settings-section-divider" />
+                <strong>Start Zayn at Login</strong>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={settings.voice_presence?.global_wake?.start_at_login?.enabled ?? false}
+                    onChange={(e) => {
+                      const vp = settings.voice_presence || {} as any;
+                      const gw = vp.global_wake || {} as any;
+                      const enabled = e.target.checked;
+                      setSettings({
+                        ...settings,
+                        voice_presence: {
+                          ...vp,
+                          global_wake: {
+                            ...gw,
+                            start_at_login: {
+                              ...(gw.start_at_login || {} as any),
+                              enabled,
+                            },
+                          },
+                        },
+                      });
+                      if (enabled) {
+                        const mode = gw.start_at_login?.launch_mode || "menu_bar_only";
+                        enableStartAtLogin(mode).catch(console.error);
+                      } else {
+                        disableStartAtLogin().catch(console.error);
+                      }
+                    }}
+                  />
+                  <span>Start Zayn automatically after login</span>
+                </label>
+                {autostartEnabled !== null && (
+                  <div className="status-item compact" style={{ paddingLeft: "26px", marginBottom: "8px" }}>
+                    <span className="status-label">OS Status:</span>
+                    <span className="status-value">{autostartEnabled ? "Registered" : "Not registered"}</span>
+                  </div>
+                )}
+                <div className="settings-grid">
+                  <label className="settings-field">
+                    <span className="field-label">Launch Mode</span>
+                    <select
+                      className="field"
+                      value={settings.voice_presence?.global_wake?.start_at_login?.launch_mode || "menu_bar_only"}
+                      onChange={(e) => {
+                        const vp = settings.voice_presence || {} as any;
+                        const gw = vp.global_wake || {} as any;
+                        const newMode = e.target.value as any;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            global_wake: {
+                              ...gw,
+                              start_at_login: {
+                                ...(gw.start_at_login || {} as any),
+                                launch_mode: newMode,
+                              },
+                            },
+                          },
+                        });
+                        // Re-register with new args if enabled
+                        if (gw.start_at_login?.enabled) {
+                          enableStartAtLogin(newMode).catch(console.error);
+                        }
+                      }}
+                    >
+                      <option value="menu_bar_only">Menu bar only (Hidden window)</option>
+                      <option value="restore_window">Restore workspace window</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="settings-hint" style={{ fontSize: "11px", color: "var(--text-dim)", marginTop: "4px" }}>
+                  Starts Zayn in the menu bar after login. It does not record commands. Background wake only runs if you separately enable it above.
                 </div>
 
                 <div className="settings-section-divider" />

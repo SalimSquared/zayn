@@ -1498,7 +1498,11 @@ export interface LocalSettings {
       pause_when_speaking: boolean;
       keep_app_alive_in_menu_bar: boolean;
       show_menu_bar_status: boolean;
-      start_at_login: boolean;
+      start_at_login: {
+        enabled: boolean;
+        launch_mode: "menu_bar_only" | "restore_window";
+        requires_explicit_global_wake_for_listening: boolean;
+      };
       no_command_buffering: boolean;
     };
     conversation_mode?: {

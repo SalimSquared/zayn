@@ -117,6 +117,11 @@ import type {
   ZaynProject,
 } from "../types";
 import { invoke } from "@tauri-apps/api/core";
+import { 
+  enable as enableAutostart, 
+  disable as disableAutostart, 
+  isEnabled as isAutostartEnabled 
+} from "@tauri-apps/plugin-autostart";
 
 const API_BASE = "http://127.0.0.1:8765";
 
@@ -141,6 +146,33 @@ export async function setGlobalWakeEnabled(enabled: boolean): Promise<void> {
     await invoke("set_global_wake_enabled", { enabled });
   } catch (err) {
     console.error("Failed to set global wake enabled", err);
+  }
+}
+
+export async function enableStartAtLogin(_mode: "menu_bar_only" | "restore_window" = "menu_bar_only"): Promise<void> {
+  try {
+    // Note: Tauri v2 autostart plugin JS API doesn't support args yet.
+    // We handle hidden launch via settings check in Rust setup if possible.
+    await enableAutostart();
+  } catch (err) {
+    console.error("Failed to enable start at login", err);
+  }
+}
+
+export async function disableStartAtLogin(): Promise<void> {
+  try {
+    await disableAutostart();
+  } catch (err) {
+    console.error("Failed to disable start at login", err);
+  }
+}
+
+export async function isStartAtLoginEnabled(): Promise<boolean> {
+  try {
+    return await isAutostartEnabled();
+  } catch (err) {
+    console.error("Failed to check start at login status", err);
+    return false;
   }
 }
 

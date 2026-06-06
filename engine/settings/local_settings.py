@@ -130,7 +130,11 @@ DEFAULT_SETTINGS = {
             "pause_when_speaking": True,
             "keep_app_alive_in_menu_bar": False,
             "show_menu_bar_status": True,
-            "start_at_login": False,
+            "start_at_login": {
+                "enabled": False,
+                "launch_mode": "menu_bar_only",
+                "requires_explicit_global_wake_for_listening": True
+            },
             "no_command_buffering": True
         },
         "conversation_mode": {
@@ -229,18 +233,9 @@ def get_settings() -> Dict[str, Any]:
                     isinstance(v, dict)
                     and isinstance(active[section].get(k), dict)
                 ):
-                    if section == "voice_presence" and k == "global_wake":
-                        v["start_at_login"] = False
-                        v["no_command_buffering"] = True
                     active[section][k].update(v)
                 elif k in active[section]:
-                    if section == "voice_presence" and k == "global_wake":
-                        if isinstance(v, dict):
-                            v["start_at_login"] = False
-                            v["no_command_buffering"] = True
-                        active[section][k] = v
-                    else:
-                        active[section][k] = v
+                    active[section][k] = v
                     
     # 2. Environment variables override file settings
     env_overrides = {
@@ -403,17 +398,14 @@ def get_settings() -> Dict[str, Any]:
             continue
         for k, v in overrides.items():
             if v is not None:
-                if section == "voice_presence.global_wake" and k == "no_command_buffering":
-                    active[section][k] = True
-                elif section == "voice_presence.global_wake" and k == "start_at_login":
-                    active[section][k] = False
-                elif (
+                if (
                     (section == "personal_context" and k == "enabled")
                     or (section == "mistral_ocr" and k == "enabled")
                     or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
                     or (section == "voice_input" and k in {"openai_transcription_prompt_enabled", "voice_transcription_store_audio", "voice_transcription_show_provider_badge"})
                     or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled"})
                     or (section == "voice_presence.global_wake" and k in {"enabled", "pause_when_speaking", "keep_app_alive_in_menu_bar", "show_menu_bar_status"})
+                    or (section == "voice_presence.global_wake.start_at_login" and k == "enabled")
                     or section == "apple_integrations"
                 ):
                     active[section][k] = v.strip().lower() not in {"0", "false", "no", "off"}
@@ -426,6 +418,28 @@ def get_settings() -> Dict[str, Any]:
                     active[section][k] = v
 
     voice_presence = active.get("voice_presence", {})
+
+    # GW-2/3/4/5/7 safety locks
+    global_wake = voice_presence.setdefault("global_wake", {})
+    global_wake["no_command_buffering"] = True
+    
+    # Migrate bool start_at_login to dict if needed
+    start_at_login_raw = global_wake.get("start_at_login")
+    if isinstance(start_at_login_raw, bool):
+        global_wake["start_at_login"] = {
+            "enabled": start_at_login_raw,
+            "launch_mode": "menu_bar_only"
+        }
+    
+    start_at_login = global_wake.setdefault("start_at_login", {})
+    if not isinstance(start_at_login, dict):
+        start_at_login = {"enabled": False, "launch_mode": "menu_bar_only"}
+        global_wake["start_at_login"] = start_at_login
+        
+    start_at_login["requires_explicit_global_wake_for_listening"] = True
+    if start_at_login.get("launch_mode") not in {"menu_bar_only", "restore_window"}:
+        start_at_login["launch_mode"] = "menu_bar_only"
+
     # Conversation safety locks: CM-1 adds session behavior, not permission bypass.
     voice_presence["transcript_preview_required"] = True
     conversation = voice_presence.setdefault("conversation_mode", {})

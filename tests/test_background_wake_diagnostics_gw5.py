@@ -16,7 +16,7 @@ def test_global_wake_defaults():
     assert global_wake["pause_when_speaking"] is True
     assert global_wake["keep_app_alive_in_menu_bar"] is False
     assert global_wake["show_menu_bar_status"] is True
-    assert global_wake["start_at_login"] is False
+    assert global_wake["start_at_login"]["enabled"] is False
     assert global_wake["no_command_buffering"] is True
     print("test_global_wake_defaults passed")
 
@@ -37,7 +37,11 @@ def test_global_wake_validation():
                         "pause_when_speaking": False,
                         "keep_app_alive_in_menu_bar": True,
                         "show_menu_bar_status": False,
-                        "start_at_login": True,
+                        "start_at_login": {
+                            "enabled": True,
+                            "launch_mode": "restore_window",
+                            "requires_explicit_global_wake_for_listening": False
+                        },
                         "no_command_buffering": False
                     }
                 }
@@ -50,7 +54,7 @@ def test_global_wake_validation():
             assert global_wake["keep_app_alive_in_menu_bar"] is True
             assert global_wake["show_menu_bar_status"] is False
             # start_at_login and no_command_buffering should be forced by the code
-            assert global_wake["start_at_login"] is False
+            assert global_wake["start_at_login"]["requires_explicit_global_wake_for_listening"] is True
             assert global_wake["no_command_buffering"] is True
             print("test_global_wake_validation passed")
         finally:

@@ -45,6 +45,7 @@ fn set_global_wake_enabled(state: tauri::State<'_, GlobalWakeState>, enabled: bo
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .manage(backend::BackendManager::default())
         .manage(GlobalWakeState::default())
         .invoke_handler(tauri::generate_handler![
@@ -117,14 +118,20 @@ fn main() {
                     }
                 });
 
-            // Use window icon if available, fallback to none (OS will use default app icon)
-            let tray = if let Some(icon) = app.default_window_icon() {
+            let _tray = if let Some(icon) = app.default_window_icon() {
                 tray_builder.icon(icon.clone()).build(app)?
             } else {
                 tray_builder.build(app)?
             };
 
-            let _ = tray;
+            // Handle --hidden flag for start-at-login
+            let args: Vec<String> = std::env::args().collect();
+            if args.iter().any(|arg| arg == "--hidden") {
+                println!("[Zayn] Starting hidden in menu bar...");
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
 
             Ok(())
         })
