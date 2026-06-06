@@ -58,6 +58,7 @@ export function CompanionShell({
   assistantStatus,
   workspaceOpen,
   settings,
+  wakeStatus,
   wakePresence,
   studyMode,
   navigateToSurface,

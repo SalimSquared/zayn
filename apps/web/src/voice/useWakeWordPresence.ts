@@ -80,6 +80,8 @@ export function useWakeWordPresence(
       providerReady: setupStatus.isReady,
       micLabel: settings?.voice_presence?.preferred_input_device_label,
       activeModel: wakePhrase,
+      activeModelLabel: wakeStatus?.openwakeword?.model_label || settings?.voice_presence?.openwakeword?.model_label,
+      activeModelType: wakeStatus?.openwakeword?.model_type,
       pollingActive: state !== "off" && state !== "error" && state !== "unavailable",
       workerRunning: !!wakeStatus?.openwakeword?.ready,
     }));

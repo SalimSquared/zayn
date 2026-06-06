@@ -1861,11 +1861,11 @@ export function AppSettingsModal({
                        <div style={{ fontSize: "10px", color: "var(--gold-soft)", fontWeight: 600, marginBottom: "4px", textTransform: "uppercase" }}>Reliability & Diagnostics</div>
                        <div className="status-item compact">
                          <span className="status-label">Active Model:</span>
-                         <span className="status-value">{wakePresence?.diagnostics.activeModel || "None"}</span>
+                         <span className="status-value">{wakePresence?.diagnostics.activeModelLabel || "None"}</span>
                        </div>
                        <div className="status-item compact">
                          <span className="status-label">Model Type:</span>
-                         <span className="status-value">{wakeStatus?.openwakeword?.model_type === "hey_zayn" ? "Real Hey Zayn" : wakeStatus?.openwakeword?.model_type === "prototype" ? "Prototype" : "Custom/Jarvis"}</span>
+                         <span className="status-value">{wakePresence?.diagnostics.activeModelType === "hey_zayn" ? "Real Hey Zayn" : wakePresence?.diagnostics.activeModelType === "prototype" ? "Prototype" : "Custom/Jarvis"}</span>
                        </div>
                        <div className="status-item compact">
                          <span className="status-label">Last Wake:</span>

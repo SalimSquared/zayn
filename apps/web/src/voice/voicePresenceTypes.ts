@@ -28,6 +28,8 @@ export interface BackgroundWakeDiagnostics {
   providerReady: boolean;
   micLabel?: string;
   activeModel?: string;
+  activeModelLabel?: string;
+  activeModelType?: string;
   lastWakeAt?: string;
   lastIgnoredReason?: WakeIgnoredReason;
   duplicateSuppressionCount: number;

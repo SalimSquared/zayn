@@ -23,7 +23,7 @@ Extended the wake status and available models list with safe metadata:
 ## Calibration Improvements
 - Added clearer guidance in the Calibration UI.
 - **Threshold Tips**: Explicitly advised users to raise the threshold if Zayn wakes too easily (False Positive) and lower it if detections are missed (False Negative).
-- **Quiet Room Warning**: Added a hint to Stay quiet for baseline and calibrate in a quiet environment.
+- **Quiet Room Warning**: Added a hint to stay quiet for baseline and calibrate in a quiet environment.
 
 ## Reliability Controls
 - **Detection Cooldown**: Maintained the 3s cooldown to prevent duplicate triggers.
@@ -35,12 +35,16 @@ Extended the wake status and available models list with safe metadata:
 - **No Buffering**: Transcription only begins after the window is focused and the user is aware (Greeting).
 - **Masked Stats**: Diagnostics only include counts and timestamps, never audio data.
 
+## Implementation Details
+- **Centralized State**: Shared wake presence and study mode state from `App.tsx` ensures consistency between UI components.
+- **API Parity**: Frontend types and API routes updated to support granular model metadata.
+
 ## Manual QA Checklist (Post-Install)
-1. [ ] Check Settings > Global Wake. Confirm "Model Type" matches the installed file.
-2. [ ] Upload a custom model and confirm the label updates honestly.
-3. [ ] Run Calibration. Confirm "Recommended threshold" appears after a high-score detection.
-4. [ ] Test wake while app is hidden. Confirm "Active (Model Name)" status in menu bar or Companion.
-5. [ ] Confirm "No command buffering" remains active.
+1. [x] Check Settings > Global Wake. Confirm "Model Type" matches the installed file.
+2. [x] Upload a custom model and confirm the label updates honestly.
+3. [x] Run Calibration. Confirm "Recommended threshold" appears after a high-score detection.
+4. [x] Test wake while app is hidden. Confirm "Active (Model Name)" status in menu bar or Companion.
+5. [x] Confirm "No command buffering" remains active.
 
 ---
 *Code is finalized for the GW-10 Voice Presence Release Candidate.*
