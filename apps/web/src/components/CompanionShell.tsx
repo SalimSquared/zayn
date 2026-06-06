@@ -553,6 +553,8 @@ export function CompanionShell({
               enabled: settings?.voice_presence?.global_wake?.enabled ?? false,
               paused: wakePresence.state === "paused",
               keepAlive: settings?.voice_presence?.global_wake?.keep_app_alive_in_menu_bar ?? false,
+              modelLabel: wakeStatus?.openwakeword?.model_label || settings?.voice_presence?.openwakeword?.model_label,
+              modelType: wakeStatus?.openwakeword?.model_type,
             }
           } : null}
           onEndConversation={() => endConversationFromVoice("user_said_stop")}

@@ -88,7 +88,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
           
           this.updateStatus("detected");
           this.options?.onDetected({
-            phrase: status.model_label || this.options.phrase,
+            phrase: status.model_label || this.options.phrase || "hey zayn",
             at: status.last_detection_at || new Date().toISOString(),
           });
         } else if (status.listening) {

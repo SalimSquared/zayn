@@ -1389,6 +1389,7 @@ export interface WakeStatusResponse {
     model_configured: boolean;
     runtime_models_configured: boolean;
     model_label: string;
+    model_type: string;
     threshold: number;
     listening: boolean;
     last_detection_at: string;
@@ -1403,6 +1404,8 @@ export interface WakeStatusResponse {
   };
   available_models: Array<{
     filename: string;
+    label: string;
+    model_type: string;
     size_bytes: number;
     updated_at: number;
   }>;

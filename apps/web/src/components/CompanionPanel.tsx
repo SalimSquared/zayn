@@ -37,6 +37,8 @@ interface CompanionPanelProps {
       enabled: boolean;
       paused: boolean;
       keepAlive: boolean;
+      modelLabel?: string;
+      modelType?: string;
     };
   } | null;
   handsFreeReview?: {
@@ -173,7 +175,7 @@ export function CompanionPanel({
                   <span className="memory-label">Background</span>
                   <span className={`memory-value ${conversation.globalWake.enabled ? "text-success" : ""}`}>
                     {conversation.globalWake.enabled 
-                      ? (conversation.globalWake.paused ? "Paused" : "Active · No buffering")
+                      ? (conversation.globalWake.paused ? "Paused" : `Active (${conversation.globalWake.modelLabel || "Local"})`)
                       : "Off"}
                   </span>
                 </div>

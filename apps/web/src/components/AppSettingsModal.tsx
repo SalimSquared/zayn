@@ -1343,12 +1343,15 @@ export function AppSettingsModal({
                                     Detections: <strong>{wakeStatus.openwakeword.detection_count}</strong>.
                                     {wakeStatus.openwakeword.max_score > 0.3 && (
                                       <div style={{ color: "var(--gold-soft)", marginTop: "4px" }}>
-                                        💡 Recommended threshold: <strong>{(wakeStatus.openwakeword.max_score * 0.7).toFixed(2)}</strong>
+                                        💡 Recommended threshold: <strong>{(wakeStatus.openwakeword.max_score * 0.7).toFixed(2)}</strong>.
+                                        <small style={{ display: "block", color: "var(--text-dim)", fontSize: "10px", marginTop: "2px" }}>
+                                          Raise threshold if Zayn wakes too easily. Lower if he misses your phrase.
+                                        </small>
                                       </div>
                                     )}
                                   </>
                                 ) : (
-                                  <>Stay quiet for baseline, then say your phrase clearly.</>
+                                  <>Stay quiet for baseline, then say your phrase clearly while in a quiet room.</>
                                 )}
                               </div>
                               <div style={{ marginTop: "1rem", display: "flex", gap: "0.5rem" }}>
@@ -1856,6 +1859,14 @@ export function AppSettingsModal({
                     
                     <div className="settings-diagnostics" style={{ marginTop: "8px", borderTop: "1px solid rgba(203, 169, 92, 0.1)", paddingTop: "8px" }}>
                        <div style={{ fontSize: "10px", color: "var(--gold-soft)", fontWeight: 600, marginBottom: "4px", textTransform: "uppercase" }}>Reliability & Diagnostics</div>
+                       <div className="status-item compact">
+                         <span className="status-label">Active Model:</span>
+                         <span className="status-value">{wakePresence?.diagnostics.activeModel || "None"}</span>
+                       </div>
+                       <div className="status-item compact">
+                         <span className="status-label">Model Type:</span>
+                         <span className="status-value">{wakeStatus?.openwakeword?.model_type === "hey_zayn" ? "Real Hey Zayn" : wakeStatus?.openwakeword?.model_type === "prototype" ? "Prototype" : "Custom/Jarvis"}</span>
+                       </div>
                        <div className="status-item compact">
                          <span className="status-label">Last Wake:</span>
                          <span className="status-value">{wakePresence?.diagnostics.lastWakeAt ? new Date(wakePresence.diagnostics.lastWakeAt).toLocaleTimeString() : "Never"}</span>

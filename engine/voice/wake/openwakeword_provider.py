@@ -50,6 +50,7 @@ class OpenWakeWordStatus:
     model_configured: bool
     runtime_models_configured: bool
     model_label: str
+    model_type: str
     threshold: float
     listening: bool
     last_detection_at: str
@@ -72,6 +73,7 @@ class OpenWakeWordStatus:
             "model_configured": self.model_configured,
             "runtime_models_configured": self.runtime_models_configured,
             "model_label": self.model_label,
+            "model_type": self.model_type,
             "threshold": self.threshold,
             "listening": self.listening,
             "last_detection_at": self.last_detection_at,
@@ -172,6 +174,18 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
     runtime_models = configured_runtime_models()
     
     model_label = str(config.get("model_label") or (model_path.stem if model_path else ""))
+    model_type = "none"
+    if model_path:
+        filename = model_path.name.lower()
+        if "hey_zayn" in filename:
+            model_type = "hey_zayn"
+        elif "prototype" in filename:
+            model_type = "prototype"
+        elif "hey_jarvis" in filename or "jarvis" in filename:
+            model_type = "hey_jarvis"
+        else:
+            model_type = "custom"
+
     threshold = _safe_threshold(config)
     cooldown_ms = int(config.get("cooldown_ms") or 2000)
 
@@ -185,6 +199,7 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_configured=bool(model_path),
             runtime_models_configured=len(runtime_models) == len(FEATURE_MODEL_FILENAMES),
             model_label=model_label,
+            model_type=model_type,
             threshold=threshold,
             listening=False,
             last_detection_at=_LAST_DETECTION_AT,
@@ -202,6 +217,7 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_configured=bool(model_path),
             runtime_models_configured=len(runtime_models) == len(FEATURE_MODEL_FILENAMES),
             model_label=model_label,
+            model_type=model_type,
             threshold=threshold,
             listening=False,
             last_detection_at=_LAST_DETECTION_AT,
@@ -223,6 +239,7 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_configured=bool(model_path),
             runtime_models_configured=False,
             model_label=model_label,
+            model_type=model_type,
             threshold=threshold,
             listening=False,
             last_detection_at=_LAST_DETECTION_AT,
@@ -240,6 +257,7 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
             model_configured=False,
             runtime_models_configured=True,
             model_label="",
+            model_type="none",
             threshold=threshold,
             listening=False,
             last_detection_at=_LAST_DETECTION_AT,
@@ -257,6 +275,7 @@ def get_status(config: dict[str, Any] | None = None) -> OpenWakeWordStatus:
         model_configured=True,
         runtime_models_configured=True,
         model_label=model_label,
+        model_type=model_type,
         threshold=threshold,
         listening=_WORKER_STATE == "listening",
         last_detection_at=_LAST_DETECTION_AT,

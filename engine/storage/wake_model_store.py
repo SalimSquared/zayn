@@ -75,8 +75,19 @@ def list_models(category: str = "general") -> list[dict]:
     models = []
     for p in target_dir.iterdir():
         if p.is_file() and p.suffix.lower() in {".ppn", ".onnx"}:
+            filename = p.name.lower()
+            model_type = "custom"
+            if "hey_zayn" in filename:
+                model_type = "hey_zayn"
+            elif "prototype" in filename:
+                model_type = "prototype"
+            elif "hey_jarvis" in filename or "jarvis" in filename:
+                model_type = "hey_jarvis"
+                
             models.append({
                 "filename": p.name,
+                "label": p.stem,
+                "model_type": model_type,
                 "size_bytes": p.stat().st_size,
                 "updated_at": p.stat().st_mtime,
                 "category": category
