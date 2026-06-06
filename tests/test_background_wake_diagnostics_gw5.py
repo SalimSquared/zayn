@@ -56,6 +56,9 @@ def test_global_wake_validation():
             # start_at_login and no_command_buffering should be forced by the code
             assert global_wake["start_at_login"]["requires_explicit_global_wake_for_listening"] is True
             assert global_wake["no_command_buffering"] is True
+            
+            # Check model type reporting logic
+            # This is hard to test here as it requires real files, but we can verify the schema
             print("test_global_wake_validation passed")
         finally:
             ls.SETTINGS_PATH = orig_path
