@@ -2595,8 +2595,17 @@ p {
   font-size: 12px;
 }
 
+.status-item.compact {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .status-label {
   color: var(--text-dim);
+}
+
+.status-item.compact .status-label {
+  color: var(--text-faint);
 }
 
 .status-value {

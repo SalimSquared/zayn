@@ -40,6 +40,7 @@ import {
   testDoclingSettings,
   testMistralOcrSettings,
   testKnowledgeWeavingSettings,
+  showMainWindow,
   cleanupGeneratedObsidian,
   testExportPath,
   updatePicovoiceKey,
@@ -58,6 +59,7 @@ import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
 import { getVoiceSetupStatus } from "../voice/voiceSetupStatus";
 import type { WakeStatusResponse, WakeAudioDevice } from "../types";
+import type { BackgroundWakeDiagnostics } from "../voice/voicePresenceTypes";
 
 interface AppSettingsModalProps {
   isOpen: boolean;
@@ -65,6 +67,11 @@ interface AppSettingsModalProps {
   onClose: () => void;
   latestTtsDiagnostic: TtsDiagnosticEntry | null;
   ttsDiagnosticsHistory: TtsDiagnosticEntry[];
+  wakePresence?: {
+    diagnostics: BackgroundWakeDiagnostics;
+    setupStatus: { isReady: boolean; steps: any[] };
+  };
+  onSimulateWake?: () => void;
 }
 
 type ModelOption = {
@@ -180,6 +187,8 @@ export function AppSettingsModal({
   onClose,
   latestTtsDiagnostic,
   ttsDiagnosticsHistory,
+  wakePresence,
+  onSimulateWake,
 }: AppSettingsModalProps) {
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -1811,7 +1820,7 @@ export function AppSettingsModal({
                 </label>
 
                 <div className="settings-section-divider" />
-                <strong>Global Wake / Menu Bar (GW-4)</strong>
+                <strong>Global Wake / Menu Bar (GW-5)</strong>
                 
                 {settings.voice_presence?.global_wake?.enabled && (
                   <div className="settings-status-box" style={{ marginBottom: "1rem" }}>
@@ -1826,6 +1835,41 @@ export function AppSettingsModal({
                         Zayn needs models and microphone permission to listen in the background.
                       </div>
                     )}
+                    
+                    <div className="settings-diagnostics" style={{ marginTop: "8px", borderTop: "1px solid rgba(203, 169, 92, 0.1)", paddingTop: "8px" }}>
+                       <div style={{ fontSize: "10px", color: "var(--gold-soft)", fontWeight: 600, marginBottom: "4px", textTransform: "uppercase" }}>Reliability & Diagnostics</div>
+                       <div className="status-item compact">
+                         <span className="status-label">Last Wake:</span>
+                         <span className="status-value">{wakePresence?.diagnostics.lastWakeAt ? new Date(wakePresence.diagnostics.lastWakeAt).toLocaleTimeString() : "Never"}</span>
+                       </div>
+                       <div className="status-item compact">
+                         <span className="status-label">Focus Attempts:</span>
+                         <span className="status-value">{wakePresence?.diagnostics.focusAttemptCount ?? 0}</span>
+                       </div>
+                       <div className="status-item compact">
+                         <span className="status-label">Suppressions:</span>
+                         <span className="status-value">{wakePresence?.diagnostics.duplicateSuppressionCount ?? 0}</span>
+                       </div>
+                       {wakePresence?.diagnostics.lastIgnoredReason && (
+                         <div className="status-item compact">
+                           <span className="status-label">Last Ignored:</span>
+                           <span className="status-value text-warning">{wakePresence.diagnostics.lastIgnoredReason.replace(/_/g, " ")}</span>
+                         </div>
+                       )}
+                       <div style={{ marginTop: "8px" }}>
+                         <button 
+                           type="button" 
+                           className="btn btn-xs btn-ghost"
+                           onClick={() => {
+                             if (onSimulateWake) onSimulateWake();
+                             else showMainWindow().catch(console.error);
+                             console.log("[Zayn] Simulated wake event");
+                           }}
+                         >
+                           Simulate Background Wake
+                         </button>
+                       </div>
+                    </div>
                   </div>
                 )}
 

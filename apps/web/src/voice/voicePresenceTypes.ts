@@ -9,6 +9,34 @@ export type BackgroundWakeStatus =
   | "waking_showing_window"
   | "error";
 
+export type WakeIgnoredReason =
+  | "global_wake_disabled"
+  | "wake_paused"
+  | "duplicate_cooldown"
+  | "zayn_speaking"
+  | "command_capture_active"
+  | "transcript_preview_open"
+  | "conversation_active"
+  | "setup_required"
+  | "mic_unavailable"
+  | "model_missing"
+  | "window_focus_pending"
+  | "app_quitting";
+
+export interface BackgroundWakeDiagnostics {
+  status: BackgroundWakeStatus;
+  providerReady: boolean;
+  micLabel?: string;
+  activeModel?: string;
+  lastWakeAt?: string;
+  lastIgnoredReason?: WakeIgnoredReason;
+  duplicateSuppressionCount: number;
+  focusAttemptCount: number;
+  focusFailureCount: number;
+  pollingActive: boolean;
+  workerRunning: boolean;
+}
+
 export type VoicePresenceState =
   | "off"
   | "ready"

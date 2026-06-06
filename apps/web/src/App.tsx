@@ -10,7 +10,10 @@ import {
   getHealth,
   getParserStatus,
   getAssistantStatus,
+  getSettings,
   getTextDocumentSource,
+  getWakeStatus,
+  setGlobalWakeEnabled,
   importDocument,
   importTextDocument,
   listDocuments,
@@ -18,6 +21,7 @@ import {
   prepareFullDocument,
   reprocessDocument,
   setupDoclingWorker,
+  showMainWindow,
   updateTextDocumentSource,
 } from "./api/client";
 import { messageOf } from "./format";
@@ -59,7 +63,9 @@ import { NotesWorkspace } from "./components/NotesWorkspace";
 import { TasksWorkspace } from "./components/TasksWorkspace";
 import { CompanionShell } from "./components/CompanionShell";
 import { HomeCommandCenter } from "./components/HomeCommandCenter";
-import type { ZaynProject } from "./types";
+import type { ZaynProject, WakeStatusResponse, LocalSettings } from "./types";
+import { useWakeWordPresence } from "./voice/useWakeWordPresence";
+import { useStudyMode } from "./voice/useStudyMode";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   outside_reading_area: "Outside reading area",
@@ -163,6 +169,56 @@ function shouldShowCompanion(
 
 export default function App() {
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
+  const [settings, setSettings] = useState<LocalSettings | null>(null);
+  const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
+
+  // Core voice presence state
+  const wakePresence = useWakeWordPresence(settings, wakeStatus, {
+    onWakeDetected: () => {
+       // Auto-expand handled by CompanionShell if we pass wakePresence down
+    }
+  });
+  const studyMode = useStudyMode();
+
+  useEffect(() => {
+    let active = true;
+    getSettings().then(s => {
+      if (active) setSettings(s);
+    }).catch(console.error);
+    return () => { active = false; };
+  }, []);
+
+  async function handleRefreshWakeStatus() {
+    try {
+      const status = await getWakeStatus();
+      setWakeStatus(status);
+    } catch (err) {
+      console.error("Failed to refresh wake status", err);
+    }
+  }
+
+  useEffect(() => {
+    handleRefreshWakeStatus();
+    const interval = window.setInterval(handleRefreshWakeStatus, 5000);
+    
+    const onFocus = () => {
+      handleRefreshWakeStatus();
+    };
+    window.addEventListener("focus", onFocus);
+
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  // Sync global wake state to Rust (for close-to-hide)
+  useEffect(() => {
+    if (settings?.voice_presence?.global_wake) {
+      setGlobalWakeEnabled(settings.voice_presence.global_wake.enabled).catch(console.error);
+    }
+  }, [settings?.voice_presence?.global_wake?.enabled]);
+
   const [filterSettings, setFilterSettings] = useState<FilterSettings>(
     DEFAULT_FILTER_SETTINGS,
   );
@@ -1012,6 +1068,10 @@ export default function App() {
           playback={playback}
           assistantStatus={assistantStatus}
           workspaceOpen={false}
+          settings={settings}
+          wakeStatus={wakeStatus}
+          wakePresence={wakePresence}
+          studyMode={studyMode}
           navigateToSurface={(surface) => {
             if (surface === "home") setActiveView("home");
             if (surface === "reader") openReaderLibrary();
@@ -1071,6 +1131,12 @@ export default function App() {
           targetSection={settingsTarget}
           latestTtsDiagnostic={playback.latestTtsDiagnostic}
           ttsDiagnosticsHistory={playback.ttsDiagnosticsHistory}
+          wakePresence={wakePresence}
+          onSimulateWake={() => {
+            // Simulated wake focus flow handled in CompanionShell 
+            // if we pass down detection event, or just show window here.
+            showMainWindow().catch(console.error);
+          }}
           onClose={() => {
             setIsSettingsOpen(false);
             setSettingsTarget(null);

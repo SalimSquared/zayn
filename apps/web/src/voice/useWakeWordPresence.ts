@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import type { VoicePresenceState, LastVoiceResultContext, BackgroundWakeStatus } from "./voicePresenceTypes";
+import type { VoicePresenceState, LastVoiceResultContext, BackgroundWakeStatus, BackgroundWakeDiagnostics, WakeIgnoredReason } from "./voicePresenceTypes";
 import type { LocalSettings, WakeStatusResponse } from "../types";
 import { createWakeProvider } from "./wakeProviderFactory";
 import { useWakeCommandCapture } from "./useWakeCommandCapture";
@@ -38,7 +38,17 @@ export function useWakeWordPresence(
 
   const events = useVoiceActionEvents();
   const conversation = useConversationMode(settings);
-  
+
+  const [diagnostics, setDiagnostics] = useState<BackgroundWakeDiagnostics>({
+    status: "off",
+    providerReady: false,
+    duplicateSuppressionCount: 0,
+    focusAttemptCount: 0,
+    focusFailureCount: 0,
+    pollingActive: false,
+    workerRunning: false,
+  });
+
   const backgroundWakeStatus = useMemo((): BackgroundWakeStatus => {
     if (!settings?.voice_presence?.global_wake?.enabled) return "off";
     if (!setupStatus.isReady) {
@@ -61,6 +71,19 @@ export function useWakeWordPresence(
   useEffect(() => { stateRef.current = state; }, [state]);
   const followupDelayRef = useRef<number | null>(null);
   const suppressSpeechEndRef = useRef(false);
+
+  // Sync diagnostics
+  useEffect(() => {
+    setDiagnostics(prev => ({
+      ...prev,
+      status: backgroundWakeStatus,
+      providerReady: setupStatus.isReady,
+      micLabel: settings?.voice_presence?.preferred_input_device_label,
+      activeModel: wakePhrase,
+      pollingActive: state !== "off" && state !== "error" && state !== "unavailable",
+      workerRunning: !!wakeStatus?.openwakeword?.ready,
+    }));
+  }, [backgroundWakeStatus, setupStatus.isReady, settings, wakePhrase, state, wakeStatus]);
 
   const clearFollowupDelay = useCallback(() => {
     if (followupDelayRef.current !== null) {
@@ -235,14 +258,34 @@ export function useWakeWordPresence(
         onDetected: () => {
           const now = Date.now();
           if (now - lastDetectionTimeRef.current < DETECTION_COOLDOWN_MS) {
-            console.log("[Zayn] Wake detection suppressed (cooldown)");
+            setDiagnostics(prev => ({ 
+              ...prev, 
+              lastIgnoredReason: "duplicate_cooldown", 
+              duplicateSuppressionCount: prev.duplicateSuppressionCount + 1 
+            }));
             return;
           }
           if (stateRef.current !== "wake_listening" && stateRef.current !== "off" && stateRef.current !== "ready") {
-            console.log("[Zayn] Wake detection suppressed (busy state:", stateRef.current, ")");
+            let reason: WakeIgnoredReason = "conversation_active";
+            if (stateRef.current === "speaking" || stateRef.current === "result_speaking") reason = "zayn_speaking";
+            else if (stateRef.current === "command_listening" || stateRef.current === "speech_detected") reason = "command_capture_active";
+            else if (stateRef.current === "transcript_ready" || stateRef.current === "followup_preview") reason = "transcript_preview_open";
+            
+            setDiagnostics(prev => ({ ...prev, lastIgnoredReason: reason }));
             return;
           }
+
+          if (!settings?.voice_presence?.global_wake?.enabled && mode !== "in_app_wake") {
+             setDiagnostics(prev => ({ ...prev, lastIgnoredReason: "global_wake_disabled" }));
+             return;
+          }
+
           lastDetectionTimeRef.current = now;
+          setDiagnostics(prev => ({ 
+            ...prev, 
+            lastWakeAt: new Date().toISOString(), 
+            focusAttemptCount: prev.focusAttemptCount + 1 
+          }));
 
           // Clear any pending state
           clearFollowupDelay();
@@ -371,8 +414,12 @@ export function useWakeWordPresence(
 
   return {
     state,
-    setState, // Allow external override
+    setState: (s: VoicePresenceState) => {
+       if (s === "wake_listening") lastDetectionTimeRef.current = 0; // Clear cooldown on reset
+       setState(s);
+    },
     backgroundWakeStatus,
+    diagnostics,
     setupStatus,
     isListening: state === "wake_listening",
     isUnavailable: !setupStatus.isReady && mode === "in_app_wake",

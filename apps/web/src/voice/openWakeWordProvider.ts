@@ -14,9 +14,11 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
 
   private options?: WakeProviderOptions;
   private pollId: number | null = null;
+  private isPaused = false;
 
   async start(options: WakeProviderOptions): Promise<void> {
     this.options = options;
+    this.isPaused = false;
     this.updateStatus("initializing");
 
     try {
@@ -35,6 +37,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
 
   async stop(): Promise<void> {
     this.stopPolling();
+    this.isPaused = false;
     try {
       await stopOpenWakeWordProvider();
     } finally {
@@ -44,7 +47,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   }
 
   async pause(): Promise<void> {
-    this.stopPolling();
+    this.isPaused = true;
     try {
       await pauseOpenWakeWordProvider();
     } finally {
@@ -53,6 +56,7 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   }
 
   async resume(): Promise<void> {
+    this.isPaused = false;
     try {
       const result = await resumeOpenWakeWordProvider();
       if (result.status === "listening") {
@@ -73,6 +77,8 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
   private startPolling() {
     this.stopPolling();
     this.pollId = window.setInterval(async () => {
+      if (this.isPaused) return;
+
       try {
         const status = await getOpenWakeWordStatus();
         
@@ -85,15 +91,12 @@ export class OpenWakeWordLocalProvider implements WakeProvider {
             phrase: status.model_label || this.options.phrase,
             at: status.last_detection_at || new Date().toISOString(),
           });
-          // After detection, the backend worker resets itself to 'listening' after 500ms.
-          // We can stay in detected state for one poll cycle or just continue.
         } else if (status.listening) {
           this.updateStatus("listening");
         } else if (!status.ready) {
           this.stopPolling();
           this.updateStatus("unavailable");
         } else {
-          // Ready but not listening (paused or just started)
           this.updateStatus("idle");
         }
       } catch {

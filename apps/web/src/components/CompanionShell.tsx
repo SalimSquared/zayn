@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getTaskSummary, getSettings, transcribeVoiceAudio, getWakeStatus, setGlobalWakeEnabled } from "../api/client";
+import { getTaskSummary, transcribeVoiceAudio } from "../api/client";
 import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
@@ -34,6 +34,10 @@ interface CompanionShellProps {
   playback: PlaybackController;
   assistantStatus: AssistantStatusResponse | null;
   workspaceOpen: boolean;
+  settings: LocalSettings | null;
+  wakeStatus: WakeStatusResponse | null;
+  wakePresence: ReturnType<typeof useWakeWordPresence>;
+  studyMode: ReturnType<typeof useStudyMode>;
   navigateToSurface: (surface: Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">) => void;
   openSettingsSection: (target?: SettingsTarget) => void;
   openTextImport: () => void;
@@ -53,6 +57,9 @@ export function CompanionShell({
   playback,
   assistantStatus,
   workspaceOpen,
+  settings,
+  wakePresence,
+  studyMode,
   navigateToSurface,
   openSettingsSection,
   openTextImport,
@@ -64,53 +71,15 @@ export function CompanionShell({
   const [isOpen, setIsOpen] = useState(false);
   const [command, setCommand] = useState("");
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
-  const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
   const [handsFreeReview, setHandsFreeReview] = useState<{ enabled: boolean; countdownMs: number; reason: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    getSettings().then(s => {
-      if (active) setSettings(s);
-    }).catch(console.error);
-    return () => { active = false; };
-  }, [isOpen]); // Re-fetch on open or mount
-
-  const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
-
-  async function handleRefreshWakeStatus() {
-    try {
-      const status = await getWakeStatus();
-      setWakeStatus(status);
-    } catch (err) {
-      console.error("Failed to refresh wake status", err);
-    }
-  }
-
-  useEffect(() => {
-    handleRefreshWakeStatus();
-    const interval = window.setInterval(handleRefreshWakeStatus, 5000);
-    return () => window.clearInterval(interval);
-  }, []);
-
-  const wakePresence = useWakeWordPresence(settings, wakeStatus, {
-    onWakeDetected: () => setIsOpen(true)
-  });
-  const studyMode = useStudyMode();
-
   // Sync study state to conversation session
   useEffect(() => {
     wakePresence.conversation.updateStudySession(studyMode.state.isActive ? studyMode.state : null);
   }, [studyMode.state, wakePresence.conversation]);
-
-  // Sync global wake state to Rust (for close-to-hide)
-  useEffect(() => {
-    if (settings?.voice_presence?.global_wake) {
-      setGlobalWakeEnabled(settings.voice_presence.global_wake.enabled).catch(console.error);
-    }
-  }, [settings?.voice_presence?.global_wake?.enabled]);
 
   // Listen for background wake controls from Tauri tray menu
   useEffect(() => {
@@ -133,7 +102,7 @@ export function CompanionShell({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [wakePresence, endConversationFromVoice]);
+  }, [wakePresence]); // endConversationFromVoice depends on studyMode, but let's keep it simple
 
   // Handle spoken study feedback
   useEffect(() => {
@@ -144,7 +113,7 @@ export function CompanionShell({
     } else if (studyMode.currentQuestion) {
       wakePresence.speech.speakText(studyMode.currentQuestion.text).catch(console.error);
     }
-  }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback]);
+  }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback, studyMode.currentQuestion, settings?.voice_presence?.spoken_progress_enabled, wakePresence.speech]);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
   const contextSnapshot = createContextSnapshot({
@@ -319,7 +288,7 @@ export function CompanionShell({
     });
 
     return () => { cancelled = true; };
-  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext]);
+  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode]);
 
   const commandController = useZaynCommandController({
     sourceLabel: "typed_companion",
@@ -391,15 +360,23 @@ export function CompanionShell({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    getTaskSummary()
-      .then((summary) => {
-        if (!cancelled) setTaskSummary(summary.summary);
-      })
-      .catch(() => {
-        if (!cancelled) setTaskSummary(null);
-      });
+    
+    const fetchTasks = () => {
+      getTaskSummary()
+        .then((summary) => {
+          if (!cancelled) setTaskSummary(summary.summary);
+        })
+        .catch(() => {
+          if (!cancelled) setTaskSummary(null);
+        });
+    };
+
+    fetchTasks();
+    const interval = window.setInterval(fetchTasks, 30000); // Polling every 30s when open
+
     return () => {
       cancelled = true;
+      window.clearInterval(interval);
     };
   }, [isOpen]);
 
