@@ -49,6 +49,7 @@ import type {
 } from "../types";
 import { isActionHandsFreeReadOnlyEligible } from "./handsFreeEligibility";
 import type { PlaybackController } from "../usePlayback";
+import type { ActionPlan } from "./actionPlanTypes";
 
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
@@ -72,6 +73,9 @@ interface ZaynCommandControllerOptions {
   onPauseWake?: () => void;
   onResumeWake?: () => void;
   onSleep?: () => void;
+  onPlanCreated?: (plan: ActionPlan) => void;
+  onPlanUpdated?: (plan: ActionPlan) => void;
+  onPlanCompleted?: (plan: ActionPlan) => void;
 }
 
 function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | undefined {
@@ -218,11 +222,15 @@ export function useZaynCommandController({
   onPauseWake,
   onResumeWake,
   onSleep,
+  onPlanCreated,
+  onPlanUpdated,
+  onPlanCompleted,
 }: ZaynCommandControllerOptions) {
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [recentActionPlans, setRecentActionPlans] = useState<ZaynActionPlan[]>([]);
   const [recentActionResults, setRecentActionResults] = useState<ZaynActionExecutionResult[]>([]);
+  const [activePlan, setActivePlan] = useState<ActionPlan | null>(null);
   const [actionPermissions, setActionPermissions] =
     useState<ZaynActionPermissionSettings | null>(null);
   const lastCommandRef = useRef("");
@@ -392,6 +400,81 @@ export function useZaynCommandController({
         clearConversation?.();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Conversation cleared." });
         onEvent?.("voice.action.succeeded", "Cleared", { level: "success" });
+      } else if (action.id === "assistant.make_plan") {
+        const plan = action.payload.plan as ActionPlan;
+        setActivePlan(plan);
+        onPlanCreated?.(plan);
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Plan prepared." });
+        onEvent?.("voice.plan.created", `Prepared ${plan.steps.length}-step plan: ${plan.title}`);
+      } else if (action.id === "plan.start" || action.id === "plan.next_step") {
+        if (!activePlan) {
+          updateAction(action, { status: "failed", errorMessage: "No active plan found." });
+          return;
+        }
+        
+        const stepIndex = activePlan.currentStepIndex;
+        const step = activePlan.steps[stepIndex];
+        
+        if (!step) {
+          setActivePlan(null);
+          onPlanCompleted?.(activePlan);
+          updateAction(action, { status: "completed", resultSummary: "Plan finished." });
+          return;
+        }
+
+        // Map step to action
+        const stepAction: ZaynCommandAction = {
+          id: step.actionId as any,
+          label: step.label,
+          description: step.description,
+          safetyClass: step.safetyClass,
+          status: "ready",
+          sourceSurface: action.sourceSurface,
+          payload: step.payload,
+          contextSnapshot: activePlan.contextSnapshot,
+          confirmationRequired: false,
+          canExecute: true,
+          resultSummary: null,
+          resultMarkdown: null,
+          errorMessage: null,
+          modelRole: null,
+          voiceProvider: null,
+          fallbackLabel: null,
+        };
+
+        onEvent?.("voice.plan.step_running", `Running step ${stepIndex + 1}: ${step.label}`);
+        
+        // Advance plan index before execution so next call knows where we are
+        setActivePlan(prev => {
+          if (!prev) return null;
+          const nextIndex = prev.currentStepIndex + 1;
+          const updated = { ...prev, currentStepIndex: nextIndex, updatedAt: new Date().toISOString() };
+          onPlanUpdated?.(updated);
+          return updated;
+        });
+
+        // Execute the actual step action
+        await executeAction(stepAction);
+        updateAction(action, { status: "completed", resultSummary: `Executed ${step.label}.` });
+
+      } else if (action.id === "plan.skip_step") {
+        if (!activePlan) return;
+        setActivePlan(prev => {
+          if (!prev) return null;
+          const nextIndex = prev.currentStepIndex + 1;
+          const updated = { ...prev, currentStepIndex: nextIndex, updatedAt: new Date().toISOString() };
+          if (nextIndex >= prev.steps.length) {
+            onPlanCompleted?.(updated);
+            return null;
+          }
+          onPlanUpdated?.(updated);
+          return updated;
+        });
+        updateAction(action, { status: "completed", resultSummary: "Step skipped." });
+      } else if (action.id === "plan.cancel") {
+        setActivePlan(null);
+        updateAction(action, { status: "completed", resultSummary: "Plan canceled." });
+        onEvent?.("voice.plan.canceled", "Action plan discarded.");
       } else if (action.id === "study.quiz_me") {
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Starting study quiz." });
         onEvent?.("voice.action.succeeded", "Quiz started", { level: "success" });
@@ -858,6 +941,7 @@ export function useZaynCommandController({
 
   return {
     result,
+    activePlan,
     isRunning,
     lastAssistantMessage: result?.assistantMessage ?? null,
     submitCommand,

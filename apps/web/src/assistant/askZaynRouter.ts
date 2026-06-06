@@ -17,6 +17,7 @@ import {
   type ZaynActionDefinition,
 } from "./actionRegistry";
 import { resolveResearchIntent } from "./researchContextResolver";
+import { planActionSequence } from "./actionPlanner";
 
 export interface AskZaynRouterInput {
   command: string;
@@ -1113,6 +1114,42 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
   if (/\b(show voice diagnostics|show wake status|background wake status|diagnostics)\b/.test(clean)) {
     return route(input, "Showing diagnostics.", [
       action(input, "voice.show_diagnostics", "Show Diagnostics", "Display the background wake and reliability diagnostics."),
+    ]);
+  }
+
+  // --- Multi-step Planning ---
+
+  if (/\b(start|run|do|begin)\s+(the\s+)?plan\b/.test(clean) || /\bgo\s+ahead\b/.test(clean)) {
+    return route(input, "Starting the plan.", [
+      action(input, "plan.start", "Start plan", "Begin executing the prepared sequence of actions."),
+    ]);
+  }
+
+  if (/\b(next|continue)\s+(the\s+)?plan\b/.test(clean) || /\b(run\s+)?next\s+step\b/.test(clean) || /\byes\s+continue\b/.test(clean)) {
+    return route(input, "Running next step.", [
+      action(input, "plan.next_step", "Next plan step", "Continue to the next part of your prepared plan."),
+    ]);
+  }
+
+  if (/\bskip\b/.test(clean) && /\bstep\b/.test(clean)) {
+    return route(input, "Skipping step.", [
+      action(input, "plan.skip_step", "Skip step", "Move to the next part of the plan without running this one."),
+    ]);
+  }
+
+  if (/\bcancel\b/.test(clean) && /\bplan\b/.test(clean)) {
+    return route(input, "Canceling plan.", [
+      action(input, "plan.cancel", "Cancel plan", "Discard the current multi-step plan."),
+    ]);
+  }
+
+  // Check for new multi-step request
+  const plan = planActionSequence(input.command, context);
+  if (plan) {
+    return route(input, plan.speechSummary, [
+      action(input, "assistant.make_plan", plan.title, plan.safetySummary, {
+        payload: { plan },
+      }),
     ]);
   }
 

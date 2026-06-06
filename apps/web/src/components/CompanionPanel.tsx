@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction } from "../assistant/actionTypes";
+import type { ActionPlan } from "../assistant/actionPlanTypes";
 import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { VoiceActionEvent } from "../voice/voicePresenceTypes";
 import type { ConversationSession, ConversationMemory } from "../voice/conversationModeTypes";
@@ -62,6 +63,7 @@ interface CompanionPanelProps {
   onCancelAction: (action: ZaynCommandAction) => void;
   onClose: () => void;
   studyMode?: any;
+  actionPlan?: ActionPlan | null;
 }
 
 export function CompanionPanel({
@@ -91,6 +93,7 @@ export function CompanionPanel({
   onCancelAction,
   onClose,
   studyMode,
+  actionPlan,
 }: CompanionPanelProps) {
   return (
     <section id="zayn-companion-panel" className="companion-panel" aria-label="Zayn Companion" role="region">
@@ -264,6 +267,66 @@ export function CompanionPanel({
               onClick={() => onCommandSubmit("stop quiz")}
             >
               End
+            </button>
+          </div>
+        </div>
+      )}
+
+      {actionPlan && (
+        <div className="companion-plan-card">
+          <div className="plan-head">
+            <strong>Action Plan</strong>
+            <span className="plan-status">{actionPlan.status.replace(/_/g, " ")}</span>
+          </div>
+          
+          <div className="plan-steps">
+            {actionPlan.steps.map((step, index) => (
+              <div 
+                key={step.id} 
+                className={`plan-step ${index === actionPlan.currentStepIndex ? "active" : ""} ${index < actionPlan.currentStepIndex ? "completed" : ""}`}
+              >
+                <div className="step-marker">{index < actionPlan.currentStepIndex ? "✓" : index + 1}</div>
+                <div className="step-content">
+                  <div className="step-label">{step.label}</div>
+                  <div className="step-safety">{step.safetyClass.replace(/_/g, " ")}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="plan-actions">
+            {actionPlan.status === "awaiting_review" ? (
+              <button 
+                type="button" 
+                className="btn btn-xs btn-accent"
+                onClick={() => onCommandSubmit("start the plan")}
+              >
+                Start Plan
+              </button>
+            ) : (
+              <button 
+                type="button" 
+                className="btn btn-xs"
+                onClick={() => onCommandSubmit("run the next step")}
+                disabled={actionPlan.currentStepIndex >= actionPlan.steps.length}
+              >
+                Run Next Step
+              </button>
+            )}
+            <button 
+              type="button" 
+              className="btn btn-xs"
+              onClick={() => onCommandSubmit("skip that step")}
+              disabled={actionPlan.currentStepIndex >= actionPlan.steps.length}
+            >
+              Skip
+            </button>
+            <button 
+              type="button" 
+              className="btn btn-xs btn-ghost"
+              onClick={() => onCommandSubmit("cancel the plan")}
+            >
+              Cancel
             </button>
           </div>
         </div>

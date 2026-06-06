@@ -357,6 +357,19 @@ export function CompanionShell({
     onPauseWake: () => wakePresence.pauseConversation(),
     onResumeWake: () => wakePresence.resumeConversation(),
     onSleep: () => endConversationFromVoice("user_said_sleep", "Sleeping..."),
+    onPlanCreated: (plan) => {
+       if (settings?.voice_presence?.spoken_progress_enabled) {
+         wakePresence.speech.speakText(plan.speechSummary).catch(console.error);
+       }
+    },
+    onPlanUpdated: () => {
+       // Optional spoken updates per step
+    },
+    onPlanCompleted: () => {
+       if (settings?.voice_presence?.spoken_progress_enabled) {
+         wakePresence.speech.speakText("Plan complete.").catch(console.error);
+       }
+    },
   });
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
@@ -577,6 +590,7 @@ export function CompanionShell({
           onCancelAction={commandController.cancelAction}
           onClose={() => setIsOpen(false)}
           studyMode={studyMode}
+          actionPlan={commandController.activePlan}
         />
       )}
 
