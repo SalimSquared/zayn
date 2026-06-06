@@ -698,6 +698,92 @@ export function useZaynCommandController({
           resultMarkdown: preview.markdown,
           payload: { ...action.payload, synthesisPreview: preview },
         });
+      } else if (action.id === "project.summarize_active_source") {
+        const sourceId = action.payload.sourceId as string;
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.sources_loading", "Reading active source...");
+        const result = await compareProjectSources(action.payload.projectId as string, { source_ids: [sourceId] });
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: `Summary of ${action.contextSnapshot.activeSourceTitle}`,
+          resultMarkdown: result.markdown,
+          payload: { ...action.payload, researchResult: result.research },
+        });
+        onEvent?.("voice.research.done", "Source summary ready", { level: "success" });
+      } else if (action.id === "project.answer_active_question") {
+        const question = action.payload.question as string;
+        onEvent?.("voice.research.context_resolving", "Finding project...");
+        onEvent?.("voice.research.searching_local_sources", "Analyzing sources...");
+        const result = await compareProjectSources(action.payload.projectId as string, { question });
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: `Answering: ${question}`,
+          resultMarkdown: result.markdown,
+          payload: { ...action.payload, researchResult: result.research },
+        });
+        onEvent?.("voice.research.done", "Question answered", { level: "success" });
+      } else if (action.id === "project.show_active_question") {
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Active Project Question",
+          resultMarkdown: `The active question for **${action.contextSnapshot.activeProjectTitle}** is:\n\n> ${action.contextSnapshot.activeQuestion || "No question currently set."}`,
+        });
+      } else if (action.id === "project.show_evidence") {
+        const projectId = action.payload.projectId as string;
+        onEvent?.("voice.research.searching_local_sources", "Finding evidence...");
+        const result = await findRelevantProjectSources(projectId, { question: action.contextSnapshot.activeQuestion || "current claims" });
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Evidence found",
+          resultMarkdown: result.markdown,
+          payload: { ...action.payload, researchResult: result.research },
+        });
+        onEvent?.("voice.research.done", "Evidence ready", { level: "success" });
+      } else if (action.id === "project.save_synthesis_preview") {
+         const projectId = action.payload.projectId as string;
+         onEvent?.("voice.research.synthesizing", "Preparing synthesis...");
+         const preview = await previewProjectSynthesis(projectId, {});
+         const source: KnowledgeCaptureSource = {
+           sourceId: `synthesis_${Date.now()}`,
+           title: preview.title,
+           body: preview.markdown,
+           sourceType: "project_synthesis",
+           createdAt: new Date().toISOString(),
+         };
+         onPrepareKnowledgeCapture?.({ ...source, preferredDestinationId: "project_synthesis" });
+         navigateToSurface("notes");
+         updateAction(action, {
+           status: "completed",
+           executionStatus: "succeeded",
+           resultSummary: "Synthesis preview prepared.",
+         });
+      } else if (action.id === "project.save_to_working_memory_preview") {
+        onEvent?.("voice.research.planning", "Proposing memory update...");
+        // Reuse create synthesis preview or similar as a proxy for complex memory drafting if needed,
+        // or just open notes with the last result context.
+        const source = lastCaptureSourceRef.current || createCaptureSourceFromContext(action.contextSnapshot);
+        if (!source) throw new Error("No context found to save to memory.");
+        onPrepareKnowledgeCapture?.({ ...source, preferredDestinationId: "working_memory" });
+        navigateToSurface("notes");
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Working memory proposal ready.",
+        });
+      } else if (action.id === "project.create_memory_proposal") {
+        onEvent?.("voice.research.planning", "Extracting memory items...");
+        // This is a future / slightly deeper tool. For now, we'll route to the existing 
+        // memory proposal center if possible, or just open the proposals list.
+        navigateToSurface("projects");
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Opened memory proposals.",
+        });
       } else if (action.id === "project.find_relevant_sources") {
         const projectId = action.payload.projectId;
         if (typeof projectId !== "string") throw new Error("No project id was available.");
@@ -721,7 +807,6 @@ export function useZaynCommandController({
           payload: { ...action.payload, researchResult: sources.research },
         });
       } else if (
-        action.id === "project.show_active_question" ||
         action.id === "project.show_map" ||
         action.id === "project.show_memory_proposals" ||
         action.id === "project.create_synthesis_preview_unavailable"
@@ -730,9 +815,7 @@ export function useZaynCommandController({
         updateAction(action, {
           status: action.id === "project.create_synthesis_preview_unavailable" ? "unavailable" : "completed",
           executionStatus: action.id === "project.create_synthesis_preview_unavailable" ? "future" : "succeeded",
-          resultSummary: action.id === "project.show_active_question"
-            ? action.description
-            : "Opened Projects.",
+          resultSummary: "Opened Projects.",
           resultMarkdown: "No Project Memory, Project Map, or Obsidian write was applied from this command.",
         });
       } else if (action.id === "document.explain_selection" || action.id === "document.summarize_current" || action.id === "document.answer_question") {

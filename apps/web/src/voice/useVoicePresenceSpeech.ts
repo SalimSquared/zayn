@@ -130,6 +130,20 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Done. I summarized the document.";
       } else if (action.id === "document.explain_selection") {
         phrase = "I found an explanation for you.";
+      } else if (action.id === "project.summarize_active_source") {
+        phrase = "I summarized the active source for you.";
+      } else if (action.id === "project.answer_active_question") {
+        phrase = "I analyzed your sources and found an answer to your question.";
+      } else if (action.id === "project.show_active_question") {
+        phrase = "Here is the active question for this project.";
+      } else if (action.id === "project.show_evidence") {
+        phrase = "I've found some evidence snippets for you.";
+      } else if (action.id === "project.save_synthesis_preview") {
+        phrase = "I've prepared a synthesis preview.";
+      } else if (action.id === "project.save_to_working_memory_preview") {
+        phrase = "I've drafted a working memory update.";
+      } else if (action.id === "project.create_memory_proposal") {
+        phrase = "Opened project memory proposals.";
       } else if (action.id === "project.summarize_state") {
         phrase = "I summarized the project. Check the card.";
       } else if (action.id === "project.trace_term") {

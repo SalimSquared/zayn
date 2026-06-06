@@ -2,6 +2,13 @@ import type { ContextSnapshot } from "./actionTypes";
 
 export type ResearchIntent =
   | "project_summary"
+  | "project_summarize_active_source"
+  | "project_answer_active_question"
+  | "project_show_active_question"
+  | "project_show_evidence"
+  | "project_save_synthesis_preview"
+  | "project_save_to_working_memory_preview"
+  | "project_create_memory_proposal"
   | "trace_term"
   | "find_relevant_sources"
   | "compare_sources"
@@ -102,6 +109,20 @@ export function resolveResearchIntent(
     intent = "trace_term";
   } else if (/\b(summarize (this |my |the )?project|state of (this |my |the ).*project|what have i found so far|project state|use this project|what about the project)\b/.test(clean)) {
     intent = "project_summary";
+  } else if (/\b(summarize (the |this )?active source|what does (the |this )?active source say|summarize (the |this )?source)\b/.test(clean)) {
+    intent = "project_summarize_active_source";
+  } else if (/\b(answer (the |this |my )?active question|answer (the |this |my )?question|research answer)\b/.test(clean)) {
+    intent = "project_answer_active_question";
+  } else if (/\b(what is (the |this |my )?active question|what are we trying to answer|show (the |this |my )?active question)\b/.test(clean)) {
+    intent = "project_show_active_question";
+  } else if (/\b(show (the |this |my )?evidence|cite (the |this |my )?source|what source supports that|show evidence)\b/.test(clean)) {
+    intent = "project_show_evidence";
+  } else if (/\b(save (this |that )?synthesis|turn (this |that )?into (a )?project note|save synthesis to obsidian)\b/.test(clean)) {
+    intent = "project_save_synthesis_preview";
+  } else if (/\b(save (that |this )?to working memory|remember (that |this )?in (the )?project)\b/.test(clean)) {
+    intent = "project_save_to_working_memory_preview";
+  } else if (/\b(propose (project )?memory|extract (project )?memory|add to (project )?memory)\b/.test(clean)) {
+    intent = "project_create_memory_proposal";
   } else if (/\b(what does this document say|what does the document say|summarize this section|explain this passage|explain the passage|what about the document)\b/.test(clean)) {
     intent = "document_question";
   } else if (/\b(read the relevant|read the most relevant|read this passage|read it aloud|read this)\b/.test(clean)) {
@@ -116,13 +137,20 @@ export function resolveResearchIntent(
 
   const needsProject = [
     "project_summary",
+    "project_summarize_active_source",
+    "project_answer_active_question",
+    "project_show_active_question",
+    "project_show_evidence",
+    "project_save_synthesis_preview",
+    "project_save_to_working_memory_preview",
+    "project_create_memory_proposal",
     "trace_term",
     "compare_sources",
     "find_tensions",
     "find_relevant_sources",
     "synthesis_preview",
   ].includes(intent);
-  const needsDocument = ["document_question", "read_relevant_passage", "quiz_me"].includes(intent);
+  const needsDocument = ["document_question", "read_relevant_passage", "quiz_me", "project_summarize_active_source"].includes(intent);
   const missingContext = needsProject && !context.hasActiveProject
     ? "Open or select a project first."
     : needsDocument && !context.hasActiveDocument && !context.hasUsableSelection
@@ -132,19 +160,23 @@ export function resolveResearchIntent(
   const progressLabels =
     intent === "quiz_me"
       ? ["Analyzing context...", "Generating questions...", "Quiz ready"]
+      : intent === "project_answer_active_question"
+        ? ["Analyzing sources...", "Answering question...", "Result ready"]
+      : intent === "project_show_evidence"
+        ? ["Finding evidence...", "Extracting snippets...", "Evidence found"]
       : intent === "compare_sources"
-      ? ["Finding project...", "Reading sources...", "Comparing sources...", "Preparing preview..."]
+        ? ["Finding project...", "Reading sources...", "Comparing sources...", "Preparing preview..."]
       : intent === "find_tensions"
         ? ["Finding project...", "Reading sources...", "Finding tensions...", "Preparing preview..."]
-        : intent === "find_relevant_sources"
-          ? ["Finding project...", "Searching local sources...", "Preparing source list..."]
-        : intent === "synthesis_preview"
-          ? ["Finding project...", "Reading sources...", "Preparing synthesis...", "Preview ready"]
-          : intent === "trace_term"
-            ? ["Finding project...", "Searching local sources...", "Preparing trace..."]
-            : intent === "project_summary"
-              ? ["Finding project...", "Reading project context...", "Preparing summary..."]
-              : ["Resolving context...", "Preparing response..."];
+      : intent === "find_relevant_sources"
+        ? ["Finding project...", "Searching local sources...", "Preparing source list..."]
+      : intent === "synthesis_preview" || intent === "project_save_synthesis_preview"
+        ? ["Finding project...", "Reading sources...", "Preparing synthesis...", "Preview ready"]
+      : intent === "trace_term"
+        ? ["Finding project...", "Searching local sources...", "Preparing trace..."]
+      : intent === "project_summary"
+        ? ["Finding project...", "Reading project context...", "Preparing summary..."]
+      : ["Resolving context...", "Preparing response..."];
 
   return {
     intent,

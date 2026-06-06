@@ -763,7 +763,35 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (/\b(active question|show question|current project question)\b/.test(clean)) {
+  if (research.intent === "project_summarize_active_source") {
+    if (!context.activeProjectId || !context.activeSourceId) {
+       return route(input, "I need an active project and source to summarize.", [
+          missingContext(input, "project.summarize_active_source", "Summarize source", "Open a project and select a source first."),
+       ], "medium");
+    }
+    return route(input, `Summarizing the active source: ${context.activeSourceTitle || "unnamed source"}.`, [
+      action(input, "project.summarize_active_source", "Summarize source", `Summarize "${context.activeSourceTitle}" using project context.`, {
+        modelRole: "summarization",
+        payload: { projectId: context.activeProjectId, sourceId: context.activeSourceId },
+      }),
+    ]);
+  }
+
+  if (research.intent === "project_answer_active_question") {
+    if (!context.activeProjectId || !context.activeQuestion) {
+      return route(input, "I need an active project and a question to answer.", [
+        missingContext(input, "project.answer_active_question", "Answer active question", "Open a project and set an active question first."),
+      ], "medium");
+    }
+    return route(input, `Answering the project question: "${context.activeQuestion}".`, [
+      action(input, "project.answer_active_question", "Answer active question", "Use all project sources to attempt an answer to the active question.", {
+        modelRole: "project_synthesis",
+        payload: { projectId: context.activeProjectId, question: context.activeQuestion },
+      }),
+    ]);
+  }
+
+  if (research.intent === "project_show_active_question" || /\b(active question|show question|current project question)\b/.test(clean)) {
     if (!context.activeProjectId) {
       return route(input, "A project is needed first.", [
         missingContext(input, "project.show_active_question", "Show active question", "No active project. Open Projects first."),
@@ -771,6 +799,61 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     }
     return route(input, "Show the active project question.", [
       action(input, "project.show_active_question", "Show active question", context.activeQuestion || "No active question is set for this project.", {
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (research.intent === "project_show_evidence") {
+     if (!context.activeProjectId) {
+        return route(input, "A project is needed first.", [
+          missingContext(input, "project.show_evidence", "Show evidence", "No active project. Open Projects first."),
+        ], "medium");
+     }
+     return route(input, "Finding evidence for the current claim.", [
+       action(input, "project.show_evidence", "Show evidence", "Extract and display source snippets that support the current discussion.", {
+         payload: { projectId: context.activeProjectId },
+       }),
+     ]);
+  }
+
+  if (research.intent === "project_save_synthesis_preview") {
+     if (!context.activeProjectId) {
+        return route(input, "A project is needed first.", [
+          missingContext(input, "project.save_synthesis_preview", "Save synthesis", "No active project. Open Projects first."),
+        ], "medium");
+     }
+     return route(input, "Preparing an Obsidian preview of your synthesis.", [
+       action(input, "project.save_synthesis_preview", "Save synthesis", "Prepare an Obsidian preview of the current research synthesis. Nothing is written until Apply.", {
+         safetyClass: "obsidian_preview_apply",
+         payload: { projectId: context.activeProjectId },
+       }),
+     ]);
+  }
+
+  if (research.intent === "project_save_to_working_memory_preview") {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.save_to_working_memory_preview", "Save to memory", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Proposing an update to Working Memory.", [
+      action(input, "project.save_to_working_memory_preview", "Save to memory", "Draft an update to the project's working memory based on this result.", {
+        safetyClass: "project_memory_requires_confirmation",
+        payload: { projectId: context.activeProjectId },
+      }),
+    ]);
+  }
+
+  if (research.intent === "project_create_memory_proposal") {
+    if (!context.activeProjectId) {
+      return route(input, "A project is needed first.", [
+        missingContext(input, "project.create_memory_proposal", "Propose memory", "No active project. Open Projects first."),
+      ], "medium");
+    }
+    return route(input, "Extracting new project memory items.", [
+      action(input, "project.create_memory_proposal", "Propose project memory", "Identify and propose key facts or decisions to add to project memory.", {
+        safetyClass: "project_memory_requires_confirmation",
         payload: { projectId: context.activeProjectId },
       }),
     ]);

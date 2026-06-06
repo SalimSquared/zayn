@@ -70,8 +70,16 @@ export function transcriptLooksHandsFreeReadOnlySafe(transcript: string): HandsF
 }
 
 export function isActionHandsFreeReadOnlyEligible(action: ZaynCommandAction): boolean {
-  const isSafePreview = (action.safetyClass === "obsidian_preview_apply" || action.safetyClass === "internal_write_requires_confirmation") 
-    && (action.id.endsWith("_preview") || action.id.endsWith("_proposal") || action.id.startsWith("notes.create"));
+  const isSafePreview = (
+    action.safetyClass === "obsidian_preview_apply" || 
+    action.safetyClass === "internal_write_requires_confirmation" ||
+    action.safetyClass === "project_memory_requires_confirmation"
+  ) && (
+    action.id.endsWith("_preview") || 
+    action.id.endsWith("_proposal") || 
+    action.id.startsWith("notes.create") ||
+    action.id.startsWith("project.save_")
+  );
 
   if (action.safetyClass !== "read_only" && !isSafePreview) return false;
   if (action.executionDecision && action.executionDecision !== "execute_now" && action.executionDecision !== "preview_only") return false;
@@ -83,11 +91,10 @@ export function isActionHandsFreeReadOnlyEligible(action: ZaynCommandAction): bo
     (action.id.startsWith("settings.") && action.id !== "settings.open") ||
     (action.id.startsWith("obsidian.") && !action.id.endsWith("_preview") && !action.id.includes("memory")) ||
     (action.id.startsWith("task.") && !action.id.endsWith("_proposal")) ||
+    (action.id.startsWith("project.") && (action.id === "project.open" || action.id === "project.open_active_chat")) ||
     action.id.includes("future") ||
     action.id.includes("import") ||
-    action.id === "voice.open_push_to_talk" ||
-    action.id === "project.open" ||
-    action.id === "project.open_active_chat"
+    action.id === "voice.open_push_to_talk"
   ) {
     return false;
   }
