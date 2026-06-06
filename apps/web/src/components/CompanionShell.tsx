@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getTaskSummary, transcribeVoiceAudio } from "../api/client";
 import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
-import type { ActiveSurface, SettingsTarget } from "../assistant/actionTypes";
+import type { ActiveSurface, SettingsTarget, ZaynCommandAction } from "../assistant/actionTypes";
 import { useZaynCommandController } from "../assistant/useZaynCommandController";
 import type {
   AssistantStatusResponse,
@@ -299,6 +299,39 @@ export function CompanionShell({
     return () => { cancelled = true; };
   }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode]);
 
+  const handleEvent = useCallback((type: string, label: string, options?: any) => {
+    wakePresence.events.appendEvent(type as any, label, options);
+
+    // Spoken responses for early action milestones
+    if (settings?.voice_presence?.spoken_progress_enabled) {
+      if (type === "voice.confirmation.required") {
+        wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
+      }
+    }
+  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence.events, wakePresence.speech]);
+
+  const handleActionResult = useCallback((action: ZaynCommandAction) => {
+    if (settings?.voice_presence?.spoken_progress_enabled) {
+      wakePresence.speakActionResult(action).catch(console.error);
+    }
+    
+    // Study mode integration
+    if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
+      const sourceText = contextSnapshot.selectedPassageText || contextSnapshot.activeSegmentText || "";
+      const sourceTitle = contextSnapshot.activeDocumentTitle || "Current reading";
+      const sourceType = contextSnapshot.selectedPassageText ? "selection" : "segment";
+      studyMode.startQuiz(sourceText, sourceTitle, sourceType);
+    } else if (action.id === "study.stop_quiz") {
+      studyMode.stopQuiz();
+    } else if (action.id === "study.next_question") {
+      studyMode.nextQuestion();
+    } else if (action.id === "study.give_hint") {
+      if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
+        wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
+      }
+    }
+  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence, contextSnapshot, studyMode]);
+
   const commandController = useZaynCommandController({
     sourceLabel: "typed_companion",
     buildContextSnapshot: () => contextSnapshot,
@@ -314,39 +347,8 @@ export function CompanionShell({
       await onLocalTasksChanged?.();
     },
     onNavigateHomeFromCompanion: () => setIsOpen(false),
-    onEvent: (type, label, options) => {
-      wakePresence.events.appendEvent(type as any, label, options);
-
-      // Spoken responses for early action milestones
-      if (settings?.voice_presence?.spoken_progress_enabled) {
-        if (type === "voice.confirmation.required") {
-          // Handled by speakActionResult in V-6 if action triggered,
-          // but we still want it here for initial routing to confirmation.
-          wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
-        }
-      }
-    },
-    onActionResult: (action) => {
-      if (settings?.voice_presence?.spoken_progress_enabled) {
-        wakePresence.speakActionResult(action).catch(console.error);
-      }
-      
-      // Study mode integration
-      if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
-        const sourceText = contextSnapshot.selectedPassageText || contextSnapshot.activeSegmentText || "";
-        const sourceTitle = contextSnapshot.activeDocumentTitle || "Current reading";
-        const sourceType = contextSnapshot.selectedPassageText ? "selection" : "segment";
-        studyMode.startQuiz(sourceText, sourceTitle, sourceType);
-      } else if (action.id === "study.stop_quiz") {
-        studyMode.stopQuiz();
-      } else if (action.id === "study.next_question") {
-        studyMode.nextQuestion();
-      } else if (action.id === "study.give_hint") {
-        if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
-          wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
-        }
-      }
-    },
+    onEvent: handleEvent,
+    onActionResult: handleActionResult,
     playback,
     setCompanionOpen: (open) => setIsOpen(open),
     setCompanionExpanded: (expanded) => setIsExpanded(expanded),

@@ -32,10 +32,22 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     }
   }, [isSpeaking, options]);
 
-  const speakText = useCallback(async (text: string) => {
+  const isProcessingRef = useRef(false);
+
+  const speakText = useCallback(async (text: string, optionsForSpeak?: { timeoutMs?: number }) => {
+    if (isProcessingRef.current) {
+       console.warn("Speech already in progress, skipping", text);
+       return;
+    }
+    
     stopSpeaking();
     setIsSpeaking(true);
+    isProcessingRef.current = true;
     options?.onSpeechStart?.(text);
+
+    const timeoutMs = optionsForSpeak?.timeoutMs ?? 15000;
+    const abortController = new AbortController();
+    const timeoutId = window.setTimeout(() => abortController.abort(), timeoutMs);
 
     try {
       // Use benchmark route for arbitrary short phrases
@@ -47,6 +59,7 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         
         audio.onended = () => {
           setIsSpeaking(false);
+          isProcessingRef.current = false;
           options?.onSpeechEnd?.();
           audioRef.current = null;
         };
@@ -55,19 +68,27 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
           const errorMsg = (e instanceof Error) ? e.message : "Unknown playback error";
           console.error("Audio playback error", e);
           setIsSpeaking(false);
+          isProcessingRef.current = false;
           const contentType = res.audio_url?.includes(".mp3") ? "audio/mpeg" : "audio/wav";
           options?.onError?.(new Error(`Audio playback failed (${contentType}). ${errorMsg}`));
           audioRef.current = null;
         };
 
         try {
-          await audio.play();
+          // Play with a short race to avoid hanging on blocked play promises
+          await Promise.race([
+            audio.play(),
+            new Promise((_, reject) => 
+              window.setTimeout(() => reject(new Error("Audio playback start timed out")), 5000)
+            )
+          ]);
         } catch (playErr) {
-           console.error("Audio.play() rejected", playErr);
+           console.error("Audio.play() failed or timed out", playErr);
            setIsSpeaking(false);
+           isProcessingRef.current = false;
            const msg = (playErr instanceof Error) ? playErr.message : String(playErr);
            const contentType = res.audio_url?.includes(".mp3") ? "audio/mpeg" : "audio/wav";
-           options?.onError?.(new Error(`Playback not supported or blocked: ${msg} (${contentType})`));
+           options?.onError?.(new Error(`Playback failed: ${msg} (${contentType})`));
            audioRef.current = null;
         }
       } else {
@@ -76,9 +97,10 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     } catch (err) {
       console.error("TTS error", err);
       setIsSpeaking(false);
+      isProcessingRef.current = false;
       options?.onError?.(err instanceof Error ? err : new Error(String(err)));
-      // Fallback: just wait a bit to simulate speaking time if it fails?
-      // Or just return. Text fallback is handled by UI showing the status.
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }, [options, stopSpeaking]);
 

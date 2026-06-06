@@ -237,6 +237,7 @@ export function useZaynCommandController({
   const lastCommandRef = useRef("");
   const lastSourceLabelRef = useRef<ZaynCommandControllerOptions["sourceLabel"]>(sourceLabel);
   const lastCaptureSourceRef = useRef<KnowledgeCaptureSource | null>(null);
+  const isRoutingRef = useRef(false);
 
   const rememberPlan = useCallback((plan: ZaynActionPlan) => {
     setRecentActionPlans((current) => [plan, ...current].slice(0, 20));
@@ -317,6 +318,10 @@ export function useZaynCommandController({
     setIsRunning(true);
     updateAction(action, { status: "running", executionStatus: "executing" });
     onEvent?.("voice.action.executing", `Executing: ${action.label}`);
+
+    const timeoutId = window.setTimeout(() => {
+       console.warn("Action execution watchdog triggered", action.id);
+    }, 60000);
 
     try {
       if (action.id === "nav.home") {
@@ -1037,6 +1042,7 @@ export function useZaynCommandController({
       });
       onEvent?.("voice.action.failed", "Action failed", { detail: messageOf(error), level: "error" });
     } finally {
+      window.clearTimeout(timeoutId);
       setIsRunning(false);
       onActionResult?.(action);
     }
@@ -1059,8 +1065,11 @@ export function useZaynCommandController({
     submissionMode?: "manual" | "hands_free_read_only_auto";
   } = {}) => {
     const trimmed = command.trim();
-    if (!trimmed) return null;
-    lastCommandRef.current = trimmed;
+    if (!trimmed || isRoutingRef.current) return null;
+
+    isRoutingRef.current = true;
+    try {
+      lastCommandRef.current = trimmed;
     const effectiveSourceLabel = options.sourceLabel ?? sourceLabel;
     lastSourceLabelRef.current = effectiveSourceLabel;
     
@@ -1112,8 +1121,11 @@ export function useZaynCommandController({
     if ((options.autoExecute ?? true) && autoAction && autoAction.canExecute && autoAction.status === "ready") {
       window.setTimeout(() => void executeAction(autoAction), 0);
     }
-    return routed;
-  }, [actionPermissions, buildContextSnapshot, executeAction, persistHistoryRecord, rememberPlan, sourceLabel]);
+      return routed;
+    } finally {
+      isRoutingRef.current = false;
+    }
+  }, [actionPermissions, buildContextSnapshot, executeAction, persistHistoryRecord, rememberPlan, sourceLabel, onEvent]);
 
   const cancelAction = useCallback((action: ZaynCommandAction) => {
     const plan = createActionPlan(action, lastCommandRef.current, lastSourceLabelRef.current);
