@@ -82,17 +82,43 @@ def _speech_output_format(speechsdk: Any, output_format: str) -> Any:
     formats = speechsdk.SpeechSynthesisOutputFormat
     fmt = output_format.lower()
     
+    def get_attr(name: str):
+        # Case-insensitive lookup for SDK resilience
+        for attr in dir(formats):
+            if attr.lower() == name.lower():
+                return getattr(formats, attr)
+        return None
+
     if "mp3" in fmt:
-        if "24khz" in fmt:
-            return formats.Audio24Khz48KbitrateMonoMp3
-        return formats.Audio16Khz32KbitrateMonoMp3
+        # Try preferred then fallbacks
+        for name in [
+            "Audio24Khz48KBitRateMonoMp3",
+            "Audio24Khz96KBitRateMonoMp3",
+            "Audio16Khz32KBitRateMonoMp3",
+            "Audio48Khz96KBitRateMonoMp3"
+        ]:
+            val = get_attr(name)
+            if val is not None:
+                return val
         
+        # Final fallback: try to find ANYTHING mp3 mono
+        for attr in dir(formats):
+            a_low = attr.lower()
+            if "mp3" in a_low and "mono" in a_low:
+                return getattr(formats, attr)
+                
     if "riff-24khz-16bit-mono-pcm" in fmt:
-        return formats.Riff24Khz16BitMonoPcm
-    if "riff-16khz-16bit-mono-pcm" in fmt:
-        return formats.Riff16Khz16BitMonoPcm
+        val = get_attr("Riff24Khz16BitMonoPcm")
+        if val is not None:
+            return val
         
-    return formats.Audio24Khz48KbitrateMonoMp3  # Default to MP3 for compatibility
+    if "riff-16khz-16bit-mono-pcm" in fmt:
+        val = get_attr("Riff16Khz16BitMonoPcm")
+        if val is not None:
+            return val
+        
+    # If still nothing, or explicitly requested WAV, fall back to safest standard RIFF
+    return formats.Riff24Khz16BitMonoPcm
 
 
 def _audio_duration_ms(path: Path) -> int | None:
@@ -201,12 +227,16 @@ def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
         result["timings"]["generation_ms"] = round(
             _now_ms() - generation_started, 2)
 
-        if (
-            synthesis_result.reason
-            != speechsdk.ResultReason.SynthesizingAudioCompleted
-        ):
+        if synthesis_result.reason != speechsdk.ResultReason.SynthesizingAudioCompleted:
             _raise_cancelled(synthesis_result)
-    except TTSGenerationError:
+    except (TTSGenerationError, AttributeError) as exc:
+        if isinstance(exc, AttributeError):
+            logger.exception("Azure SDK Attribute Error")
+            raise TTSGenerationError(
+                "Azure Speech SDK compatibility error: Zayn requested an output format or "
+                "SDK feature that is not available in your installed Azure Speech SDK version. "
+                f"Detail: {str(exc)}"
+            ) from exc
         raise
     except Exception as exc:  # noqa: BLE001
         logger.exception("Azure Speech generation failed")
