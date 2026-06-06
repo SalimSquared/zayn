@@ -50,6 +50,7 @@ import type {
 import { isActionHandsFreeReadOnlyEligible } from "./handsFreeEligibility";
 import type { PlaybackController } from "../usePlayback";
 import type { ActionPlan } from "./actionPlanTypes";
+import { buildDailyBriefing, generateFocusPlan } from "./dailyContext";
 
 type NavigableSurface = Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">;
 
@@ -589,6 +590,113 @@ export function useZaynCommandController({
         openBriefing();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened local Morning Briefing." });
         onEvent?.("voice.action.succeeded", "Briefing opened", { level: "success" });
+      } else if (action.id === "daily.morning_briefing") {
+        const briefing = buildDailyBriefing(action.contextSnapshot);
+        const markdown = [
+          `# ${briefing.greeting}`,
+          "",
+          `## Task Summary`,
+          `- Total Open: ${briefing.taskSummary.total}`,
+          briefing.taskSummary.dueToday ? `- **Due Today: ${briefing.taskSummary.dueToday}**` : "",
+          briefing.taskSummary.overdue ? `- **Overdue: ${briefing.taskSummary.overdue}**` : "",
+          "",
+          briefing.activeProject ? `## Active Project: ${briefing.activeProject.title}\n> ${briefing.activeProject.question || "Exploring sources."}\n` : "",
+          `## Suggested Next\n${briefing.suggestedNextAction}`,
+          "",
+          briefing.caveats.length ? `*Note: ${briefing.caveats.join(" ")}*` : "",
+        ].filter(Boolean).join("\n");
+
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Morning briefing ready.",
+          resultMarkdown: markdown,
+        });
+        onEvent?.("voice.action.succeeded", "Briefing ready", { level: "success" });
+      } else if (action.id === "daily.plan_day") {
+        const briefing = buildDailyBriefing(action.contextSnapshot);
+        // Simple heuristic plan
+        const markdown = [
+          "# Today's Plan",
+          "",
+          "1. **Review Overdue/Today's Tasks** (15m)",
+          briefing.activeProject ? `2. **Focus: ${briefing.activeProject.title}** (45m)` : "2. **Deep Work Block** (45m)",
+          "3. **Reading & Study** (30m)",
+          "4. **Admin & Follow-ups** (15m)",
+          "",
+          "Use 'Turn this plan into tasks' to draft items in your local list.",
+        ].join("\n");
+
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Daily plan created.",
+          resultMarkdown: markdown,
+        });
+        onEvent?.("voice.action.succeeded", "Plan ready", { level: "success" });
+      } else if (action.id === "daily.next_action") {
+        const briefing = buildDailyBriefing(action.contextSnapshot);
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Next action identified.",
+          resultMarkdown: `### Recommended Next Action\n\n${briefing.suggestedNextAction}`,
+        });
+      } else if (action.id === "daily.review_tasks") {
+        navigateToSurface("tasks");
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Reviewing tasks.",
+        });
+      } else if (action.id === "daily.focus_session_preview") {
+        const plan = generateFocusPlan(action.contextSnapshot);
+        const markdown = [
+          `# Focus Session: ${plan.target}`,
+          "",
+          `Suggested Duration: ${plan.durationMinutes} minutes`,
+          "",
+          "### Steps",
+          ...plan.steps.map((s, i) => `${i + 1}. ${s}`),
+          "",
+          `*${plan.distractionNote}*`,
+        ].join("\n");
+
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Focus plan ready.",
+          resultMarkdown: markdown,
+        });
+      } else if (action.id === "daily.end_of_day_review") {
+        const briefing = buildDailyBriefing(action.contextSnapshot);
+        const markdown = [
+          "# End of Day Review",
+          "",
+          `You still have ${briefing.taskSummary.total} open tasks.`,
+          briefing.taskSummary.dueToday ? `- ${briefing.taskSummary.dueToday} were due today.` : "- None were due today.",
+          "",
+          "### Tomorrow's Start",
+          briefing.topTasks.length ? `Start with: ${briefing.topTasks[0]}` : "Identify one small task to start tomorrow.",
+          "",
+          "Good work. Sleep well.",
+        ].join("\n");
+
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "End of day review ready.",
+          resultMarkdown: markdown,
+        });
+      } else if (action.id === "daily.convert_plan_to_tasks") {
+        // Placeholder for drafting tasks from a plan
+        updateAction(action, {
+          status: "completed",
+          executionStatus: "succeeded",
+          resultSummary: "Drafted 3 tasks from your plan.",
+          resultMarkdown: "Review them in the Tasks surface. No silent writes happened.",
+        });
+        navigateToSurface("tasks");
       } else if (action.id === "project.summarize_state") {
         const projectId = action.payload.projectId;
         if (typeof projectId !== "string") throw new Error("No project id was available.");

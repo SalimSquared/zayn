@@ -92,6 +92,7 @@ export function isActionHandsFreeReadOnlyEligible(action: ZaynCommandAction): bo
     (action.id.startsWith("obsidian.") && !action.id.endsWith("_preview") && !action.id.includes("memory")) ||
     (action.id.startsWith("task.") && !action.id.endsWith("_proposal")) ||
     (action.id.startsWith("project.") && (action.id === "project.open" || action.id === "project.open_active_chat")) ||
+    (action.id.startsWith("daily.") && action.id === "daily.review_tasks") || 
     action.id.includes("future") ||
     action.id.includes("import") ||
     action.id === "voice.open_push_to_talk"

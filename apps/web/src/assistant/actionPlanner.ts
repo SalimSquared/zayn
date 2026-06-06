@@ -203,5 +203,65 @@ export function planActionSequence(command: string, context: ContextSnapshot): A
     };
   }
 
+  // 11. Plan my day and make tasks
+  if (/\bplan\b/.test(clean) && /\btasks?\b/.test(clean)) {
+    return {
+      id: makeId("plan"),
+      title: "Plan and draft tasks",
+      originalRequest: command,
+      status: "awaiting_review",
+      steps: [
+        createStep("daily.plan_day"),
+        createStep("daily.convert_plan_to_tasks"),
+      ],
+      currentStepIndex: 0,
+      contextSnapshot: context,
+      safetySummary: "This plan creates a day schedule and then drafts tasks for your review. No tasks are created silently.",
+      speechSummary: "I can help you plan your day and then draft some tasks based on that plan.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // 12. Review my tasks and tell me what to do next
+  if (/\breview\b/.test(clean) && /\bnext\b/.test(clean)) {
+    return {
+      id: makeId("plan"),
+      title: "Review and prioritize",
+      originalRequest: command,
+      status: "awaiting_review",
+      steps: [
+        createStep("daily.review_tasks"),
+        createStep("daily.next_action"),
+      ],
+      currentStepIndex: 0,
+      contextSnapshot: context,
+      safetySummary: "This plan opens your tasks for review and then suggests the most important next action.",
+      speechSummary: "I'll open your tasks for review and then let you know what I think you should focus on next.",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // 13. Morning briefing and open project
+  if (/\bbriefing\b/.test(clean) && (/\bopen\b/.test(clean) || /\bproject\b/.test(clean))) {
+     return {
+       id: makeId("plan"),
+       title: "Briefing and project",
+       originalRequest: command,
+       status: "awaiting_review",
+       steps: [
+         createStep("daily.morning_briefing"),
+         createStep("nav.projects"),
+       ],
+       currentStepIndex: 0,
+       contextSnapshot: context,
+       safetySummary: "This plan gives you a local briefing and then navigates to your active project.",
+       speechSummary: "I'll give you your morning briefing and then open up your current project.",
+       createdAt: new Date().toISOString(),
+       updatedAt: new Date().toISOString(),
+     };
+  }
+
   return null;
 }

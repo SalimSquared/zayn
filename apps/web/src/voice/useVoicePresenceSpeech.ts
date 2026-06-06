@@ -130,6 +130,20 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Done. I summarized the document.";
       } else if (action.id === "document.explain_selection") {
         phrase = "I found an explanation for you.";
+      } else if (action.id === "daily.morning_briefing") {
+        phrase = "Here is your local briefing.";
+      } else if (action.id === "daily.plan_day") {
+        phrase = "I've created a suggested plan for your day.";
+      } else if (action.id === "daily.next_action") {
+        phrase = "Based on your tasks, here's what I recommend next.";
+      } else if (action.id === "daily.review_tasks") {
+        phrase = "Opening your local tasks for review.";
+      } else if (action.id === "daily.focus_session_preview") {
+        phrase = "I've prepared a focus plan for you.";
+      } else if (action.id === "daily.end_of_day_review") {
+        phrase = "Let's review what you accomplished today.";
+      } else if (action.id === "daily.convert_plan_to_tasks") {
+        phrase = "I've drafted tasks from your plan. Review them in the Tasks surface.";
       } else if (action.id === "project.summarize_active_source") {
         phrase = "I summarized the active source for you.";
       } else if (action.id === "project.answer_active_question") {

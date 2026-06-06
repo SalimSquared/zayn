@@ -1200,6 +1200,50 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
+  // --- Daily Assistant ---
+
+  if (/\b(morning briefing|give me a briefing|day looking like)\b/.test(clean)) {
+    return route(input, "Preparing your local briefing.", [
+      action(input, "daily.morning_briefing", "Morning Briefing", "Get a summary of your local tasks and project state."),
+    ]);
+  }
+
+  if (/\b(plan my day|help me plan today|day plan)\b/.test(clean)) {
+    return route(input, "Let's plan your day.", [
+      action(input, "daily.plan_day", "Plan My Day", "Create a suggested local schedule for today."),
+    ]);
+  }
+
+  if (/\b(what should i work on next|what's next|next task)\b/.test(clean)) {
+    return route(input, "Let's see what's next.", [
+      action(input, "daily.next_action", "Next Action", "Identify the most important next step in your local list."),
+    ]);
+  }
+
+  if (/\b(review my tasks|show my tasks|task review)\b/.test(clean)) {
+    return route(input, "Opening your local tasks for review.", [
+      action(input, "daily.review_tasks", "Review Tasks", "Review your open local tasks and follow-ups."),
+    ]);
+  }
+
+  if (/\b(help me focus|start a focus session|give me a focus plan|focus)\b/.test(clean)) {
+    return route(input, "Preparing a focus plan.", [
+      action(input, "daily.focus_session_preview", "Focus Plan", "Draft a plan for a focused deep-work session."),
+    ]);
+  }
+
+  if (/\b(review today|end of day review|how did i do today)\b/.test(clean)) {
+    return route(input, "Let's review today's progress.", [
+      action(input, "daily.end_of_day_review", "Review Today", "Summarize completed tasks and remaining loops."),
+    ]);
+  }
+
+  if (/\b(turn this plan into tasks|make tasks from that plan|save this daily plan)\b/.test(clean)) {
+    return route(input, "Drafting tasks from your plan.", [
+      action(input, "daily.convert_plan_to_tasks", "Draft tasks", "Turn your daily plan blocks into reviewed task drafts."),
+    ]);
+  }
+
   // --- Multi-step Planning ---
 
   if (/\b(start|run|do|begin)\s+(the\s+)?plan\b/.test(clean) || /\bgo\s+ahead\b/.test(clean)) {
