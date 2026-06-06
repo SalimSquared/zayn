@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Zayn uses the microphone only when you press Talk for in-app push-to-talk commands.</string>
+  <string>Zayn uses the microphone for in-app push-to-talk commands and optional local background wake word detection. Zayn only listens for the "Hey Zayn" wake phrase locally and does not record or transcribe your commands until the application is visible and greets you.</string>
 </dict>
 </plist>
 
