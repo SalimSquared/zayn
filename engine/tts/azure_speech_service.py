@@ -150,6 +150,8 @@ def _raise_cancelled(result: Any) -> None:
         error_str = str(error)
         if "USP error: timeout" in error_str or "timed out" in error_str.lower():
             message = "Azure Speech timed out before returning audio. Check key, region, voice, and network."
+        elif "operation is not supported" in error_str.lower():
+            message = "Azure Speech failed: The operation is not supported by the current system environment or SDK version. Check dependencies."
         else:
             message = error_str
     elif reason:

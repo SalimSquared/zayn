@@ -1459,7 +1459,7 @@ export interface LocalSettings {
     include_reminders_in_briefing: boolean;
   };
   tts: {
-    provider: "azure_speech" | "chatterbox";
+    provider: "azure_speech" | "chatterbox" | "none";
     azure_speech: {
       api_key?: string;
       api_key_configured?: boolean;

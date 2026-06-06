@@ -640,6 +640,9 @@ export function AppSettingsModal({
     setTestTtsResult(null);
     setCopyMessage(null);
     try {
+      if (settings?.tts.provider === "none") {
+        throw new Error("Speech output is disabled in Settings.");
+      }
       const result = await runTtsBenchmark({
         provider: settings?.tts.provider,
         voice: settings?.tts.azure_speech.voice,
@@ -657,7 +660,15 @@ export function AppSettingsModal({
         `${result.tts_provider ?? "tts"} generated in ${ms(result.timings.total_ms)}.`,
       );
       const audio = new Audio(result.audio_url);
-      await audio.play();
+      try {
+        await audio.play();
+      } catch (playErr) {
+        const msg = messageOf(playErr);
+        if (msg.includes("not supported")) {
+           throw new Error("Speech audio was generated, but your system or browser says playback is not supported. Check audio output devices.");
+        }
+        throw playErr;
+      }
       void handleRefreshTtsStatus();
     } catch (err) {
       setTtsStatusMessage(messageOf(err));
@@ -751,11 +762,13 @@ export function AppSettingsModal({
                           ...settings.tts,
                           provider: e.target.value as
                             | "azure_speech"
-                            | "chatterbox",
+                            | "chatterbox"
+                            | "none",
                         },
                       })
                     }
                   >
+                    <option value="none">None (Disabled)</option>
                     <option value="azure_speech">
                       Microsoft TTS — Ollie Multilingual (recommended)
                     </option>
@@ -1024,7 +1037,18 @@ export function AppSettingsModal({
                     type="button"
                     className="btn btn-sm"
                     onClick={handleRunBenchmark}
-                    disabled={isBenchmarking}
+                    disabled={
+                      isBenchmarking || 
+                      ttsProvider === "none" ||
+                      (ttsProvider === "azure_speech" && !azureConfigured)
+                    }
+                    title={
+                      ttsProvider === "none" 
+                        ? "Speech output is disabled." 
+                        : (ttsProvider === "azure_speech" && !azureConfigured)
+                        ? "Configure Azure Speech key and region first."
+                        : ""
+                    }
                   >
                     {isBenchmarking ? "Testing speech output..." : "Test speech output"}
                   </button>

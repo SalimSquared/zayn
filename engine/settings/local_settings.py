@@ -483,6 +483,11 @@ def get_settings() -> Dict[str, Any]:
     except (TypeError, ValueError):
         conversation["thinking_silence_ms"] = 600
 
+    # Ensure TTS provider is valid
+    tts = active.setdefault("tts", {})
+    if tts.get("provider") not in {"azure_speech", "chatterbox", "none"}:
+        tts["provider"] = "azure_speech"
+
     return active
 
 def get_public_settings() -> Dict[str, Any]:

@@ -102,7 +102,7 @@ def _concatenate_wavs(paths: list[Path], output: Path) -> None:
         out.setparams(params)
         out.writeframes(all_frames)
 
-VALID_PROVIDERS = {"azure_speech", "chatterbox"}
+VALID_PROVIDERS = {"azure_speech", "chatterbox", "none"}
 
 
 def selected_provider(settings: dict[str, Any] | None = None) -> str:
@@ -136,11 +136,16 @@ def generate_benchmark_audio(
 ) -> dict[str, Any]:
     settings = get_settings()
     chosen = provider or selected_provider(settings)
+    if chosen == "none":
+        raise TTSGenerationError(
+            "Speech output is disabled. Choose a supported provider in Settings."
+        )
     if chosen == "chatterbox":
         return generate_chatterbox_benchmark_audio(text, language)
     if chosen != "azure_speech":
         raise TTSGenerationError(
-            "Unsupported TTS provider. Choose azure_speech or chatterbox.")
+            f"TTS provider '{chosen}' is not supported for benchmarking. "
+            "Choose azure_speech or chatterbox.")
     return azure_speech_service.generate_benchmark_audio(
         text=text,
         language=language,
@@ -207,11 +212,14 @@ def tts_status() -> dict[str, Any]:
     provider = selected_provider(settings)
     chatterbox = chatterbox_status()
     azure = azure_speech_service.status(settings)
-    provider_label = (
-        azure_speech_service.PROVIDER_LABEL
-        if provider == "azure_speech"
-        else "Experimental Local Chatterbox"
-    )
+    
+    if provider == "none":
+        provider_label = "Speech Output Disabled"
+    elif provider == "azure_speech":
+        provider_label = azure_speech_service.PROVIDER_LABEL
+    else:
+        provider_label = "Experimental Local Chatterbox"
+
     voice = (
         azure["voice"]
         if provider == "azure_speech"
@@ -225,10 +233,12 @@ def tts_status() -> dict[str, Any]:
         "voice": voice,
         "configured_device": (
             "cloud" if provider == "azure_speech"
+            else "none" if provider == "none"
             else chatterbox["configured_device"]
         ),
         "resolved_device": (
             "azure" if provider == "azure_speech"
+            else "none" if provider == "none"
             else chatterbox["resolved_device"]
         ),
         "azure_speech": azure,
@@ -246,6 +256,12 @@ def tts_status() -> dict[str, Any]:
                 "configured": chatterbox["voice_profile_ready"],
                 "voice": "zayn",
             },
+            "none": {
+                "label": "None (Disabled)",
+                "available": True,
+                "configured": True,
+                "voice": "n/a",
+            }
         },
     }
 

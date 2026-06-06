@@ -10,7 +10,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from engine.settings.local_settings import get_settings, load_settings_file, save_settings_file
 import engine.settings.local_settings as ls
 
+# Mock settings path globally for this test file
+_tmp_file = tempfile.NamedTemporaryFile(delete=False)
+_tmp_path = Path(_tmp_file.name)
+_tmp_file.close()
+
+ls.SETTINGS_PATH = _tmp_path
+ls.SETTINGS_DIR = _tmp_path.parent
+
 def test_voice_presence_defaults():
+    # Clear env vars that might contaminate the test
+    for k in list(os.environ.keys()):
+        if k.startswith("ZAYN_VOICE_PRESENCE_"):
+            del os.environ[k]
+    
+    # Ensure fresh state
+    if _tmp_path.exists():
+        _tmp_path.unlink()
+            
     settings = get_settings()
     assert "voice_presence" in settings
     vp = settings["voice_presence"]
