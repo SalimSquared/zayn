@@ -948,7 +948,8 @@ export type KnowledgeWeaveDestinationHint =
   | "knowledge_concepts"
   | "knowledge_claims"
   | "knowledge_questions"
-  | "knowledge_bridges";
+  | "knowledge_bridges"
+  | "working_memory";
 
 export interface KnowledgeWeaveRequest {
   project_id?: string | null;
@@ -1004,7 +1005,8 @@ export type ObsidianNoteDestinationId =
   | "project_synthesis"
   | "universal_knowledge"
   | "daily_plan_note"
-  | "task_followup_note";
+  | "task_followup_note"
+  | "working_memory";
 
 export interface ObsidianNoteDestination {
   id: ObsidianNoteDestinationId;

@@ -29,11 +29,7 @@ export interface HandsFreeEligibilityResult {
 const UNSAFE_TRANSCRIPT_PATTERNS = [
   /\bsave\b/i,
   /\bwrite\b/i,
-  /\bcreate (a )?note\b/i,
   /\badd (it|that|this)?.*obsidian\b/i,
-  /\bobsidian\b/i,
-  /\bremember\b/i,
-  /\btask\b/i,
   /\bemail\b/i,
   /\bschedule\b/i,
   /\bcalendar\b/i,
@@ -74,15 +70,19 @@ export function transcriptLooksHandsFreeReadOnlySafe(transcript: string): HandsF
 }
 
 export function isActionHandsFreeReadOnlyEligible(action: ZaynCommandAction): boolean {
-  if (action.safetyClass !== "read_only") return false;
-  if (action.executionDecision && action.executionDecision !== "execute_now") return false;
-  if (action.confirmationRequired) return false;
-  if (!action.canExecute || action.status !== "ready") return false;
+  const isSafePreview = (action.safetyClass === "obsidian_preview_apply" || action.safetyClass === "internal_write_requires_confirmation") 
+    && (action.id.endsWith("_preview") || action.id.endsWith("_proposal") || action.id.startsWith("notes.create"));
+
+  if (action.safetyClass !== "read_only" && !isSafePreview) return false;
+  if (action.executionDecision && action.executionDecision !== "execute_now" && action.executionDecision !== "preview_only") return false;
+  if (action.confirmationRequired && !isSafePreview) return false;
+  if (!action.canExecute || (action.status !== "ready" && action.status !== "needs_confirmation")) return false;
+  
   if (
     (action.id.startsWith("nav.") && !action.id.startsWith("nav.settings")) ||
     (action.id.startsWith("settings.") && action.id !== "settings.open") ||
-    action.id.startsWith("obsidian.") ||
-    action.id.startsWith("task.") ||
+    (action.id.startsWith("obsidian.") && !action.id.endsWith("_preview") && !action.id.includes("memory")) ||
+    (action.id.startsWith("task.") && !action.id.endsWith("_proposal")) ||
     action.id.includes("future") ||
     action.id.includes("import") ||
     action.id === "voice.open_push_to_talk" ||

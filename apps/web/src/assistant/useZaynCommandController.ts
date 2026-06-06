@@ -128,6 +128,8 @@ function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissi
     "obsidian.create_project_note_preview",
     "obsidian.create_source_note_preview",
     "obsidian.create_universal_note_preview",
+    "obsidian.append_working_memory_preview",
+    "notes.create_preview",
     "obsidian.apply_preview_requires_confirmation",
     "reader.pause",
     "reader.resume",
@@ -168,6 +170,7 @@ function preferredObsidianDestination(action: ZaynCommandAction): KnowledgeCaptu
   if (action.id === "obsidian.create_project_note_preview") return "project_note";
   if (action.id === "obsidian.create_source_note_preview") return "source_note";
   if (action.id === "obsidian.create_universal_note_preview") return "universal_knowledge";
+  if (action.id === "obsidian.append_working_memory_preview") return "working_memory";
   return null;
 }
 
@@ -704,7 +707,7 @@ export function useZaynCommandController({
           resultSummary: `Microsoft TTS audio ready (${tts.cached ? "cached" : "generated"}).`,
           payload: { ...action.payload, ttsResult: tts, charCount: text.length },
         });
-      } else if (action.id.startsWith("obsidian.")) {
+      } else if (action.id.startsWith("obsidian.") || action.id === "notes.create_preview") {
         if (action.id === "obsidian.apply_preview_requires_confirmation") {
           navigateToSurface("notes");
           updateAction(action, {

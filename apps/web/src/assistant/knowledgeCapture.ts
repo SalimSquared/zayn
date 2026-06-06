@@ -53,6 +53,11 @@ const DESTINATION_COPY: Record<ObsidianNoteDestinationId, {
     description: "Save this follow-up as a note without changing local tasks.",
     hint: "knowledge_questions",
   },
+  working_memory: {
+    label: "Working Memory",
+    description: "Append this to your vault's active Working Memory section.",
+    hint: "working_memory",
+  },
 };
 
 function nowIso(): string {
@@ -222,6 +227,7 @@ export function destinationsForCapture(source: KnowledgeCaptureSource | null): O
     destination("universal_knowledge", Boolean(source?.body.trim()), "Needs real content to capture."),
     destination("daily_plan_note", Boolean(isDayPlan), "Needs a generated day plan or morning briefing."),
     destination("task_followup_note", Boolean(isTask), "Needs a task or follow-up source."),
+    destination("working_memory", Boolean(source?.body.trim()), "Needs real content to capture."),
   ];
 }
 

@@ -112,6 +112,12 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Sidebar collapsed.";
       } else if (action.id === "companion.clear_conversation" || action.id === "companion.new_conversation") {
         phrase = "Conversation cleared.";
+      } else if (action.id === "notes.create_preview" || action.id === "obsidian.create_note_preview") {
+        phrase = "I prepared a note preview for you.";
+      } else if (action.id === "obsidian.append_working_memory_preview") {
+        phrase = "I've added that to your working memory preview.";
+      } else if (action.id === "task.create_proposal") {
+        phrase = "I drafted a task. Let me know if you want to save it.";
       } else if (action.id === "study.quiz_me") {
         phrase = "Starting your quiz. I'll ask one question at a time.";
       } else if (action.id === "study.give_hint") {

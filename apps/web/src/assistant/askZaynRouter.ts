@@ -234,6 +234,86 @@ function settingsActionFor(clean: string): { id: ZaynCommandActionId; target: Se
   return { id: "settings.open", target: "models", label: "Open settings" };
 }
 
+function resolveProductiveContext(context: ContextSnapshot): { 
+  text: string | null; 
+  title: string | null; 
+  source: string; 
+  type: "study" | "selection" | "segment" | "assistant" | "project" | "document" | "none" 
+} {
+  // 1. Active study session results/summary
+  if (context.conversationMemory?.studySession?.isActive) {
+    const study = context.conversationMemory.studySession;
+    return {
+      text: study.lastFeedback || study.sourceText,
+      title: `Study Session: ${study.sourceTitle}`,
+      source: "study",
+      type: "study"
+    };
+  }
+
+  // 2. Selected passage (Reader)
+  if (context.selectedPassageText) {
+    return {
+      text: context.selectedPassageText,
+      title: context.selectedPassageLabel || "Selected passage",
+      source: "selection",
+      type: "selection"
+    };
+  }
+
+  // 3. Active segment (Reader)
+  if (context.activeSegmentText) {
+    return {
+      text: context.activeSegmentText,
+      title: context.activeDocumentTitle ? `Snippet from ${context.activeDocumentTitle}` : "Active segment",
+      source: "segment",
+      type: "segment"
+    };
+  }
+
+  // 4. Last assistant result
+  if (context.conversationMemory?.lastAssistantResultSummary) {
+    return {
+      text: context.conversationMemory.lastAssistantResultSummary,
+      title: "Previous answer",
+      source: "assistant",
+      type: "assistant"
+    };
+  }
+
+  // 5. Last read passage (from conversation memory)
+  if (context.lastReadPassage) {
+    return {
+      text: context.lastReadPassage,
+      title: "Recently read passage",
+      source: "reading",
+      type: "segment"
+    };
+  }
+
+  // 6. Active project summary
+  if (context.hasActiveProject && context.activeProjectTitle) {
+    return {
+      text: context.lastProjectToolResultSummary || context.activeProjectDescription,
+      title: `Project: ${context.activeProjectTitle}`,
+      source: "project",
+      type: "project"
+    };
+  }
+
+  // 7. Active document summary
+  if (context.hasActiveDocument && context.activeDocumentTitle) {
+    return {
+      text: `Summary of ${context.activeDocumentTitle}`,
+      title: context.activeDocumentTitle,
+      source: "document",
+      type: "document"
+    };
+  }
+
+  return { text: null, title: null, source: "none", type: "none" };
+}
+
 export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
   const clean = normalizeCommand(input.command);
   const context = input.context;
@@ -822,7 +902,79 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  if (research.intent === "save_last_result" || /\b(make this a note|save (this )?(to )?obsidian|create note|turn this into (an? )?note|save this explanation|save this project summary|save this trace result|save this day plan|save my morning briefing|knowledge note|create project note|create source note|create universal note|send this to my vault|knowledge weave this)\b/.test(clean)) {
+  if (/\b(make|take|draft)\s+(a\s+)?note\b/.test(clean) || /\bnote\s+this\b/.test(clean) || /\bwrite\s+this\s+down\b/.test(clean) || /\bsave\s+(that|it|this)\s+as\s+(a\s+)?note\b/.test(clean)) {
+    const prod = resolveProductiveContext(context);
+    if (!prod.text) {
+      return route(input, "I need something to save as a note first.", [
+        missingContext(input, "notes.create_preview", "Draft note", "No selection or recent context found to turn into a note."),
+      ], "medium", "What would you like Zayn to note down?");
+    }
+    return route(input, "Preparing a note preview.", [
+      action(input, "notes.create_preview", "Draft note", `Drafting note from ${prod.title}. Zayn never writes to Obsidian without review.`, {
+        safetyClass: "obsidian_preview_apply",
+        payload: { 
+          title: prod.title,
+          content: prod.text,
+          source: prod.source,
+          autoNote: true 
+        },
+      }),
+    ]);
+  }
+
+  if (/\b(make|create|add)\s+(a\s+)?task\b/.test(clean) || /\bturn\s+(that|it|this)\s+into\s+(a\s+)?task\b/.test(clean) || /\badd\s+(this|that|it)\s+to\s+my\s+tasks\b/.test(clean)) {
+    const prod = resolveProductiveContext(context);
+    const title = extractTaskTitle(clean) || prod.title || "Untitled task";
+    return route(input, "Preparing a local task draft.", [
+      action(input, "task.create_proposal", "Add task", `Proposed task from ${prod.source}: "${title}". Zayn only writes to your local task list after confirmation.`, {
+        safetyClass: "internal_write_requires_confirmation",
+        status: "needs_confirmation",
+        confirmationRequired: true,
+        canExecute: true,
+        payload: { 
+          title, 
+          kind: "task", 
+          due_text: dueTextFor(clean), 
+          source: prod.source,
+          contextText: prod.text 
+        },
+      }),
+    ]);
+  }
+
+  if (/\bsave\s+to\s+obsidian\b/.test(clean) || /\badd\s+to\s+(my\s+)?vault\b/.test(clean) || /\bput\s+this\s+in\s+obsidian\b/.test(clean)) {
+    const prod = resolveProductiveContext(context);
+    if (!prod.text) {
+      return route(input, "I need some context to save to Obsidian first.", [
+        missingContext(input, "obsidian.create_note_preview", "Save to Obsidian", "Open Reader or select text first."),
+      ], "medium");
+    }
+    return route(input, "Preparing an Obsidian preview.", [
+      action(input, "obsidian.create_note_preview", "Save to Obsidian", `Preparing a source-grounded note from ${prod.title}. Nothing is written until you click Apply.`, {
+        safetyClass: "obsidian_preview_apply",
+        payload: { 
+          title: prod.title,
+          content: prod.text,
+          source: prod.source 
+        },
+      }),
+    ]);
+  }
+
+  if (/\bappend\s+to\s+(working\s+)?memory\b/.test(clean) || /\bremember\s+this\s+in\s+obsidian\b/.test(clean)) {
+    const prod = resolveProductiveContext(context);
+    return route(input, "Preparing to append to Obsidian Working Memory.", [
+      action(input, "obsidian.append_working_memory_preview", "Append memory", `Append context from ${prod.title || "active area"} to your vault's Working Memory section.`, {
+        safetyClass: "obsidian_preview_apply",
+        payload: { 
+          content: prod.text,
+          source: prod.source 
+        },
+      }),
+    ]);
+  }
+
+  if (research.intent === "save_last_result" || /\b(save this explanation|save this project summary|save this trace result|save this day plan|save my morning briefing|knowledge note|create project note|create source note|create universal note|send this to my vault|knowledge weave this)\b/.test(clean)) {
     const id: ZaynCommandActionId = /\b(project note)\b/.test(clean)
       ? "obsidian.create_project_note_preview"
       : /\b(source note)\b/.test(clean)
