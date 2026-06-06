@@ -144,12 +144,17 @@ def _raise_cancelled(result: Any) -> None:
     details = getattr(result, "cancellation_details", None)
     reason = getattr(details, "reason", None) if details else None
     error = getattr(details, "error_details", None) if details else None
+    
+    message = "Azure Speech synthesis was canceled."
     if error:
-        message = str(error)
+        error_str = str(error)
+        if "USP error: timeout" in error_str or "timed out" in error_str.lower():
+            message = "Azure Speech timed out before returning audio. Check key, region, voice, and network."
+        else:
+            message = error_str
     elif reason:
         message = f"Synthesis canceled: {reason}"
-    else:
-        message = "Azure Speech synthesis was canceled."
+        
     raise TTSGenerationError(f"Azure Speech failed. {message}")
 
 
@@ -170,6 +175,7 @@ def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
         speech_config.speech_synthesis_voice_name = azure["voice"]
         speech_config.set_speech_synthesis_output_format(
             _speech_output_format(speechsdk, azure["output_format"]))
+        speech_config.set_property(speechsdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, "15000")
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         audio_config = speechsdk.audio.AudioOutputConfig(filename=str(output_path))

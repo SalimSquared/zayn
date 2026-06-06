@@ -135,15 +135,31 @@ def _post_openai_transcription(api_key: str, fields: dict[str, str], filename: s
 
 
 def _map_http_error(exc: urllib.error.HTTPError) -> TranscriptionError:
+    error_msg = ""
+    try:
+        error_body = exc.read().decode("utf-8", errors="ignore")
+        if error_body:
+            parsed = json.loads(error_body)
+            error_msg = parsed.get("error", {}).get("message", "")
+    except Exception:
+        pass
+    
+    prefix = ""
     if exc.code in {401, 403}:
-        return TranscriptionError("OpenAI rejected the transcription API key.", error_code="openai_unauthorized")
+        prefix = "OpenAI rejected the transcription API key."
+        return TranscriptionError(f"{prefix} {error_msg}".strip(), error_code="openai_unauthorized")
     if exc.code == 413:
-        return TranscriptionError("OpenAI rejected the audio as too large.", error_code="openai_payload_too_large")
+        prefix = "OpenAI rejected the audio as too large."
+        return TranscriptionError(f"{prefix} {error_msg}".strip(), error_code="openai_payload_too_large")
     if exc.code == 429:
-        return TranscriptionError("OpenAI transcription rate limit reached. Try again later.", error_code="openai_rate_limited")
+        prefix = "OpenAI transcription rate limit reached. Try again later."
+        return TranscriptionError(f"{prefix} {error_msg}".strip(), error_code="openai_rate_limited")
     if 500 <= exc.code <= 599:
-        return TranscriptionError("OpenAI transcription is temporarily unavailable.", error_code="openai_unavailable")
-    return TranscriptionError("OpenAI transcription failed.", error_code="openai_request_failed")
+        prefix = f"OpenAI transcription is temporarily unavailable (HTTP {exc.code})."
+        return TranscriptionError(f"{prefix} {error_msg}".strip(), error_code="openai_unavailable")
+    
+    fallback = f"OpenAI transcription failed (HTTP {exc.code})."
+    return TranscriptionError(f"{fallback} {error_msg}".strip(), error_code="openai_request_failed")
 
 
 def transcribe(request: TranscriptionRequest, settings: dict[str, Any]) -> dict[str, Any]:
@@ -173,7 +189,8 @@ def transcribe(request: TranscriptionRequest, settings: dict[str, Any]) -> dict[
         reason = getattr(exc, "reason", None)
         if isinstance(reason, TimeoutError | socket.timeout):
             raise TranscriptionError("OpenAI transcription timed out. Try again.", error_code="openai_timeout") from exc
-        raise TranscriptionError("Could not reach OpenAI transcription.", error_code="openai_unavailable") from exc
+        reason_str = str(reason) if reason else str(exc)
+        raise TranscriptionError(f"Could not reach OpenAI transcription: {reason_str}", error_code="openai_unavailable") from exc
     except json.JSONDecodeError as exc:
         raise TranscriptionError("OpenAI returned invalid JSON.", error_code="openai_invalid_response") from exc
     processing_ms = round((time.perf_counter() - started) * 1000)

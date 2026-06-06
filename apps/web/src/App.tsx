@@ -153,18 +153,8 @@ function shouldShowPlaybackBar(
   );
 }
 
-function shouldShowCompanion(
-  surface: AppSurface,
-  context: {
-    hasDocument: boolean;
-    hasSelection: boolean;
-    hasProject: boolean;
-  },
-): boolean {
-  if (surface === "reader") return true;
-  if (surface === "projects") return context.hasProject;
-  if (surface === "tasks" || surface === "notes") return true;
-  return false;
+function shouldShowCompanion(): boolean {
+  return true; // Globally accessible
 }
 
 export default function App() {
@@ -936,11 +926,7 @@ export default function App() {
             ? "notes"
             : activeView;
   const showPlaybackBar = shouldShowPlaybackBar(activeSurface, playback, readerMode);
-  const showCompanion = shouldShowCompanion(activeSurface, {
-    hasDocument: selectedDocument !== null,
-    hasSelection: activeReaderSelection !== null,
-    hasProject: activeProject !== null,
-  });
+  const showCompanion = shouldShowCompanion();
   const readerFocusShell =
     activeView === "reader" &&
     (readerMode === "reading" || readerMode === "study");

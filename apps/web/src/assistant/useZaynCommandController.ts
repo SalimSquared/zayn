@@ -347,6 +347,7 @@ export function useZaynCommandController({
         onEvent?.("voice.action.succeeded", "Opened Tasks", { level: "success" });
       } else if (action.id === "nav.settings" || action.id.startsWith("settings.")) {
         openSettingsSection(settingsTargetFromAction(action));
+        setCompanionOpen?.(false);
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Opened Settings." });
         onEvent?.("voice.action.succeeded", "Opened Settings", { level: "success" });
       } else if (action.id === "reader.pause") {
@@ -379,6 +380,7 @@ export function useZaynCommandController({
         onEvent?.("voice.action.succeeded", "Asleep", { level: "success" });
       } else if (action.id === "voice.show_diagnostics") {
         openSettingsSection("advanced");
+        setCompanionOpen?.(false);
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Showing voice diagnostics." });
         onEvent?.("voice.action.succeeded", "Showing diagnostics", { level: "success" });
       } else if (action.id === "companion.open") {
@@ -491,6 +493,7 @@ export function useZaynCommandController({
       } else if (action.id === "voice.open_push_to_talk") {
         if (action.contextSnapshot.activeSurface === "home" || action.contextSnapshot.activeSurface === "settings") {
           openSettingsSection("voice");
+          setCompanionOpen?.(false);
           updateAction(action, {
             status: "completed",
             resultSummary: "Opened Voice Input settings.",

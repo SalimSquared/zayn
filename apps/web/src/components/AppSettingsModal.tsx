@@ -439,6 +439,7 @@ export function AppSettingsModal({
       void handleRefreshVoiceInputStatus();
       setSuccess("Settings saved.");
       setTimeout(() => setSuccess(null), 3000);
+      onClose();
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -660,7 +661,7 @@ export function AppSettingsModal({
       void handleRefreshTtsStatus();
     } catch (err) {
       setTtsStatusMessage(messageOf(err));
-      setTestTtsResult("Voice test failed: " + messageOf(err));
+      setTestTtsResult("Speech output test failed: " + messageOf(err));
     } finally {
       setIsBenchmarking(false);
     }
@@ -1016,7 +1017,7 @@ export function AppSettingsModal({
 
               <details className="diagnostics-section">
                 <summary className="diagnostics-summary">
-                  Advanced voice test
+                  Advanced Speech Diagnostics (TTS)
                 </summary>
                 <div className="test-line">
                   <button
@@ -1025,7 +1026,7 @@ export function AppSettingsModal({
                     onClick={handleRunBenchmark}
                     disabled={isBenchmarking}
                   >
-                    {isBenchmarking ? "Testing voice..." : "Test voice"}
+                    {isBenchmarking ? "Testing speech output..." : "Test speech output"}
                   </button>
                   {testTtsResult && (
                     <span className="test-result">{testTtsResult}</span>

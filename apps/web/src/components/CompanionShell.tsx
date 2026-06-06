@@ -585,7 +585,10 @@ export function CompanionShell({
           onPauseConversation={wakePresence.pauseConversation}
           onResumeConversation={wakePresence.resumeConversation}
           onStopSpeaking={wakePresence.stopCurrentSpeech}
-          onOpenVoiceSettings={() => openSettingsSection("voice")}
+          onOpenVoiceSettings={() => {
+            setIsOpen(false);
+            openSettingsSection("voice");
+          }}
           onExecuteAction={(action) => void commandController.executeAction(action)}
           onCancelAction={commandController.cancelAction}
           onClose={() => setIsOpen(false)}
