@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import type { VoiceActionEvent, VoiceActionEventType } from "./voicePresenceTypes";
 
 const MAX_EVENTS = 20;
@@ -44,9 +44,11 @@ export function useVoiceActionEvents() {
     setEvents([]);
   }, []);
 
-  return {
+  const latestEvent = events[0] || null;
+
+  return useMemo(() => ({
     events,
-    latestEvent: events[0] || null,
+    latestEvent,
     appendEvent,
     clearEvents,
     
@@ -61,5 +63,5 @@ export function useVoiceActionEvents() {
     markAwaitingConfirmation: () => appendEvent("voice.confirmation.required", "Needs confirmation", { level: "warning" }),
     markDone: (detail?: string) => appendEvent("voice.action.succeeded", "Done", { detail, level: "success" }),
     markError: (message: string) => appendEvent("voice.error", "Error", { detail: message, level: "error" }),
-  };
+  }), [events, latestEvent, appendEvent, clearEvents]);
 }

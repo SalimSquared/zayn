@@ -164,9 +164,7 @@ export default function App() {
 
   // Core voice presence state
   const wakePresence = useWakeWordPresence(settings, wakeStatus, {
-    onWakeDetected: () => {
-       // Auto-expand handled by CompanionShell if we pass wakePresence down
-    }
+    deviceId: settings?.voice_presence?.preferred_input_device_id,
   });
   const studyMode = useStudyMode();
 
@@ -925,11 +923,25 @@ export default function App() {
           : openDocumentTool === "notebook" && notebookTab === "notes"
             ? "notes"
             : activeView;
+  const handleDocumentsChanged = useCallback(async () => {
+    await refreshDocuments();
+  }, [refreshDocuments]);
+
+  const handleNavigateToSurface = useCallback((surface: Extract<AppSurface, "home" | "reader" | "projects" | "notes" | "tasks">) => {
+    if (surface === "home") setActiveView("home");
+    if (surface === "reader") openReaderLibrary();
+    if (surface === "projects") setActiveView("projects");
+    if (surface === "notes") setActiveView("notes");
+    if (surface === "tasks") openTasksSurface();
+  }, [openReaderLibrary, openTasksSurface]);
+
   const showPlaybackBar = shouldShowPlaybackBar(activeSurface, playback, readerMode);
   const showCompanion = shouldShowCompanion();
   const readerFocusShell =
     activeView === "reader" &&
     (readerMode === "reading" || readerMode === "study");
+
+  const handleOpenBriefing = useCallback(() => setIsBriefingOpen(true), []);
 
   return (
     <div className={`app-shell${readerFocusShell ? " app-shell--focus-reader" : ""}`}>
@@ -937,12 +949,12 @@ export default function App() {
         activeSurface={activeSurface}
         backendStatus={backendStatus}
         compact={readerFocusShell}
-        onOpenHome={() => setActiveView("home")}
-        onOpenReader={openReaderLibrary}
+        onOpenHome={() => handleNavigateToSurface("home")}
+        onOpenReader={() => handleNavigateToSurface("reader")}
         onOpenSettings={() => openSettingsTarget()}
-        onOpenProjects={() => setActiveView("projects")}
-        onOpenNotes={() => setActiveView("notes")}
-        onOpenTasks={openTasksSurface}
+        onOpenProjects={() => handleNavigateToSurface("projects")}
+        onOpenNotes={() => handleNavigateToSurface("notes")}
+        onOpenTasks={() => handleNavigateToSurface("tasks")}
       />
       {activeView === "home" ? (
         <HomeCommandCenter
@@ -954,16 +966,16 @@ export default function App() {
           activeProject={activeProject}
           playback={playback}
           assistantStatus={assistantStatus}
-          onOpenReader={openReaderLibrary}
+          onOpenReader={() => handleNavigateToSurface("reader")}
           onOpenDocument={openDocument}
-          onOpenProjects={() => setActiveView("projects")}
-          onOpenNotes={() => setActiveView("notes")}
-          onOpenTasks={openTasksSurface}
+          onOpenProjects={() => handleNavigateToSurface("projects")}
+          onOpenNotes={() => handleNavigateToSurface("notes")}
+          onOpenTasks={() => handleNavigateToSurface("tasks")}
           onOpenSettings={openSettingsTarget}
           onOpenCommand={() => setIsCommandOpen(true)}
           onOpenBookmarks={() => setIsBookmarkLibraryOpen(true)}
-          onOpenBriefing={() => setIsBriefingOpen(true)}
-          onOpenZayn={openReaderLibrary}
+          onOpenBriefing={handleOpenBriefing}
+          onOpenZayn={() => handleNavigateToSurface("reader")}
           onImportText={handleOpenTextImport}
           onAskDocumentAction={handleAskZaynDocumentAction}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
@@ -971,9 +983,7 @@ export default function App() {
       ) : activeView === "projects" ? (
         <ProjectsWorkspace
           parserStatus={parserStatus}
-          onDocumentsChanged={async () => {
-            await refreshDocuments();
-          }}
+          onDocumentsChanged={handleDocumentsChanged}
           onActiveProjectChange={setActiveProject}
           onProjectSaved={(project: ZaynProject) => {
             setActiveProject(project.status === "active" ? project : null);
@@ -984,14 +994,14 @@ export default function App() {
         <NotesWorkspace
           pendingCapture={pendingKnowledgeCapture}
           onClearPendingCapture={() => setPendingKnowledgeCapture(null)}
-          onOpenReader={openReaderLibrary}
-          onOpenProjects={() => setActiveView("projects")}
+          onOpenReader={() => handleNavigateToSurface("reader")}
+          onOpenProjects={() => handleNavigateToSurface("projects")}
           onOpenSettings={() => openSettingsTarget("obsidian")}
         />
       ) : activeView === "tasks" ? (
         <TasksWorkspace
           backendStatus={backendStatus}
-          onOpenBriefing={() => setIsBriefingOpen(true)}
+          onOpenBriefing={handleOpenBriefing}
         />
       ) : (
         <ReaderWorkspace
@@ -1058,16 +1068,10 @@ export default function App() {
           wakeStatus={wakeStatus}
           wakePresence={wakePresence}
           studyMode={studyMode}
-          navigateToSurface={(surface) => {
-            if (surface === "home") setActiveView("home");
-            if (surface === "reader") openReaderLibrary();
-            if (surface === "projects") setActiveView("projects");
-            if (surface === "notes") setActiveView("notes");
-            if (surface === "tasks") openTasksSurface();
-          }}
+          navigateToSurface={handleNavigateToSurface}
           openSettingsSection={openSettingsTarget}
           openTextImport={handleOpenTextImport}
-          openBriefing={() => setIsBriefingOpen(true)}
+          openBriefing={handleOpenBriefing}
           askDocumentAction={handleAskZaynDocumentAction}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
         />
@@ -1117,7 +1121,10 @@ export default function App() {
           targetSection={settingsTarget}
           latestTtsDiagnostic={playback.latestTtsDiagnostic}
           ttsDiagnosticsHistory={playback.ttsDiagnosticsHistory}
-          wakePresence={wakePresence}
+          wakePresence={{
+            diagnostics: wakePresence.diagnostics,
+            setupStatus: wakePresence.setupStatus,
+          }}
           onSimulateWake={() => {
             // Simulated wake focus flow handled in CompanionShell 
             // if we pass down detection event, or just show window here.

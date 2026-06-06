@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { runTtsBenchmark } from "../api/client";
 import { voicePresencePhrases } from "./voicePresencePhrases";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
@@ -117,6 +117,18 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     if (action.status === "completed" || action.executionStatus === "succeeded") {
       if (action.id.startsWith("task.")) {
         phrase = "Done. I updated your tasks.";
+      } else if (action.id === "assistant.answer_general") {
+        phrase = "I've found an answer for you.";
+      } else if (action.id === "nav.home") {
+        phrase = "Opening your Home command center.";
+      } else if (action.id === "nav.reader") {
+        phrase = "Opening the document Reader.";
+      } else if (action.id === "nav.projects") {
+        phrase = "Opening your Research Projects.";
+      } else if (action.id === "nav.notes") {
+        phrase = "Opening your Notes and Note Previews.";
+      } else if (action.id === "nav.tasks") {
+        phrase = "Opening your local Tasks.";
       } else if (action.id.startsWith("nav.") || action.id.startsWith("settings.")) {
         phrase = "Done.";
       } else if (action.id === "reader.pause") {
@@ -233,11 +245,11 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     };
   }, []);
 
-  return {
+  return useMemo(() => ({
     isSpeaking,
     speakText,
     speakShortPhrase,
     speakActionResultSummary,
     stopSpeaking,
-  };
+  }), [isSpeaking, speakText, speakShortPhrase, speakActionResultSummary, stopSpeaking]);
 }

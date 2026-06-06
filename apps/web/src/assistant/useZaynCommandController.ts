@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import {
   askGeneralAssistant,
   clearCompletedTasks,
@@ -154,6 +154,7 @@ function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissi
     "companion.collapse",
     "companion.clear_conversation",
     "companion.new_conversation",
+    "assistant.answer_general",
   ].includes(action.id);
 }
 
@@ -443,6 +444,7 @@ export function useZaynCommandController({
           safetyClass: step.safetyClass,
           status: "ready",
           sourceSurface: action.sourceSurface,
+          executionSource: action.executionSource,
           payload: step.payload,
           contextSnapshot: activePlan.contextSnapshot,
           confirmationRequired: false,
@@ -1106,12 +1108,13 @@ export function useZaynCommandController({
       onEvent?.("voice.action.planning", `Found ${routed.actions.length} possible action${routed.actions.length === 1 ? "" : "s"}`);
 
       routed.actions = routed.actions.map((item) => {
-        const sourcedAction = {
+        const sourcedAction: ZaynCommandAction = {
           ...item,
           payload: {
             ...item.payload,
             inputSource: effectiveSourceLabel,
           },
+          executionSource: effectiveSourceLabel,
         };
         const plan = createActionPlan(sourcedAction, trimmed, effectiveSourceLabel);
         rememberPlan(plan);
@@ -1168,11 +1171,13 @@ export function useZaynCommandController({
 
   const clearResults = useCallback(() => setResult(null), []);
 
-  return {
+  const lastAssistantMessage = result?.assistantMessage ?? null;
+
+  return useMemo(() => ({
     result,
     activePlan,
     isRunning,
-    lastAssistantMessage: result?.assistantMessage ?? null,
+    lastAssistantMessage,
     submitCommand,
     executeAction,
     confirmAction: executeAction,
@@ -1180,5 +1185,16 @@ export function useZaynCommandController({
     clearResults,
     recentActionPlans,
     recentActionResults,
-  };
+  }), [
+    result,
+    activePlan,
+    isRunning,
+    lastAssistantMessage,
+    submitCommand,
+    executeAction,
+    cancelAction,
+    clearResults,
+    recentActionPlans,
+    recentActionResults,
+  ]);
 }

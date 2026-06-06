@@ -58,6 +58,9 @@ function action(
     modelRole?: string | null;
     voiceProvider?: string | null;
     fallbackLabel?: string | null;
+    resultSummary?: string | null;
+    resultMarkdown?: string | null;
+    executionStatus?: ZaynCommandAction["executionStatus"];
   } = {},
 ): ZaynCommandAction {
   const status = options.status ?? "ready";
@@ -73,9 +76,10 @@ function action(
     confirmationRequired: options.confirmationRequired ?? false,
     canExecute: options.canExecute ?? status === "ready",
     disabledReason: options.disabledReason ?? null,
-    resultSummary: null,
-    resultMarkdown: null,
+    resultSummary: options.resultSummary ?? null,
+    resultMarkdown: options.resultMarkdown ?? null,
     errorMessage: null,
+    executionStatus: options.executionStatus ?? (status === "completed" ? "succeeded" : null),
     modelRole: options.modelRole ?? null,
     voiceProvider: options.voiceProvider ?? null,
     fallbackLabel: options.fallbackLabel ?? null,
@@ -1299,6 +1303,29 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         payload: { plan },
       }),
     ]);
+  }
+
+  // Check for common local conversational patterns before generic LLM fallback
+  if (/\b(how are you|how's it going|how are things|hello|hi|hey|good morning|good afternoon|good evening|good day)\b/.test(clean)) {
+    return route(input, "I'm doing well, thank you for asking. I'm ready to help you with your reading and research.", [
+      action(input, "assistant.answer_general", "Zayn Assistant", "I'm your local assistant. You can ask me to open Reader, plan your day, or help with your projects.", {
+        resultSummary: "Zayn is ready.",
+        resultMarkdown: "I'm a local-first assistant focused on privacy and research. I can currently help you:\n\n1. **Manage Reader**: 'Open Reader', 'Summarize this section'.\n2. **Manage Projects**: 'Show my project', 'Compare sources'.\n3. **Plan your day**: 'Give me a briefing', 'Review my tasks'.\n4. **Take notes**: 'Make a note', 'Save to Obsidian'.",
+        status: "completed",
+        executionStatus: "succeeded",
+      }),
+    ], "high");
+  }
+
+  if (/\b(what can you do|help me|what are your capabilities|what is this|about zayn)\b/.test(clean)) {
+    return route(input, "I am Zayn, your research and learning assistant.", [
+      action(input, "assistant.answer_general", "Zayn Capabilities", "Here is what I can do locally right now.", {
+        resultSummary: "Zayn capabilities ready.",
+        resultMarkdown: "I can assist you with your reading, research, and daily planning using only your local data. Try commands like:\n\n- 'Open Reader' or 'Show my projects'\n- 'Summarize this source' or 'Trace this term'\n- 'Plan my day' or 'Morning briefing'\n- 'Make a note' or 'Add a task'",
+        status: "completed",
+        executionStatus: "succeeded",
+      }),
+    ], "high");
   }
 
   return route(

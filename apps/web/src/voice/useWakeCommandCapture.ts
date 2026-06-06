@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 
 const SPEECH_THRESHOLD = 0.02; // RMS threshold for speech
 const SILENCE_MS_ENDPOINT = 1800; // 1.8s of silence to endpoint
@@ -216,7 +216,9 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     }
   }, [cleanup, options, processAudio, stopCapture, cancelCapture, maxDurationMs, initialSilenceTimeoutMs]);
 
-  return {
+  const mimeType = mimeTypeRef.current;
+
+  return useMemo(() => ({
     startCapture,
     stopCapture,
     cancelCapture,
@@ -224,6 +226,6 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     hasSpeech,
     audioBlob,
     error,
-    mimeType: mimeTypeRef.current
-  };
+    mimeType
+  }), [startCapture, stopCapture, cancelCapture, isCapturing, hasSpeech, audioBlob, error, mimeType]);
 }

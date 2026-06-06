@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { getTaskSummary, transcribeVoiceAudio } from "../api/client";
 import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
@@ -136,7 +136,7 @@ export function CompanionShell({
   }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback, studyMode.currentQuestion, settings?.voice_presence?.spoken_progress_enabled, wakePresence.speech]);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
-  const contextSnapshot = createContextSnapshot({
+  const contextSnapshot = useMemo(() => createContextSnapshot({
     activeSurface,
     document,
     selectedContext,
@@ -153,9 +153,9 @@ export function CompanionShell({
       overdueTaskCount: taskSummary?.overdue ?? null,
       nextTaskTitle: taskSummary?.next_tasks[0]?.title ?? null,
     },
-  });
+  }), [activeSurface, document, selectedContext, activeSegmentId, activeSeg, playback, activeProject, assistantStatus, wakePresence.conversation, taskSummary]);
 
-  function buildContextSnapshotSummary(): Record<string, unknown> {
+  const buildContextSnapshotSummary = useCallback((): Record<string, unknown> => {
     return {
       activeSurface: contextSnapshot.activeSurface,
       activeDocumentTitle: contextSnapshot.activeDocumentTitle,
@@ -165,7 +165,7 @@ export function CompanionShell({
       selectedPassageText: contextSnapshot.selectedPassageText?.slice(0, 500) ?? null,
       activeSegmentText: contextSnapshot.activeSegmentText?.slice(0, 500) ?? null,
     };
-  }
+  }, [contextSnapshot]);
 
   const handleConversationControl = useCallback((input: string): string | null => {
     const control = wakePresence.conversation.detectControlCommand(input);
@@ -208,6 +208,148 @@ export function CompanionShell({
 
     return input;
   }, [wakePresence.conversation, wakePresence.events, endConversationFromVoice, wakePresence.pauseConversation, settings?.voice_presence?.spoken_acknowledgements_enabled, wakePresence.speech, wakePresence.resumeConversation, wakePresence.stopCurrentSpeech]);
+
+  const handleEvent = useCallback((type: string, label: string, options?: any) => {
+    wakePresence.events.appendEvent(type as any, label, options);
+
+    // Spoken responses for early action milestones
+    if (settings?.voice_presence?.spoken_progress_enabled) {
+      if (type === "voice.confirmation.required") {
+        wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
+      }
+    }
+  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence.events, wakePresence.speech]);
+
+  const handleActionResult = useCallback((action: ZaynCommandAction) => {
+    if (settings?.voice_presence?.spoken_progress_enabled) {
+      wakePresence.speakActionResult(action).catch(console.error);
+    }
+    
+    // Study mode integration
+    if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
+      const sourceText = contextSnapshot.selectedPassageText || contextSnapshot.activeSegmentText || "";
+      const sourceTitle = contextSnapshot.activeDocumentTitle || "Current reading";
+      const sourceType = contextSnapshot.selectedPassageText ? "selection" : "segment";
+      studyMode.startQuiz(sourceText, sourceTitle, sourceType);
+    } else if (action.id === "study.stop_quiz") {
+      studyMode.stopQuiz();
+    } else if (action.id === "study.next_question") {
+      studyMode.nextQuestion();
+    } else if (action.id === "study.give_hint") {
+      if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
+        wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
+      }
+    }
+  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence, contextSnapshot, studyMode]);
+
+  const commandController = useZaynCommandController({
+    sourceLabel: "typed_companion",
+    buildContextSnapshot: () => contextSnapshot,
+    navigateToSurface,
+    openSettingsSection,
+    openTextImport,
+    openBriefing,
+    askDocumentAction,
+    onPrepareKnowledgeCapture,
+    onLocalTasksChanged: async () => {
+      const summary = await getTaskSummary();
+      setTaskSummary(summary.summary);
+      await onLocalTasksChanged?.();
+    },
+    onNavigateHomeFromCompanion: () => setIsOpen(false),
+    onEvent: handleEvent,
+    onActionResult: handleActionResult,
+    playback,
+    setCompanionOpen: (open) => setIsOpen(open),
+    setCompanionExpanded: (expanded) => setIsExpanded(expanded),
+    clearConversation: () => {
+      wakePresence.conversation.endSession("user_said_stop");
+      setWakeStatusMessage("Conversation cleared.");
+    },
+    onPauseWake: () => wakePresence.pauseConversation(),
+    onResumeWake: () => wakePresence.resumeConversation(),
+    onSleep: () => endConversationFromVoice("user_said_sleep", "Sleeping..."),
+    onPlanCreated: (plan) => {
+       if (settings?.voice_presence?.spoken_progress_enabled) {
+         wakePresence.speech.speakText(plan.speechSummary).catch(console.error);
+       }
+    },
+    onPlanUpdated: () => {
+       // Optional spoken updates per step
+    },
+    onPlanCompleted: () => {
+       if (settings?.voice_presence?.spoken_progress_enabled) {
+         wakePresence.speech.speakText("Plan complete.").catch(console.error);
+       }
+    },
+  });
+
+  const submitCommand = useCallback((
+    nextCommand?: string,
+    sourceLabel: "typed_companion" | "voice_companion" = "typed_companion",
+    submissionMode: "manual" | "hands_free_read_only_auto" = "manual",
+  ) => {
+    let commandToSubmit = nextCommand ?? command;
+    if (!commandToSubmit.trim()) return;
+    
+    // Check if answering a quiz question
+    if (studyMode.state.isActive && !studyMode.state.lastAnswer && sourceLabel === "voice_companion") {
+       studyMode.answerQuestion(commandToSubmit);
+       // We still submit to controller so it shows up in history and potentially gets LLM feedback later
+    }
+
+    if (sourceLabel === "voice_companion") {
+      const controlledCommand = handleConversationControl(commandToSubmit);
+      if (!controlledCommand) {
+        setCommand("");
+        return;
+      }
+      commandToSubmit = controlledCommand;
+      if (wakePresence.conversation.session) {
+        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
+      } else if (settings?.voice_presence?.conversation_mode?.enabled) {
+        wakePresence.conversation.registerTurnStart("push_to_talk", {
+          activeSurface,
+          activeDocumentTitle: contextSnapshot.activeDocumentTitle,
+          activeProjectTitle: contextSnapshot.activeProjectTitle,
+          activeProjectId: contextSnapshot.activeProjectId,
+          selectedPassagePreview: contextSnapshot.selectedPassageText?.slice(0, 220),
+          lastResultSummary: wakePresence.lastResultContext?.lastResultSummary,
+          lastActionId: wakePresence.lastResultContext?.lastActionId,
+          lastPlanId: wakePresence.lastResultContext?.lastPlanId,
+        });
+        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
+      }
+    }
+    setCommand(commandToSubmit);
+    commandController.submitCommand(commandToSubmit, { sourceLabel, submissionMode });
+    setCommand("");
+  }, [command, studyMode, handleConversationControl, wakePresence.conversation, settings?.voice_presence?.conversation_mode?.enabled, activeSurface, contextSnapshot, wakePresence.lastResultContext, commandController]);
+
+  const handleWakeTranscriptSend = useCallback((transcript: string) => {
+    const controlledTranscript = handleConversationControl(transcript);
+    if (!controlledTranscript) {
+      setWakeTranscript(null);
+      setHandsFreeReview(null);
+      return;
+    }
+    wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
+    submitCommand(controlledTranscript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
+    setWakeTranscript(null);
+    setHandsFreeReview(null);
+    wakePresence.resetToListening();
+  }, [handleConversationControl, wakePresence.conversation, submitCommand, handsFreeReview?.enabled, wakePresence.resetToListening]);
+
+  const handleWakeTranscriptCancel = useCallback(() => {
+    setWakeTranscript(null);
+    setHandsFreeReview(null);
+    wakePresence.conversation.updateState("paused");
+    wakePresence.resetToListening();
+  }, [wakePresence.conversation, wakePresence.resetToListening]);
+
+  const handleWakeTranscriptRequireReview = useCallback(() => {
+    setHandsFreeReview((current) => current ? { ...current, enabled: false, reason: "Manual review required." } : current);
+  }, []);
 
   // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
@@ -297,82 +439,7 @@ export function CompanionShell({
     });
 
     return () => { cancelled = true; };
-  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode, wakePresence.conversation, wakePresence.setState, wakePresence.resetToListening]);
-
-  const handleEvent = useCallback((type: string, label: string, options?: any) => {
-    wakePresence.events.appendEvent(type as any, label, options);
-
-    // Spoken responses for early action milestones
-    if (settings?.voice_presence?.spoken_progress_enabled) {
-      if (type === "voice.confirmation.required") {
-        wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
-      }
-    }
-  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence.events, wakePresence.speech]);
-
-  const handleActionResult = useCallback((action: ZaynCommandAction) => {
-    if (settings?.voice_presence?.spoken_progress_enabled) {
-      wakePresence.speakActionResult(action).catch(console.error);
-    }
-    
-    // Study mode integration
-    if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
-      const sourceText = contextSnapshot.selectedPassageText || contextSnapshot.activeSegmentText || "";
-      const sourceTitle = contextSnapshot.activeDocumentTitle || "Current reading";
-      const sourceType = contextSnapshot.selectedPassageText ? "selection" : "segment";
-      studyMode.startQuiz(sourceText, sourceTitle, sourceType);
-    } else if (action.id === "study.stop_quiz") {
-      studyMode.stopQuiz();
-    } else if (action.id === "study.next_question") {
-      studyMode.nextQuestion();
-    } else if (action.id === "study.give_hint") {
-      if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
-        wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
-      }
-    }
-  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence, contextSnapshot, studyMode]);
-
-  const commandController = useZaynCommandController({
-    sourceLabel: "typed_companion",
-    buildContextSnapshot: () => contextSnapshot,
-    navigateToSurface,
-    openSettingsSection,
-    openTextImport,
-    openBriefing,
-    askDocumentAction,
-    onPrepareKnowledgeCapture,
-    onLocalTasksChanged: async () => {
-      const summary = await getTaskSummary();
-      setTaskSummary(summary.summary);
-      await onLocalTasksChanged?.();
-    },
-    onNavigateHomeFromCompanion: () => setIsOpen(false),
-    onEvent: handleEvent,
-    onActionResult: handleActionResult,
-    playback,
-    setCompanionOpen: (open) => setIsOpen(open),
-    setCompanionExpanded: (expanded) => setIsExpanded(expanded),
-    clearConversation: () => {
-      wakePresence.conversation.endSession("user_said_stop");
-      setWakeStatusMessage("Conversation cleared.");
-    },
-    onPauseWake: () => wakePresence.pauseConversation(),
-    onResumeWake: () => wakePresence.resumeConversation(),
-    onSleep: () => endConversationFromVoice("user_said_sleep", "Sleeping..."),
-    onPlanCreated: (plan) => {
-       if (settings?.voice_presence?.spoken_progress_enabled) {
-         wakePresence.speech.speakText(plan.speechSummary).catch(console.error);
-       }
-    },
-    onPlanUpdated: () => {
-       // Optional spoken updates per step
-    },
-    onPlanCompleted: () => {
-       if (settings?.voice_presence?.spoken_progress_enabled) {
-         wakePresence.speech.speakText("Plan complete.").catch(console.error);
-       }
-    },
-  });
+  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode, wakePresence.conversation, wakePresence.setState, wakePresence.resetToListening, buildContextSnapshotSummary, contextSnapshot]);
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
     ? "thinking"
@@ -427,48 +494,6 @@ export function CompanionShell({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  const submitCommand = useCallback((
-    nextCommand?: string,
-    sourceLabel: "typed_companion" | "voice_companion" = "typed_companion",
-    submissionMode: "manual" | "hands_free_read_only_auto" = "manual",
-  ) => {
-    let commandToSubmit = nextCommand ?? command;
-    if (!commandToSubmit.trim()) return;
-    
-    // Check if answering a quiz question
-    if (studyMode.state.isActive && !studyMode.state.lastAnswer && sourceLabel === "voice_companion") {
-       studyMode.answerQuestion(commandToSubmit);
-       // We still submit to controller so it shows up in history and potentially gets LLM feedback later
-    }
-
-    if (sourceLabel === "voice_companion") {
-      const controlledCommand = handleConversationControl(commandToSubmit);
-      if (!controlledCommand) {
-        setCommand("");
-        return;
-      }
-      commandToSubmit = controlledCommand;
-      if (wakePresence.conversation.session) {
-        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
-      } else if (settings?.voice_presence?.conversation_mode?.enabled) {
-        wakePresence.conversation.registerTurnStart("push_to_talk", {
-          activeSurface,
-          activeDocumentTitle: contextSnapshot.activeDocumentTitle,
-          activeProjectTitle: contextSnapshot.activeProjectTitle,
-          activeProjectId: contextSnapshot.activeProjectId,
-          selectedPassagePreview: contextSnapshot.selectedPassageText?.slice(0, 220),
-          lastResultSummary: wakePresence.lastResultContext?.lastResultSummary,
-          lastActionId: wakePresence.lastResultContext?.lastActionId,
-          lastPlanId: wakePresence.lastResultContext?.lastPlanId,
-        });
-        wakePresence.conversation.registerReviewedTranscript(commandToSubmit);
-      }
-    }
-    setCommand(commandToSubmit);
-    commandController.submitCommand(commandToSubmit, { sourceLabel, submissionMode });
-    setCommand("");
-  }, [command, studyMode, handleConversationControl, wakePresence.conversation, settings?.voice_presence?.conversation_mode?.enabled, activeSurface, contextSnapshot, wakePresence.lastResultContext, commandController]);
-
   function helperCopy(): string {
     if (activeSurface === "reader") {
       return "I can explain, summarize, read aloud, create note previews, or add follow-ups from this document.";
@@ -489,14 +514,14 @@ export function CompanionShell({
   }
 
   function getStatusLabel(): string {
-    const { state, lastGreeting, setupStatus } = wakePresence;
+    const { state, setupStatus } = wakePresence;
     
     if (studyMode.state.isActive) {
       return `Study Mode · Q${studyMode.state.currentQuestionIndex + 1}`;
     }
 
     if (state === "speaking" || state === "greeting" || state === "wake_detected") {
-      return lastGreeting ? `“${lastGreeting}”` : "Heard you";
+      return "Heard you";
     }
     if (state === "result_speaking") return "Answering...";
     if (state === "command_listening") return "Go ahead...";
@@ -511,7 +536,7 @@ export function CompanionShell({
     if (state === "error") return "Voice capture issue";
 
     if (!setupStatus.isReady && settings?.voice_presence?.mode === "in_app_wake") {
-      const firstMissing = setupStatus.steps.find(s => s.status !== "complete" && s.status !== "warning");
+      const firstMissing = setupStatus.steps.find(s => s.status !== ("complete" as string) && s.status !== ("warning" as string));
       return firstMissing ? firstMissing.label : "Voice setup needed";
     }
 
@@ -545,28 +570,9 @@ export function CompanionShell({
           onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
           onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
-          onWakeTranscriptSend={(transcript) => {
-            const controlledTranscript = handleConversationControl(transcript);
-            if (!controlledTranscript) {
-              setWakeTranscript(null);
-              setHandsFreeReview(null);
-              return;
-            }
-            wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
-            submitCommand(controlledTranscript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
-            setWakeTranscript(null);
-            setHandsFreeReview(null);
-            wakePresence.resetToListening();
-          }}
-          onWakeTranscriptCancel={() => {
-            setWakeTranscript(null);
-            setHandsFreeReview(null);
-            wakePresence.conversation.updateState("paused");
-            wakePresence.resetToListening();
-          }}
-          onWakeTranscriptRequireReview={() => {
-            setHandsFreeReview((current) => current ? { ...current, enabled: false, reason: "Manual review required." } : current);
-          }}
+          onWakeTranscriptSend={handleWakeTranscriptSend}
+          onWakeTranscriptCancel={handleWakeTranscriptCancel}
+          onWakeTranscriptRequireReview={handleWakeTranscriptRequireReview}
           conversation={wakePresence.conversation.summary ? {
             ...wakePresence.conversation.summary,
             handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,

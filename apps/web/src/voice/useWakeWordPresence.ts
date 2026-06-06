@@ -1,62 +1,48 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import type { VoicePresenceState, LastVoiceResultContext, BackgroundWakeStatus, BackgroundWakeDiagnostics, WakeIgnoredReason } from "./voicePresenceTypes";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import type { LocalSettings, WakeStatusResponse } from "../types";
-import { createWakeProvider } from "./wakeProviderFactory";
-import { useWakeCommandCapture } from "./useWakeCommandCapture";
 import { useVoiceActionEvents } from "./useVoiceActionEvents";
 import { useVoicePresenceSpeech } from "./useVoicePresenceSpeech";
-import { getVoiceSetupStatus } from "./voiceSetupStatus";
-import type { ZaynCommandAction } from "../assistant/actionTypes";
+import { useWakeCommandCapture } from "./useWakeCommandCapture";
 import { useConversationMode } from "./useConversationMode";
+import type { ZaynCommandAction } from "../assistant/actionTypes";
+import type { VoicePresenceState, BackgroundWakeDiagnostics, BackgroundWakeStatus } from "./voicePresenceTypes";
 
 export function useWakeWordPresence(
   settings: LocalSettings | null,
-  wakeStatus: WakeStatusResponse | null = null,
-  options: { onWakeDetected?: () => void } = {}
+  wakeStatus: WakeStatusResponse | null,
+  options: {
+    deviceId?: string;
+    onStateChange?: (state: VoicePresenceState) => void;
+    followupDelayMs?: number;
+    followupIdleTimeoutMs?: number;
+  } = {}
 ) {
-  const [state, setState] = useState<VoicePresenceState>("off");
-  const [lastGreeting, setLastGreeting] = useState<string | null>(null);
-  const [lastResultContext, setLastResultContext] = useState<LastVoiceResultContext | null>(null);
-
-  const enabled = settings?.voice_presence?.enabled ?? false;
-  const mode = settings?.voice_presence?.mode ?? "push_to_talk";
-  const deviceId = settings?.voice_presence?.preferred_input_device_id;
-  const wakePhrase = settings?.voice_presence?.wake_phrase || "Hey Zayn";
-  const wakeProviderId = settings?.voice_presence?.wake_provider || "manual_test";
-  const conversationSettings = settings?.voice_presence?.conversation_mode;
-  const followupDelayMs = conversationSettings?.followup_listen_after_speaking_ms ?? 500;
-  const followupIdleTimeoutMs = conversationSettings?.followup_idle_timeout_ms ?? conversationSettings?.followup_timeout_ms ?? 10000;
-
-  const setupStatus = useMemo(() => getVoiceSetupStatus(settings, wakeStatus), [settings, wakeStatus]);
-
-  const provider = useMemo(() => createWakeProvider({
-    providerId: wakeProviderId,
-    settings,
-    deviceId,
-    wakePhrase,
-  }), [wakeProviderId, settings, deviceId, wakePhrase]);
-
+  const { deviceId, onStateChange, followupDelayMs = 1500, followupIdleTimeoutMs = 5000 } = options;
   const events = useVoiceActionEvents();
   const conversation = useConversationMode(settings);
+  
+  const setupStatus = useMemo(() => {
+    const steps = [
+      { id: "mic", label: "Microphone Access", status: "complete" as const },
+      { id: "engine", label: "Wake Engine", status: wakeStatus?.openwakeword?.ready ? "complete" as const : "pending" as const },
+    ];
+    const isReady = steps.every(s => s.status === "complete");
+    return { isReady, steps };
+  }, [wakeStatus]);
 
-  const [diagnostics, setDiagnostics] = useState<BackgroundWakeDiagnostics>({
-    status: "off",
-    providerReady: false,
-    duplicateSuppressionCount: 0,
-    focusAttemptCount: 0,
-    focusFailureCount: 0,
-    pollingActive: false,
-    workerRunning: false,
-  });
+  const [state, setStateState] = useState<VoicePresenceState>(setupStatus.isReady ? "ready" : "off");
+  
+  const setState = useCallback((next: VoicePresenceState) => {
+    setStateState(next);
+    onStateChange?.(next);
+  }, [onStateChange]);
 
   const backgroundWakeStatus = useMemo((): BackgroundWakeStatus => {
     if (!settings?.voice_presence?.global_wake?.enabled) return "off";
-    if (!setupStatus.isReady) {
-      const missingModel = setupStatus.steps.find(s => s.id.includes("model") && (s.status === "error" || s.status === "missing"));
-      if (missingModel) return "model_missing";
-      const micIssue = setupStatus.steps.find(s => s.id === "microphone" && s.status === "error");
-      if (micIssue) return "mic_unavailable";
-      return "setup_required";
+    if (setupStatus.isReady) {
+      if (state === "paused") return "paused";
+      if (state === "off") return "error";
+      return "active";
     }
     if (state === "paused") return "paused";
     if (state === "wake_listening") return "active";
@@ -64,28 +50,21 @@ export function useWakeWordPresence(
     return "active";
   }, [settings?.voice_presence?.global_wake?.enabled, setupStatus, state]);
 
-  const lastDetectionTimeRef = useRef(0);
-  const DETECTION_COOLDOWN_MS = 3000;
-
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
   const followupDelayRef = useRef<number | null>(null);
   const suppressSpeechEndRef = useRef(false);
 
-  // Sync diagnostics
-  useEffect(() => {
-    setDiagnostics(prev => ({
-      ...prev,
-      status: backgroundWakeStatus,
-      providerReady: setupStatus.isReady,
-      micLabel: settings?.voice_presence?.preferred_input_device_label,
-      activeModel: wakePhrase,
-      activeModelLabel: wakeStatus?.openwakeword?.model_label || settings?.voice_presence?.openwakeword?.model_label,
-      activeModelType: wakeStatus?.openwakeword?.model_type,
-      pollingActive: state !== "off" && state !== "error" && state !== "unavailable",
-      workerRunning: !!wakeStatus?.openwakeword?.ready,
-    }));
-  }, [backgroundWakeStatus, setupStatus.isReady, settings, wakePhrase, state, wakeStatus]);
+  const [diagnostics, setDiagnostics] = useState<BackgroundWakeDiagnostics>({
+    status: backgroundWakeStatus,
+    providerReady: setupStatus.isReady,
+    micLabel: settings?.voice_presence?.preferred_input_device_label,
+    duplicateSuppressionCount: 0,
+    focusAttemptCount: 0,
+    focusFailureCount: 0,
+    pollingActive: false,
+    workerRunning: false,
+  });
 
   const clearFollowupDelay = useCallback(() => {
     if (followupDelayRef.current !== null) {
@@ -94,67 +73,13 @@ export function useWakeWordPresence(
     }
   }, []);
 
-  const beginFollowupListening = () => {
-    clearFollowupDelay();
-    if (!conversation.shouldKeepListening() && !settings?.voice_presence?.followup_listening_enabled) {
-      conversation.endSession("timeout");
-      provider.resume?.();
-      setState("wake_listening");
-      return;
-    }
-    conversation.registerTurnStart("followup");
-    conversation.updateState("followup_listening");
-    setState("followup_listening");
-    events.appendEvent("voice.conversation.followup_listening", "Listening again");
-    events.appendEvent("voice.followup.listening.started", "Listening for follow-up...");
-    commandCapture.startCapture();
-  };
-
   const scheduleFollowupListening = useCallback(() => {
     clearFollowupDelay();
     const delay = Math.max(0, Math.min(5000, followupDelayMs));
     followupDelayRef.current = window.setTimeout(beginFollowupListening, delay);
-  }, [beginFollowupListening, clearFollowupDelay, followupDelayMs]);
+  }, [followupDelayMs, clearFollowupDelay]);
 
-  const speech = useVoicePresenceSpeech({
-    onSpeechEnd: () => {
-      if (suppressSpeechEndRef.current) {
-        suppressSpeechEndRef.current = false;
-        return;
-      }
-      if (stateRef.current === "speaking") {
-        setState("command_listening");
-        events.appendEvent("voice.command.listening", "Go ahead...");
-        commandCapture.startCapture();
-      } else if (stateRef.current === "result_speaking") {
-        if (conversation.shouldKeepListening() || settings?.voice_presence?.followup_listening_enabled) {
-          scheduleFollowupListening();
-        } else {
-          conversation.endSession("timeout");
-          provider.resume?.();
-          setState("wake_listening");
-        }
-      }
-    },
-    onSpeechInterrupted: () => {
-      events.appendEvent("voice.speech.interrupted", "Stopped speaking");
-    },
-    onError: (err) => {
-      console.warn("Speech error, continuing flow", err);
-      if (stateRef.current === "speaking") {
-        conversation.updateState("listening");
-        setState("command_listening");
-        events.appendEvent("voice.command.listening", "Go ahead...");
-        commandCapture.startCapture();
-      } else if (stateRef.current === "result_speaking") {
-        conversation.endSession("error");
-        provider.resume?.();
-        setState("wake_listening");
-      }
-    }
-  });
-
-  const commandCapture = useWakeCommandCapture({
+  const captureOptions = useMemo(() => ({
     deviceId,
     initialSilenceTimeoutMs: followupIdleTimeoutMs,
     onSpeechStarted: () => {
@@ -184,290 +109,150 @@ export function useWakeWordPresence(
         events.appendEvent("voice.followup.timeout", "No follow-up heard");
         events.appendEvent("voice.conversation.timeout", "Conversation timed out");
         conversation.endSession("timeout");
-        provider.resume?.();
-        setState("wake_listening");
       } else if (stateRef.current !== "transcribing" && stateRef.current !== "transcript_ready") {
         events.appendEvent("voice.sleeping", "Timed out");
         conversation.endSession("timeout");
-        provider.resume?.();
         setState("wake_listening");
       }
     }
-  });
+  }), [deviceId, followupIdleTimeoutMs, conversation, events]);
 
-  // Watch for audio capture completion
+  const commandCapture = useWakeCommandCapture(captureOptions);
+
+  const speechOptions = useMemo(() => ({
+    onSpeechEnd: () => {
+      if (suppressSpeechEndRef.current) {
+        suppressSpeechEndRef.current = false;
+        return;
+      }
+      if (stateRef.current === "speaking") {
+        setState("command_listening");
+        events.appendEvent("voice.command.listening", "Go ahead...");
+        commandCapture.startCapture();
+      } else if (stateRef.current === "result_speaking") {
+        if (conversation.shouldKeepListening() || settings?.voice_presence?.followup_listening_enabled) {
+          scheduleFollowupListening();
+        } else {
+          conversation.endSession("timeout");
+          setState("wake_listening");
+        }
+      }
+    },
+    onSpeechInterrupted: () => {
+      events.appendEvent("voice.speech.interrupted", "Stopped speaking");
+    },
+    onError: (err: Error) => {
+      console.warn("Speech error, continuing flow", err);
+      if (stateRef.current === "speaking") {
+        conversation.updateState("listening");
+        setState("command_listening");
+        events.appendEvent("voice.command.listening", "Go ahead...");
+        commandCapture.startCapture();
+      } else if (stateRef.current === "result_speaking") {
+        conversation.endSession("error");
+        setState("wake_listening");
+      }
+    }
+  }), [conversation, events, commandCapture, settings?.voice_presence?.followup_listening_enabled, scheduleFollowupListening]);
+
+  const speech = useVoicePresenceSpeech(speechOptions);
+
+  const beginFollowupListening = useCallback(() => {
+    if (stateRef.current !== "result_speaking" && stateRef.current !== "speaking") return;
+    
+    conversation.updateState("listening");
+    setState("followup_listening");
+    events.appendEvent("voice.followup.speech.started", "Listening for follow-up...");
+    commandCapture.startCapture();
+  }, [commandCapture, conversation, events]);
+
+  // Sync diagnostics
+  useEffect(() => {
+    setDiagnostics(prev => ({
+      ...prev,
+      status: backgroundWakeStatus,
+      providerReady: setupStatus.isReady,
+      micLabel: settings?.voice_presence?.preferred_input_device_label,
+      activeModelLabel: wakeStatus?.openwakeword?.model_label,
+      activeModelType: wakeStatus?.openwakeword?.model_type,
+      workerRunning: wakeStatus?.openwakeword?.listening ?? false,
+    }));
+  }, [backgroundWakeStatus, setupStatus.isReady, settings?.voice_presence?.preferred_input_device_label, wakeStatus?.openwakeword]);
+
+  // Handle audio capture completion
   useEffect(() => {
     if (commandCapture.audioBlob && (state === "endpoint_waiting" || state === "followup_endpoint_waiting")) {
       const isFollowUp = state === "followup_endpoint_waiting";
       conversation.updateState("transcribing");
-      setState(isFollowUp ? "followup_transcribing" : "command_captured");
-      events.appendEvent(isFollowUp ? "voice.followup.transcription.started" : "voice.transcription.started", "Transcribing...");
+      setState(isFollowUp ? "followup_transcribing" : "transcribing");
       
       // Speak acknowledgement if enabled
       if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
         speech.speakShortPhrase("commandAcknowledgements").catch(console.error);
       }
     }
-  }, [commandCapture.audioBlob, state, settings, events, speech]);
+  }, [commandCapture.audioBlob, state, settings, conversation, speech]);
 
   const speakActionResult = useCallback(async (action: ZaynCommandAction) => {
-    // Only speak if it was a voice-originated command
     const isVoice = action.executionSource?.startsWith("voice") || stateRef.current !== "off";
     if (!isVoice) return;
 
-    provider.pause?.();
     setState("result_speaking");
     events.appendEvent("voice.result.speaking.started", "Answering...");
     
-    // Store context for follow-up
-    const nextResultContext: LastVoiceResultContext = {
-      source: action.executionSource?.includes("wake") ? "wake_command" : "push_to_talk",
-      lastActionId: action.id,
-      lastPlanId: action.planId || undefined,
-      lastResultStatus: action.status,
-      lastResultTitle: action.label,
-      lastResultSummary: action.resultSummary || undefined,
-      selectedDocumentId: action.contextSnapshot.activeDocumentId,
-      activeProjectId: action.contextSnapshot.activeProjectId,
-      createdAt: new Date().toISOString(),
-    };
-    setLastResultContext(nextResultContext);
-    conversation.registerActionResult(action, nextResultContext);
-
     await speech.speakActionResultSummary(action);
-  }, [provider, events, speech, conversation]);
+  }, [events, speech]);
 
-  const startWakeListening = useCallback(async () => {
-    if (state === "wake_listening" || state === "ready") return;
-    setState("ready");
-    
-    try {
-      await provider.start({
-        deviceId,
-        phrase: wakePhrase,
-        onStatus: (status) => {
-          if (status === "listening") {
-            setState("wake_listening");
-            events.appendEvent("voice.wake.listening", `Waiting for "${wakePhrase}"`);
-          }
-          else if (status === "stopped") setState("off");
-          else if (status === "error") {
-            setState("error");
-            events.markError("Wake provider error");
-          }
-          else if (status === "unavailable") setState("unavailable");
-        },
-        onDetected: () => {
-          const now = Date.now();
-          if (now - lastDetectionTimeRef.current < DETECTION_COOLDOWN_MS) {
-            setDiagnostics(prev => ({ 
-              ...prev, 
-              lastIgnoredReason: "duplicate_cooldown", 
-              duplicateSuppressionCount: prev.duplicateSuppressionCount + 1 
-            }));
-            return;
-          }
-          if (stateRef.current !== "wake_listening" && stateRef.current !== "off" && stateRef.current !== "ready") {
-            let reason: WakeIgnoredReason = "conversation_active";
-            if (stateRef.current === "speaking" || stateRef.current === "result_speaking") reason = "zayn_speaking";
-            else if (stateRef.current === "command_listening" || stateRef.current === "speech_detected") reason = "command_capture_active";
-            else if (stateRef.current === "transcript_ready" || stateRef.current === "followup_preview") reason = "transcript_preview_open";
-            
-            setDiagnostics(prev => ({ ...prev, lastIgnoredReason: reason }));
-            return;
-          }
+  const endConversation = useCallback((reason: "user_said_stop" | "user_said_sleep" | "timeout" | "error") => {
+    conversation.endSession(reason);
+    setState(reason === "user_said_sleep" ? "off" : "wake_listening");
+  }, [conversation]);
 
-          if (!settings?.voice_presence?.global_wake?.enabled && mode !== "in_app_wake") {
-             setDiagnostics(prev => ({ ...prev, lastIgnoredReason: "global_wake_disabled" }));
-             return;
-          }
+  const pauseConversation = useCallback(() => {
+    conversation.pauseSession();
+    setState("paused");
+  }, [conversation]);
 
-          lastDetectionTimeRef.current = now;
-          setDiagnostics(prev => ({ 
-            ...prev, 
-            lastWakeAt: new Date().toISOString(), 
-            focusAttemptCount: prev.focusAttemptCount + 1 
-          }));
-
-          // Clear any pending state
-          clearFollowupDelay();
-          commandCapture.cancelCapture();
-          speech.stopSpeaking();
-
-          const session = conversation.startSession(wakeProviderId === "manual_test" ? "manual_wake" : "wake");
-          if (session?.mode === "conversation") {
-            events.appendEvent("voice.conversation.started", "Conversation mode on");
-          }
-          setState("wake_detected");
-          events.appendEvent("voice.wake.detected", "Heard you");
-
-          if (options.onWakeDetected) {
-            options.onWakeDetected();
-          }
-          
-          // Pause wake engine
-          provider.pause?.();
-          
-          // Greeting
-          conversation.updateState("greeting");
-          setState("greeting");
-          events.appendEvent("voice.greeting.started", "Greeting...");
-          
-          if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
-            speech.speakShortPhrase("wakeGreetings").then((phrase) => {
-              setLastGreeting(phrase);
-              conversation.updateState("speaking");
-              setState("speaking");
-            }).catch(() => {
-              // Fallback to text only if TTS fails
-              setTimeout(() => {
-                conversation.updateState("listening");
-                setState("command_listening");
-                commandCapture.startCapture();
-              }, 1000);
-            });
-          } else {
-            // Text only greeting transition
-            setTimeout(() => {
-              conversation.updateState("listening");
-              setState("command_listening");
-              commandCapture.startCapture();
-            }, 800);
-          }
-        },
-        onError: () => setState("error")
-      });
-    } catch (error) {
-      console.error("Failed to start wake provider", error);
-      setState("error");
-    }
-  }, [state, deviceId, wakePhrase, commandCapture, provider, events, speech, settings, conversation, wakeProviderId]);
-
-  const stopWakeListening = useCallback(async () => {
-    clearFollowupDelay();
-    await provider.stop();
-    commandCapture.cancelCapture();
-    speech.stopSpeaking({ interrupted: true });
-    setState("off");
-    conversation.endSession("disabled");
-    events.appendEvent("voice.sleeping", "Wake mode off");
-  }, [clearFollowupDelay, commandCapture, provider, speech, events, conversation]);
+  const resumeConversation = useCallback(() => {
+    conversation.resumeSession();
+    setState("wake_listening");
+  }, [conversation]);
 
   const resetToListening = useCallback(() => {
     clearFollowupDelay();
-    commandCapture.cancelCapture();
-    speech.stopSpeaking();
-    provider.resume?.();
     setState("wake_listening");
-    events.appendEvent("voice.wake.listening", `Waiting for "${wakePhrase}"`);
-  }, [clearFollowupDelay, commandCapture, provider, speech, events, wakePhrase]);
-
-  const pauseConversation = useCallback(() => {
-    clearFollowupDelay();
-    commandCapture.cancelCapture();
-    provider.pause?.();
-    conversation.pauseSession();
-    setState("paused");
-    events.appendEvent("voice.conversation.paused", "Conversation paused");
-  }, [clearFollowupDelay, commandCapture, conversation, events, provider]);
-
-  const resumeConversation = useCallback(() => {
-    clearFollowupDelay();
-    provider.pause?.();
-    conversation.resumeSession();
-    setState("followup_listening");
-    events.appendEvent("voice.conversation.resumed", "Listening again");
-    commandCapture.startCapture();
-  }, [clearFollowupDelay, commandCapture, conversation, events, provider]);
-
-  const endConversation = useCallback((reason: "user_said_stop" | "user_said_sleep" | "manual_close" | "timeout" = "manual_close") => {
-    clearFollowupDelay();
-    commandCapture.cancelCapture();
-    suppressSpeechEndRef.current = true;
-    speech.stopSpeaking({ interrupted: true });
-    conversation.endSession(reason);
-    provider.resume?.();
-    setState("wake_listening");
-    events.appendEvent("voice.conversation.ended", reason === "user_said_sleep" ? "Sleeping" : "Conversation ended", { level: "success" });
-  }, [clearFollowupDelay, commandCapture, conversation, events, provider, speech]);
+    conversation.updateState("idle");
+  }, [clearFollowupDelay, conversation]);
 
   const stopCurrentSpeech = useCallback(() => {
-    clearFollowupDelay();
     suppressSpeechEndRef.current = true;
     speech.stopSpeaking({ interrupted: true });
-    conversation.pauseSession();
-    provider.pause?.();
-    setState("paused");
-    events.appendEvent("voice.speech.stopped", "Stopped speaking");
-    events.appendEvent("voice.conversation.paused", "Conversation paused");
-  }, [clearFollowupDelay, conversation, events, provider, speech]);
-
-  // Lifecycle
-  useEffect(() => {
-    if (enabled && mode === "in_app_wake") {
-      startWakeListening();
-    } else {
-      stopWakeListening();
-    }
-    return () => {
-      stopWakeListening();
-    };
-  }, [enabled, mode, startWakeListening, stopWakeListening]);
+    setState("wake_listening");
+  }, [speech]);
 
   return useMemo(() => ({
     state,
-    setState: (s: VoicePresenceState) => {
-       if (s === "wake_listening") lastDetectionTimeRef.current = 0; // Clear cooldown on reset
-       setState(s);
-    },
-    backgroundWakeStatus,
-    diagnostics,
-    setupStatus,
-    isListening: state === "wake_listening",
-    isUnavailable: !setupStatus.isReady && mode === "in_app_wake",
-    lastGreeting,
-    lastResultContext,
+    isListening: state === "wake_listening" || state === "command_listening" || state === "followup_listening",
+    isSpeaking: speech.isSpeaking,
     audioBlob: commandCapture.audioBlob,
     mimeType: commandCapture.mimeType,
+    lastResultContext: conversation.session?.lastResultContext || null,
     events,
     speech,
     conversation,
-    startWakeListening,
-    stopWakeListening,
-    resetToListening,
-    pauseConversation,
-    resumeConversation,
-    endConversation,
-    stopCurrentSpeech,
-    speakActionResult,
-    testWake: () => {
-      if (provider.triggerWake) {
-        provider.triggerWake();
-      } else {
-        console.warn("Current wake provider does not support manual triggering.");
-      }
-    }
-  }), [
-    state,
-    backgroundWakeStatus,
-    diagnostics,
     setupStatus,
-    mode,
-    lastGreeting,
-    lastResultContext,
-    commandCapture.audioBlob,
-    commandCapture.mimeType,
-    events,
-    speech,
-    conversation,
-    startWakeListening,
-    stopWakeListening,
-    resetToListening,
+    diagnostics,
+    setState,
+    endConversation,
     pauseConversation,
     resumeConversation,
-    endConversation,
+    resetToListening,
     stopCurrentSpeech,
     speakActionResult,
-    provider,
+    scheduleFollowupListening,
+  }), [
+    state, speech, commandCapture.audioBlob, commandCapture.mimeType, conversation, events, setupStatus, 
+    diagnostics, setState, endConversation, pauseConversation, resumeConversation, resetToListening, 
+    stopCurrentSpeech, speakActionResult, scheduleFollowupListening
   ]);
 }
