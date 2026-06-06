@@ -66,6 +66,12 @@ interface ZaynCommandControllerOptions {
   onEvent?: (type: string, label: string, options?: any) => void;
   onActionResult?: (action: ZaynCommandAction) => void;
   playback?: PlaybackController;
+  setCompanionOpen?: (open: boolean) => void;
+  setCompanionExpanded?: (expanded: boolean) => void;
+  clearConversation?: () => void;
+  onPauseWake?: () => void;
+  onResumeWake?: () => void;
+  onSleep?: () => void;
 }
 
 function settingsTargetFromAction(action: ZaynCommandAction): SettingsTarget | undefined {
@@ -77,6 +83,7 @@ function isNavigationLikeAction(action: ZaynCommandAction): boolean {
   return (
     action.id.startsWith("nav.") ||
     action.id.startsWith("settings.") ||
+    action.id.startsWith("companion.") ||
     action.id === "document.import_pdf_prompt" ||
     action.id === "document.import_text_prompt" ||
     action.id === "project.open" ||
@@ -84,7 +91,8 @@ function isNavigationLikeAction(action: ZaynCommandAction): boolean {
     action.id === "task.list" ||
     action.id === "task.show_today" ||
     action.id === "task.show_overdue" ||
-    action.id === "obsidian.open_preview_center"
+    action.id === "obsidian.open_preview_center" ||
+    action.id === "voice.show_diagnostics"
   );
 }
 
@@ -129,6 +137,16 @@ function isAutoAction(action: ZaynCommandAction, permissions: ZaynActionPermissi
     "study.give_hint",
     "study.next_question",
     "study.stop_quiz",
+    "voice.pause_wake",
+    "voice.resume_wake",
+    "voice.sleep",
+    "voice.show_diagnostics",
+    "companion.open",
+    "companion.hide",
+    "companion.expand",
+    "companion.collapse",
+    "companion.clear_conversation",
+    "companion.new_conversation",
   ].includes(action.id);
 }
 
@@ -191,6 +209,12 @@ export function useZaynCommandController({
   onEvent,
   onActionResult,
   playback,
+  setCompanionOpen,
+  setCompanionExpanded,
+  clearConversation,
+  onPauseWake,
+  onResumeWake,
+  onSleep,
 }: ZaynCommandControllerOptions) {
   const [result, setResult] = useState<AskZaynRouteResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -329,6 +353,42 @@ export function useZaynCommandController({
         playback?.previous();
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Repeating last part." });
         onEvent?.("voice.action.succeeded", "Repeating", { level: "success" });
+      } else if (action.id === "voice.pause_wake") {
+        onPauseWake?.();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection paused." });
+        onEvent?.("voice.action.succeeded", "Wake paused", { level: "success" });
+      } else if (action.id === "voice.resume_wake") {
+        onResumeWake?.();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Wake detection resumed." });
+        onEvent?.("voice.action.succeeded", "Wake resumed", { level: "success" });
+      } else if (action.id === "voice.sleep") {
+        onSleep?.();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Zayn is now asleep." });
+        onEvent?.("voice.action.succeeded", "Asleep", { level: "success" });
+      } else if (action.id === "voice.show_diagnostics") {
+        openSettingsSection("advanced");
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Showing voice diagnostics." });
+        onEvent?.("voice.action.succeeded", "Showing diagnostics", { level: "success" });
+      } else if (action.id === "companion.open") {
+        setCompanionOpen?.(true);
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Companion opened." });
+        onEvent?.("voice.action.succeeded", "Companion open", { level: "success" });
+      } else if (action.id === "companion.hide") {
+        setCompanionOpen?.(false);
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Companion hidden." });
+        onEvent?.("voice.action.succeeded", "Companion hidden", { level: "success" });
+      } else if (action.id === "companion.expand") {
+        setCompanionExpanded?.(true);
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar expanded." });
+        onEvent?.("voice.action.succeeded", "Expanded", { level: "success" });
+      } else if (action.id === "companion.collapse") {
+        setCompanionExpanded?.(false);
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Sidebar collapsed." });
+        onEvent?.("voice.action.succeeded", "Collapsed", { level: "success" });
+      } else if (action.id === "companion.clear_conversation" || action.id === "companion.new_conversation") {
+        clearConversation?.();
+        updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Conversation cleared." });
+        onEvent?.("voice.action.succeeded", "Cleared", { level: "success" });
       } else if (action.id === "study.quiz_me") {
         updateAction(action, { status: "completed", executionStatus: "succeeded", resultSummary: "Starting study quiz." });
         onEvent?.("voice.action.succeeded", "Quiz started", { level: "success" });

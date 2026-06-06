@@ -79,8 +79,8 @@ export function isActionHandsFreeReadOnlyEligible(action: ZaynCommandAction): bo
   if (action.confirmationRequired) return false;
   if (!action.canExecute || action.status !== "ready") return false;
   if (
-    action.id.startsWith("nav.") ||
-    action.id.startsWith("settings.") ||
+    (action.id.startsWith("nav.") && !action.id.startsWith("nav.settings")) ||
+    (action.id.startsWith("settings.") && action.id !== "settings.open") ||
     action.id.startsWith("obsidian.") ||
     action.id.startsWith("task.") ||
     action.id.includes("future") ||

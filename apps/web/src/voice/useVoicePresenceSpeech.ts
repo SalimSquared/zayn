@@ -94,6 +94,24 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         phrase = "Continuing to the next part.";
       } else if (action.id === "reader.previous") {
         phrase = "Repeating that part.";
+      } else if (action.id === "voice.pause_wake") {
+        phrase = "Wake detection paused.";
+      } else if (action.id === "voice.resume_wake") {
+        phrase = "Wake detection resumed.";
+      } else if (action.id === "voice.sleep") {
+        phrase = "I'm going to sleep. Goodnight.";
+      } else if (action.id === "voice.show_diagnostics") {
+        phrase = "Showing your voice diagnostics.";
+      } else if (action.id === "companion.open") {
+        phrase = "Companion is open.";
+      } else if (action.id === "companion.hide") {
+        phrase = "Companion is hidden.";
+      } else if (action.id === "companion.expand") {
+        phrase = "Sidebar expanded.";
+      } else if (action.id === "companion.collapse") {
+        phrase = "Sidebar collapsed.";
+      } else if (action.id === "companion.clear_conversation" || action.id === "companion.new_conversation") {
+        phrase = "Conversation cleared.";
       } else if (action.id === "study.quiz_me") {
         phrase = "Starting your quiz. I'll ask one question at a time.";
       } else if (action.id === "study.give_hint") {

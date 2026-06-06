@@ -2338,6 +2338,10 @@ p {
   max-width: calc(100vw - 32px);
 }
 
+.companion-shell.full-width {
+  width: 640px;
+}
+
 .companion-shell > * {
   min-width: 0;
   max-width: 100%;

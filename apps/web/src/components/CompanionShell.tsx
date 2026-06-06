@@ -70,6 +70,7 @@ export function CompanionShell({
   onLocalTasksChanged,
 }: CompanionShellProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [command, setCommand] = useState("");
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
   const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
@@ -110,7 +111,7 @@ export function CompanionShell({
     return () => {
       if (unlisten) unlisten();
     };
-  }, [wakePresence]); // endConversationFromVoice depends on studyMode, but let's keep it simple
+  }, [wakePresence]);
 
   // Handle spoken study feedback
   useEffect(() => {
@@ -347,6 +348,15 @@ export function CompanionShell({
       }
     },
     playback,
+    setCompanionOpen: (open) => setIsOpen(open),
+    setCompanionExpanded: (expanded) => setIsExpanded(expanded),
+    clearConversation: () => {
+      wakePresence.conversation.endSession("user_said_stop");
+      setWakeStatusMessage("Conversation cleared.");
+    },
+    onPauseWake: () => wakePresence.pauseConversation(),
+    onResumeWake: () => wakePresence.resumeConversation(),
+    onSleep: () => endConversationFromVoice("user_said_sleep", "Sleeping..."),
   });
 
   const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
@@ -502,7 +512,7 @@ export function CompanionShell({
 
   return (
     <div
-      className={`companion-shell${workspaceOpen ? " workspace-open" : ""}${isOpen ? " expanded" : ""}`}
+      className={`companion-shell${workspaceOpen ? " workspace-open" : ""}${isOpen ? " expanded" : ""}${isExpanded ? " full-width" : ""}`}
       data-companion-open={isOpen ? "true" : "false"}
     >
       {isOpen && (

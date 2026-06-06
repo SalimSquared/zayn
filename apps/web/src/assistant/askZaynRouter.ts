@@ -910,6 +910,60 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
+  if (/\b(open|show)\s+companion\b/.test(clean) || /\bsummon zayn\b/.test(clean) || /\bshow sidebar\b/.test(clean)) {
+    return route(input, "Opening Companion.", [
+      action(input, "companion.open", "Open Companion", "Show the Zayn Companion panel."),
+    ]);
+  }
+
+  if (/\b(hide|close|dismiss)\s+companion\b/.test(clean) || /\b(hide|close)\s+sidebar\b/.test(clean) || /\bdismiss zayn\b/.test(clean)) {
+    return route(input, "Hiding Companion.", [
+      action(input, "companion.hide", "Hide Companion", "Dismiss the Zayn Companion panel."),
+    ]);
+  }
+
+  if (/\bexpand\b/.test(clean) || /\bmake bigger\b/.test(clean) || /\bfull sidebar\b/.test(clean)) {
+    return route(input, "Expanding sidebar.", [
+      action(input, "companion.expand", "Expand Companion", "Make the Companion panel full width."),
+    ]);
+  }
+
+  if (/\bcollapse\b/.test(clean) || /\bmake smaller\b/.test(clean)) {
+    return route(input, "Collapsing sidebar.", [
+      action(input, "companion.collapse", "Collapse Companion", "Collapse the Companion panel."),
+    ]);
+  }
+
+  if (/\b(clear conversation|reset chat|start over)\b/.test(clean)) {
+    return route(input, "Clearing conversation.", [
+      action(input, "companion.clear_conversation", "Clear Conversation", "Reset the current conversation history."),
+    ]);
+  }
+
+  if (/\b(pause wake|stop listening|hold on|pause zayn)\b/.test(clean)) {
+    return route(input, "Pausing wake detection.", [
+      action(input, "voice.pause_wake", "Pause Wake", "Temporarily stop listening for the wake phrase."),
+    ]);
+  }
+
+  if (/\b(resume wake|start listening again|wake up|resume zayn)\b/.test(clean)) {
+    return route(input, "Resuming wake detection.", [
+      action(input, "voice.resume_wake", "Resume Wake", "Start listening for the wake phrase again."),
+    ]);
+  }
+
+  if (/\b(go to sleep|goodnight|shut down voice)\b/.test(clean)) {
+    return route(input, "Going to sleep.", [
+      action(input, "voice.sleep", "Go to Sleep", "End the session and pause wake detection."),
+    ]);
+  }
+
+  if (/\b(show voice diagnostics|show wake status|background wake status|diagnostics)\b/.test(clean)) {
+    return route(input, "Showing diagnostics.", [
+      action(input, "voice.show_diagnostics", "Show Diagnostics", "Display the background wake and reliability diagnostics."),
+    ]);
+  }
+
   return route(
     input,
     "Prepare a concise assistant answer.",
