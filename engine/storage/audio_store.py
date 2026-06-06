@@ -23,6 +23,13 @@ def _safe_filename_part(value: str) -> str:
     return cleaned.strip(".-") or "default"
 
 
+def _extension_for_format(output_format: str) -> str:
+    fmt = output_format.lower()
+    if "mp3" in fmt:
+        return "mp3"
+    return "wav"
+
+
 def ensure_dir() -> None:
     """Create the segment audio cache directory if it does not exist."""
     SEGMENTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,13 +76,14 @@ def segment_cache_filename(
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
            f"|{cfg_weight}|{exaggeration}|{output_format}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    ext = _extension_for_format(output_format)
     return (
         f"{_safe_filename_part(document_id)}"
         f"__{_safe_filename_part(segment_id)}"
         f"__{_safe_filename_part(provider)}"
         f"__{_safe_filename_part(voice_id)}"
         f"__{_safe_filename_part(language)}"
-        f"__{text_hash}.wav"
+        f"__{text_hash}.{ext}"
     )
 
 
@@ -100,11 +108,12 @@ def benchmark_cache_filename(
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
            f"|{cfg_weight}|{exaggeration}|{output_format}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    ext = _extension_for_format(output_format)
     return (
         f"benchmark__{_safe_filename_part(provider)}"
         f"__{_safe_filename_part(voice_id)}"
         f"__{_safe_filename_part(language)}"
-        f"__{text_hash}.wav"
+        f"__{text_hash}.{ext}"
     )
 
 
@@ -131,13 +140,14 @@ def message_cache_filename(
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
            f"|{cfg_weight}|{exaggeration}|{output_format}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    ext = _extension_for_format(output_format)
     return (
         f"{_safe_filename_part(conversation_id)}"
         f"__{_safe_filename_part(message_id)}"
         f"__{_safe_filename_part(provider)}"
         f"__{_safe_filename_part(voice_id)}"
         f"__{_safe_filename_part(language)}"
-        f"__{text_hash}.wav"
+        f"__{text_hash}.{ext}"
     )
 
 

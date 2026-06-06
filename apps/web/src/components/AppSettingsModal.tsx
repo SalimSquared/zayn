@@ -659,15 +659,22 @@ export function AppSettingsModal({
       setTestTtsResult(
         `${result.tts_provider ?? "tts"} generated in ${ms(result.timings.total_ms)}.`,
       );
+      if (!result.audio_url) {
+        throw new Error("Speech service returned success but no audio URL.");
+      }
       const audio = new Audio(result.audio_url);
       try {
         await audio.play();
       } catch (playErr) {
         const msg = messageOf(playErr);
-        if (msg.includes("not supported")) {
-           throw new Error("Speech audio was generated, but your system or browser says playback is not supported. Check audio output devices.");
+        // Extract more info if possible
+        const contentType = result.audio_url.includes(".mp3") ? "audio/mpeg" : "audio/wav";
+        const errorDetail = `MIME: ${contentType}. Error: ${msg}`;
+        
+        if (msg.includes("not supported") || msg.includes("format")) {
+           throw new Error(`Speech audio was generated (${contentType}), but playback is not supported by this WebView. ${errorDetail}`);
         }
-        throw playErr;
+        throw new Error(`Audio playback failed. ${errorDetail}`);
       }
       void handleRefreshTtsStatus();
     } catch (err) {

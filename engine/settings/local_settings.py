@@ -93,7 +93,7 @@ DEFAULT_SETTINGS = {
             "api_key": "",
             "region": "eastus",
             "voice": "en-GB-OllieMultilingualNeural",
-            "output_format": "riff-24khz-16bit-mono-pcm"
+            "output_format": "audio-24khz-48kbitrate-mono-mp3"
         },
         "chatterbox": {
             "enabled": True

@@ -18,7 +18,7 @@ PROVIDER_ID = "azure_speech"
 PROVIDER_LABEL = "Zayn Voice - Azure Ollie"
 DEFAULT_VOICE = "en-GB-OllieMultilingualNeural"
 DEFAULT_REGION = "eastus"
-DEFAULT_OUTPUT_FORMAT = "riff-24khz-16bit-mono-pcm"
+DEFAULT_OUTPUT_FORMAT = "audio-24khz-48kbitrate-mono-mp3"
 
 
 def _now_ms() -> float:
@@ -80,12 +80,24 @@ def _require_config(settings: dict[str, Any]) -> dict[str, Any]:
 
 def _speech_output_format(speechsdk: Any, output_format: str) -> Any:
     formats = speechsdk.SpeechSynthesisOutputFormat
-    if output_format == DEFAULT_OUTPUT_FORMAT:
+    fmt = output_format.lower()
+    
+    if "mp3" in fmt:
+        if "24khz" in fmt:
+            return formats.Audio24Khz48KbitrateMonoMp3
+        return formats.Audio16Khz32KbitrateMonoMp3
+        
+    if "riff-24khz-16bit-mono-pcm" in fmt:
         return formats.Riff24Khz16BitMonoPcm
-    return formats.Riff24Khz16BitMonoPcm
+    if "riff-16khz-16bit-mono-pcm" in fmt:
+        return formats.Riff16Khz16BitMonoPcm
+        
+    return formats.Audio24Khz48KbitrateMonoMp3  # Default to MP3 for compatibility
 
 
 def _audio_duration_ms(path: Path) -> int | None:
+    if not path.suffix.lower() == ".wav":
+        return None
     try:
         with wave.open(str(path), "rb") as wav_file:
             frames = wav_file.getnframes()

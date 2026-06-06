@@ -52,13 +52,24 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
         };
 
         audio.onerror = (e) => {
+          const errorMsg = (e instanceof Error) ? e.message : "Unknown playback error";
           console.error("Audio playback error", e);
           setIsSpeaking(false);
-          options?.onError?.(new Error("Audio playback failed"));
+          const contentType = res.audio_url?.includes(".mp3") ? "audio/mpeg" : "audio/wav";
+          options?.onError?.(new Error(`Audio playback failed (${contentType}). ${errorMsg}`));
           audioRef.current = null;
         };
 
-        await audio.play();
+        try {
+          await audio.play();
+        } catch (playErr) {
+           console.error("Audio.play() rejected", playErr);
+           setIsSpeaking(false);
+           const msg = (playErr instanceof Error) ? playErr.message : String(playErr);
+           const contentType = res.audio_url?.includes(".mp3") ? "audio/mpeg" : "audio/wav";
+           options?.onError?.(new Error(`Playback not supported or blocked: ${msg} (${contentType})`));
+           audioRef.current = null;
+        }
       } else {
         throw new Error("Failed to generate TTS audio");
       }

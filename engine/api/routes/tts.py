@@ -217,31 +217,37 @@ def get_zayn_voice_profile_status() -> dict:
     return zayn_profile_status()
 
 
+def _audio_media_type(filename: str) -> str:
+    if filename.lower().endswith(".mp3"):
+        return "audio/mpeg"
+    return "audio/wav"
+
+
 @router.get("/audio/segments/{audio_filename}")
 def get_segment_audio(audio_filename: str) -> FileResponse:
-    """Serve a cached segment WAV from data/audio_cache/segments/ only."""
+    """Serve a cached segment audio file."""
     path = audio_store.resolve_segment_file(audio_filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Audio file not found.")
     return FileResponse(
-        path, media_type="audio/wav", filename=audio_filename)
+        path, media_type=_audio_media_type(audio_filename), filename=audio_filename)
 
 
 @router.get("/audio/benchmarks/{audio_filename}")
 def get_benchmark_audio(audio_filename: str) -> FileResponse:
-    """Serve a cached benchmark WAV from data/audio_cache/benchmarks/ only."""
+    """Serve a cached benchmark audio file."""
     path = audio_store.resolve_benchmark_file(audio_filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Audio file not found.")
     return FileResponse(
-        path, media_type="audio/wav", filename=audio_filename)
+        path, media_type=_audio_media_type(audio_filename), filename=audio_filename)
 
 
 @router.get("/audio/messages/{audio_filename}")
 def get_message_audio(audio_filename: str) -> FileResponse:
-    """Serve a cached assistant-message WAV from data/audio_cache/messages/ only."""
+    """Serve a cached assistant-message audio file."""
     path = audio_store.resolve_message_file(audio_filename)
     if path is None:
         raise HTTPException(status_code=404, detail="Audio file not found.")
     return FileResponse(
-        path, media_type="audio/wav", filename=audio_filename)
+        path, media_type=_audio_media_type(audio_filename), filename=audio_filename)
