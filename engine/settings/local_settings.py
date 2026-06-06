@@ -488,6 +488,11 @@ def get_settings() -> Dict[str, Any]:
     if tts.get("provider") not in {"azure_speech", "chatterbox", "none"}:
         tts["provider"] = "azure_speech"
 
+    # Force MP3 for Azure if legacy WAV is detected or missing
+    azure = tts.setdefault("azure_speech", {})
+    if azure.get("output_format") in {None, "", "riff-24khz-16bit-mono-pcm"}:
+        azure["output_format"] = "audio-24khz-48kbitrate-mono-mp3"
+
     return active
 
 def get_public_settings() -> Dict[str, Any]:

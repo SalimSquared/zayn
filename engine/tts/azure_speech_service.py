@@ -257,6 +257,21 @@ def generate_segment_audio(
         return result
 
     _synthesize_to_file(text, output_path, settings, result)
+    
+    # Verify content format
+    try:
+        with open(output_path, "rb") as f:
+            header = f.read(12)
+            if "mp3" in azure["output_format"].lower():
+                # MP3 can start with ID3 or frame sync
+                if not (header.startswith(b"ID3") or (len(header) > 1 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)):
+                    logger.warning("Azure returned non-MP3 data for MP3 request. Header: %s", header.hex())
+            elif "riff" in azure["output_format"].lower():
+                if not header.startswith(b"RIFF"):
+                    logger.warning("Azure returned non-WAV data for WAV request. Header: %s", header.hex())
+    except Exception:
+        pass
+
     result["cached"] = False
     result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
     _complete_duration(result, output_path)
@@ -276,6 +291,10 @@ def generate_benchmark_audio(
     azure = _settings_block(settings)
     if voice:
         azure["voice"] = voice
+        
+    # FORCE MP3 for diagnostics regardless of settings
+    azure["output_format"] = DEFAULT_OUTPUT_FORMAT
+    
     route = language or detect_language(text)
     total_started = _now_ms()
     filename = audio_store.benchmark_cache_filename(
@@ -361,6 +380,21 @@ def generate_message_audio(
         return result
 
     _synthesize_to_file(text, output_path, settings, result)
+    
+    # Verify content format
+    try:
+        with open(output_path, "rb") as f:
+            header = f.read(12)
+            if "mp3" in azure["output_format"].lower():
+                # MP3 can start with ID3 or frame sync
+                if not (header.startswith(b"ID3") or (len(header) > 1 and header[0] == 0xFF and (header[1] & 0xE0) == 0xE0)):
+                    logger.warning("Azure returned non-MP3 data for MP3 request. Header: %s", header.hex())
+            elif "riff" in azure["output_format"].lower():
+                if not header.startswith(b"RIFF"):
+                    logger.warning("Azure returned non-WAV data for WAV request. Header: %s", header.hex())
+    except Exception:
+        pass
+
     result["cached"] = False
     result["timings"]["total_ms"] = round(_now_ms() - total_started, 2)
     _complete_duration(result, output_path)

@@ -671,6 +671,10 @@ export function AppSettingsModal({
         const contentType = result.audio_url.includes(".mp3") ? "audio/mpeg" : "audio/wav";
         const errorDetail = `MIME: ${contentType}. Error: ${msg}`;
         
+        if (contentType === "audio/wav") {
+           throw new Error(`Speech diagnostics received WAV audio, but this WebView rejected WAV playback. Zayn should be requesting MP3 for diagnostics. ${errorDetail}`);
+        }
+        
         if (msg.includes("not supported") || msg.includes("format")) {
            throw new Error(`Speech audio was generated (${contentType}), but playback is not supported by this WebView. ${errorDetail}`);
         }
