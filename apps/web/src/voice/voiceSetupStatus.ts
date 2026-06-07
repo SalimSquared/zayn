@@ -54,6 +54,7 @@ export function getVoiceSetupStatus(
       id: "runtime_models",
       status: oww?.runtime_models_configured ? "complete" : "error",
       label: "Runtime Models",
+      // TODO: SIMP-3: Use human-readable "Local hearing setup needed" instead of filename jargon.
       detail: oww?.runtime_models_configured 
         ? "Base models installed" 
         : "melspectrogram or embedding missing",

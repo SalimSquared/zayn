@@ -226,6 +226,9 @@ export function CompanionShell({
   }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence.events, wakePresence.speech]);
 
   const handleActionResult = useCallback((action: ZaynCommandAction) => {
+    // TODO: SIMP-2: Align this with the unified spoken_feedback_enabled setting.
+    // Currently there is a mismatch where settings defaults to true if undefined,
+    // but this check only passes if exactly true.
     if (settings?.voice_presence?.spoken_progress_enabled) {
       setSpeechFeedbackStatus({ label: "Speaking", error: null });
       wakePresence.speakActionResult(action)
