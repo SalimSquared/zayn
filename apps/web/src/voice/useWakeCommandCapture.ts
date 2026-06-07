@@ -32,6 +32,11 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  }, [options]);
+
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -76,7 +81,22 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     setIsCapturing(false);
   }, [clearTimers]);
 
-  useEffect(() => cleanup, [cleanup]);
+  useEffect(() => {
+    return () => {
+      // Full cleanup on unmount
+      if (maxTimerRef.current !== null) window.clearTimeout(maxTimerRef.current);
+      if (initTimerRef.current !== null) window.clearTimeout(initTimerRef.current);
+      if (animFrameRef.current !== null) window.cancelAnimationFrame(animFrameRef.current);
+      
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      if (audioCtxRef.current?.state !== "closed") {
+        audioCtxRef.current?.close().catch(() => {});
+      }
+    };
+  }, []);
 
   const stopCapture = useCallback(() => {
     if (isStoppingRef.current || !recorderRef.current) return;
@@ -93,13 +113,20 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     // The onstop event will handle cleanup and setting the audioBlob
   }, []);
 
+  // Separate effect for device ID changes
+  useEffect(() => {
+    if (isCapturing) {
+       stopCapture();
+    }
+  }, [options?.deviceId, isCapturing, stopCapture]);
+
   const cancelCapture = useCallback(() => {
     chunksRef.current = [];
     stopCapture();
   }, [stopCapture]);
 
   const processAudio = useCallback(() => {
-    if (!analyserRef.current || !isCapturing || isStoppingRef.current) return;
+    if (!analyserRef.current || isStoppingRef.current) return;
 
     const dataArray = new Float32Array(analyserRef.current.fftSize);
     analyserRef.current.getFloatTimeDomainData(dataArray);
@@ -122,7 +149,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
           window.clearTimeout(initTimerRef.current);
           initTimerRef.current = null;
         }
-        options?.onSpeechStarted?.();
+        optionsRef.current?.onSpeechStarted?.();
       }
       st.silenceStart = 0;
     } else if (st.hasSpeech) {
@@ -131,14 +158,14 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
       } else if (now - st.silenceStart > silenceMsEndpoint) {
         // Endpoint reached
         isStoppingRef.current = true;
-        options?.onEndpointed?.();
+        optionsRef.current?.onEndpointed?.();
         stopCapture();
         return;
       }
     }
 
     animFrameRef.current = window.requestAnimationFrame(processAudio);
-  }, [isCapturing, options, silenceMsEndpoint, stopCapture]);
+  }, [silenceMsEndpoint, stopCapture]);
 
   const startCapture = useCallback(async (initialSilenceTimeoutMsOverride?: number) => {
     cleanup();
@@ -168,6 +195,9 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
       
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
       audioCtxRef.current = audioCtx;
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 2048;
@@ -197,13 +227,13 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
 
       // Start timers
       maxTimerRef.current = window.setTimeout(() => {
-        options?.onEndpointed?.();
+        optionsRef.current?.onEndpointed?.();
         stopCapture();
       }, maxDurationMs);
 
       const appliedSilenceTimeout = initialSilenceTimeoutMsOverride ?? initialSilenceTimeoutMs;
       initTimerRef.current = window.setTimeout(() => {
-        options?.onTimeout?.();
+        optionsRef.current?.onTimeout?.();
         cancelCapture();
       }, appliedSilenceTimeout);
 
@@ -215,7 +245,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
       setError(err instanceof Error ? err.message : String(err));
       cleanup();
     }
-  }, [cleanup, options, processAudio, stopCapture, cancelCapture, maxDurationMs, initialSilenceTimeoutMs]);
+  }, [cleanup, processAudio, stopCapture, cancelCapture, maxDurationMs, initialSilenceTimeoutMs]);
 
   const mimeType = mimeTypeRef.current;
 

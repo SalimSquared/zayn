@@ -358,7 +358,7 @@ export function CompanionShell({
 
   // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
-    const isInitial = wakePresence.state === "command_captured";
+    const isInitial = wakePresence.state === "transcribing";
     const isFollowUp = wakePresence.state === "followup_transcribing";
     
     if (!wakePresence.audioBlob || (!isInitial && !isFollowUp)) return;
@@ -556,6 +556,7 @@ export function CompanionShell({
           voiceEvents={wakePresence.events.events}
           onCommandSubmit={submitCommand}
           onStartConversation={wakePresence.startManualConversation}
+          onForceEndpoint={wakePresence.forceEndpoint}
           conversation={wakePresence.conversation.summary ? {
             ...wakePresence.conversation.summary,
             handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,
