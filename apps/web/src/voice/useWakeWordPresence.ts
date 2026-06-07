@@ -239,6 +239,7 @@ export function useWakeWordPresence(
     lastResultContext: conversation.session?.lastResultContext || null,
     events,
     speech,
+    speechProviderStatus: speech.providerStatus,
     conversation,
     setupStatus,
     diagnostics,

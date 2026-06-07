@@ -250,7 +250,7 @@ export function CompanionShell({
         } else if (wakePresence.speech.isEnabled && wakePresence.speech.isProviderReady) {
           setSpeechFeedbackStatus({ label: "No spoken summary for this result.", error: null });
         } else if (wakePresence.speech.isEnabled && !wakePresence.speech.isProviderReady) {
-          setSpeechFeedbackStatus({ label: "Speech provider not ready", error: null });
+          setSpeechFeedbackStatus({ label: `Speech not ready: ${wakePresence.speechProviderStatus?.reason || "Check settings"}`, error: null });
           commandController.updateCommandLifecycle({ speechStatus: "error" });
         }
       })

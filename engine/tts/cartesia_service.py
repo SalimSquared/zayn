@@ -29,10 +29,23 @@ def _now_ms() -> float:
 
 
 def _settings_block(settings: dict[str, Any]) -> dict[str, Any]:
-    tts = settings.get("tts", {})
-    cartesia = tts.get("cartesia", {})
+    # Handle both full settings and tts slice
+    tts = settings.get("tts")
+    if isinstance(tts, dict):
+        cartesia = tts.get("cartesia", {})
+    else:
+        # We were likely passed the tts slice directly
+        cartesia = settings.get("cartesia", {})
+        
+    api_key = (cartesia.get("api_key") or "").strip()
+    if not api_key:
+        # Fallback to STT Cartesia key if available (only works if full settings passed)
+        voice_input = settings.get("voice_input", {})
+        if isinstance(voice_input, dict):
+            api_key = voice_input.get("cartesia", {}).get("api_key") or ""
+            
     return {
-        "api_key": (cartesia.get("api_key") or "").strip(),
+        "api_key": str(api_key).strip(),
         "model_id": (cartesia.get("model_id") or DEFAULT_MODEL).strip(),
         "voice_id": (cartesia.get("voice_id") or "").strip(),
         "output_format": (cartesia.get("output_format") or DEFAULT_OUTPUT_FORMAT).strip(),

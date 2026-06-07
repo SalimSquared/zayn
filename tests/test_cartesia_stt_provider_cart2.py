@@ -11,7 +11,7 @@ class TestCartesiaSTTProviderCART2(unittest.TestCase):
                 "voice_transcription_provider": "cartesia",
                 "cartesia": {
                     "api_key": "cartesia-stt-key",
-                    "model_id": "ink-2",
+                    "model_id": "ink-whisper",
                     "language": "en"
                 }
             },
@@ -59,7 +59,7 @@ class TestCartesiaSTTProviderCART2(unittest.TestCase):
         """Verify that 401 Unauthorized returns a helpful message."""
         import urllib.error
         mock_error = urllib.error.HTTPError(
-            url="https://api.cartesia.ai/audio/transcriptions",
+            url="https://api.cartesia.ai/stt",
             code=401,
             msg="Unauthorized",
             hdrs={},

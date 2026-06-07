@@ -117,7 +117,7 @@ DEFAULT_SETTINGS = {
         "openai_transcription_prompt_enabled": True,
         "cartesia": {
             "api_key": "",
-            "model_id": "ink-2",
+            "model_id": "ink-whisper",
             "language": "en"
         },
         "voice_transcription_language": "",
@@ -554,7 +554,7 @@ def get_settings() -> Dict[str, Any]:
     # Default model_id if missing for Cartesia STT
     cartesia_stt = voice_input.setdefault("cartesia", {})
     if not cartesia_stt.get("model_id"):
-        cartesia_stt["model_id"] = "ink-2"
+        cartesia_stt["model_id"] = "ink-whisper"
     if not cartesia_stt.get("language"):
         cartesia_stt["language"] = "en"
 
@@ -601,26 +601,29 @@ def get_public_settings() -> Dict[str, Any]:
     if "api_key" in azure:
         del azure["api_key"]
 
-    cartesia = tts.get("cartesia", {})
-    cartesia_key = cartesia.get("api_key", "")
-    cartesia["api_key_configured"] = bool(cartesia_key and cartesia_key.strip())
-    if "api_key" in cartesia:
-        del cartesia["api_key"]
-    # Mask OpenAI and Cartesia keys
+    # Mask Cartesia keys with shared status support
+    tts = settings.get("tts", {})
+    cartesia_tts = tts.get("cartesia", {})
     voice_input = settings.get("voice_input", {})
+    cartesia_stt = voice_input.get("cartesia", {})
+    
+    tts_key = cartesia_tts.get("api_key", "").strip()
+    stt_key = cartesia_stt.get("api_key", "").strip()
+    shared_cartesia_configured = bool(tts_key or stt_key)
+    
+    cartesia_tts["api_key_configured"] = shared_cartesia_configured
+    cartesia_stt["api_key_configured"] = shared_cartesia_configured
+    
+    if "api_key" in cartesia_tts:
+        del cartesia_tts["api_key"]
+    if "api_key" in cartesia_stt:
+        del cartesia_stt["api_key"]
+
+    # Mask OpenAI key
     openai_key = voice_input.get("openai_transcription_api_key", "")
     voice_input["openai_transcription_api_key_configured"] = bool(openai_key and openai_key.strip())
     if "openai_transcription_api_key" in voice_input:
         del voice_input["openai_transcription_api_key"]
-
-    cartesia_stt = voice_input.get("cartesia", {})
-    cartesia_stt_key = cartesia_stt.get("api_key", "")
-    # Fallback check for readiness flag
-    cartesia_tts_key = settings.get("tts", {}).get("cartesia", {}).get("api_key", "")
-    cartesia_stt["api_key_configured"] = bool((cartesia_stt_key and cartesia_stt_key.strip()) or (cartesia_tts_key and cartesia_tts_key.strip()))
-    
-    if "api_key" in cartesia_stt:
-        del cartesia_stt["api_key"]
         
     voice_presence = settings.get("voice_presence", {})
     porcupine = voice_presence.get("porcupine", {})

@@ -16,7 +16,7 @@ from engine.voice.providers import TranscriptionError, TranscriptionRequest
 
 logger = logging.getLogger("zayn.stt")
 
-CARTESIA_TRANSCRIPTION_URL = "https://api.cartesia.ai/audio/transcriptions"
+CARTESIA_TRANSCRIPTION_URL = "https://api.cartesia.ai/stt"
 # Based on OpenAI provider but restricted to what Cartesia is known to support
 SUPPORTED_AUDIO_TYPES = {
     "audio/webm",
@@ -32,7 +32,7 @@ MAX_AUDIO_MB = 25
 MAX_DURATION_SECONDS = 360
 CARTESIA_TIMEOUT_SECONDS = 30
 # Version from official docs for STT
-CARTESIA_STT_VERSION = "2025-04-16"
+CARTESIA_STT_VERSION = "2024-06-10"
 
 
 def _configured_key(settings: dict[str, Any]) -> str:
@@ -60,7 +60,7 @@ def configured_model(settings: dict[str, Any]) -> str:
         cartesia = voice_input.get("cartesia", {})
     else:
         cartesia = settings.get("cartesia", {})
-    return str(cartesia.get("model_id") or "ink-2").strip()
+    return str(cartesia.get("model_id") or "ink-whisper").strip()
 
 
 def max_duration_seconds(settings: dict[str, Any]) -> int:
@@ -146,7 +146,7 @@ def _post_cartesia_transcription(api_key: str, fields: dict[str, str], filename:
         CARTESIA_TRANSCRIPTION_URL,
         data=body,
         headers={
-            "Authorization": f"Bearer {api_key}",
+            "X-API-Key": api_key,
             "Cartesia-Version": CARTESIA_STT_VERSION,
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "Accept": "application/json",
@@ -227,7 +227,10 @@ def transcribe(request: TranscriptionRequest, settings: dict[str, Any]) -> dict[
             "text": "",
             "provider": "cartesia",
             "provider_label": "Cartesia Ink",
+            "provider_requested": "cartesia",
+            "provider_used": "cartesia",
             "model": fields["model"],
+            "endpoint": CARTESIA_TRANSCRIPTION_URL,
             "processing_ms": processing_ms,
             "duration_ms": request.duration_ms,
             "source": request.source,
@@ -241,7 +244,10 @@ def transcribe(request: TranscriptionRequest, settings: dict[str, Any]) -> dict[
         "text": text,
         "provider": "cartesia",
         "provider_label": "Cartesia Ink",
+        "provider_requested": "cartesia",
+        "provider_used": "cartesia",
         "model": fields["model"],
+        "endpoint": CARTESIA_TRANSCRIPTION_URL,
         "detected_language": response.get("language"),
         "processing_ms": processing_ms,
         "duration_ms": request.duration_ms,

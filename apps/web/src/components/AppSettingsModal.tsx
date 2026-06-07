@@ -948,7 +948,7 @@ export function AppSettingsModal({
                     <input
                       type="text"
                       className="field"
-                      value={voiceInput.cartesia?.model_id || "ink-2"}
+                      value={voiceInput.cartesia?.model_id || "ink-whisper"}
                       onChange={(e) => setSettings({
                         ...settings,
                         voice_input: { ...voiceInput, cartesia: { ...voiceInput.cartesia, model_id: e.target.value } }
@@ -968,6 +968,11 @@ export function AppSettingsModal({
                     />
                  </label>
               </div>
+            )}
+            {voiceInput.voice_transcription_provider === "cartesia" && (
+               <div className="field-hint" style={{ marginTop: "4px" }}>
+                  Endpoint: <code>https://api.cartesia.ai/stt</code> (Native)
+               </div>
             )}
           </div>
 
@@ -993,6 +998,12 @@ export function AppSettingsModal({
                 <option value="none">None (Disabled)</option>
               </select>
             </div>
+
+            {settings.tts.provider === "cartesia" && (
+              <div className="field-hint" style={{ marginTop: "4px" }}>
+                 Endpoint: <code>https://api.cartesia.ai/tts/bytes</code> (REST)
+              </div>
+            )}
 
             {settings.tts.provider === "azure_speech" && (
               <div className="settings-grid" style={{ marginTop: "8px" }}>

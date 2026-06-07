@@ -19,17 +19,28 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const settings = options?.settings;
 
-  const isProviderReady = useMemo(() => {
-    if (!settings) return false;
-    if (settings.tts.provider === "none") return false;
-    if (settings.tts.provider === "azure_speech") {
-      return Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
+  const providerStatus = useMemo(() => {
+    if (!settings) return { isReady: false, reason: "No settings loaded" };
+    const { provider } = settings.tts;
+    if (provider === "none") return { isReady: false, reason: "Speech disabled" };
+    
+    if (provider === "azure_speech") {
+      const isReady = Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
+      return { isReady, reason: isReady ? "Azure Ready" : "Azure API key missing" };
     }
-    if (settings.tts.provider === "cartesia") {
-      return Boolean(settings.tts.cartesia?.api_key_configured || settings.tts.cartesia?.api_key);
+    
+    if (provider === "cartesia") {
+      const isReady = Boolean(settings.tts.cartesia?.api_key_configured || settings.tts.cartesia?.api_key);
+      const hasVoice = Boolean(settings.tts.cartesia?.voice_id);
+      if (!isReady) return { isReady: false, reason: "Cartesia API key missing" };
+      if (!hasVoice) return { isReady: false, reason: "Cartesia Voice ID missing" };
+      return { isReady: true, reason: "Cartesia Ready" };
     }
-    return true; // Other providers (e.g. chatterbox) assumed ready if selected
+    
+    return { isReady: true, reason: `${provider} Ready` };
   }, [settings]);
+
+  const isProviderReady = providerStatus.isReady;
 
   const isEnabled = useMemo(() => {
     return settings?.voice_presence?.spoken_feedback_enabled !== false;
@@ -291,11 +302,12 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
   return useMemo(() => ({
     isSpeaking,
     isProviderReady,
+    providerStatus,
     isEnabled,
     speakText,
     speakShortPhrase,
     speakActionResultSummary,
     speakActionResult,
     stopSpeaking,
-  }), [isSpeaking, isProviderReady, isEnabled, speakText, speakShortPhrase, speakActionResultSummary, speakActionResult, stopSpeaking]);
+  }), [isSpeaking, isProviderReady, providerStatus, isEnabled, speakText, speakShortPhrase, speakActionResultSummary, speakActionResult, stopSpeaking]);
 }

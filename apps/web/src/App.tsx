@@ -1133,6 +1133,8 @@ export default function App() {
           onClose={() => {
             setIsSettingsOpen(false);
             setSettingsTarget(null);
+            // Refresh settings to propagate changes to hooks (e.g. useVoicePresenceSpeech)
+            getSettings().then(setSettings).catch(console.error);
             getParserStatus().then(setParserStatus).catch(() => {});
             getAssistantStatus().then(setAssistantStatus).catch(() => {});
           }}
