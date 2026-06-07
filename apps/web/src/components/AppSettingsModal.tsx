@@ -934,6 +934,9 @@ export function AppSettingsModal({
                 />
               </label>
             </div>
+            <p className="settings-help">
+              Recommended Zayn voice ID: <code>7cf0e2b1-8daf-4fe4-89ad-f6039398f359</code>.
+            </p>
             <p className="settings-help">Cartesia Sonic is used for Zayn’s spoken replies. Push-to-talk transcription still uses OpenAI until CART-2.</p>
           </div>
         )}
@@ -1650,6 +1653,91 @@ export function AppSettingsModal({
             ))}
           </div>
         </details>
+
+        {settings.tts.provider === "cartesia" && (
+          <details className="diagnostics-section" style={{ marginTop: "1rem" }}>
+            <summary className="diagnostics-summary">Cartesia Sonic Tuning</summary>
+            <div className="settings-sub-section">
+              <div className="settings-grid">
+                <label className="settings-field">
+                  <span className="field-label">API Version</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.tts.cartesia.api_version}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, api_version: e.target.value } }
+                    })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Output Format</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.tts.cartesia.output_format}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, output_format: e.target.value } }
+                    })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Encoding</span>
+                  <input
+                    type="text"
+                    className="field"
+                    value={settings.tts.cartesia.encoding}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, encoding: e.target.value } }
+                    })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Sample Rate</span>
+                  <input
+                    type="number"
+                    className="field"
+                    value={settings.tts.cartesia.sample_rate}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, sample_rate: Number(e.target.value) } }
+                    })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Speed</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="field"
+                    value={settings.tts.cartesia.speed}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, speed: Number(e.target.value) } }
+                    })}
+                  />
+                </label>
+                <label className="settings-field">
+                  <span className="field-label">Volume</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    className="field"
+                    value={settings.tts.cartesia.volume}
+                    onChange={(e) => setSettings({
+                      ...settings,
+                      tts: { ...settings.tts, cartesia: { ...settings.tts.cartesia, volume: Number(e.target.value) } }
+                    })}
+                  />
+                </label>
+              </div>
+              <p className="field-hint">Tuning values (1 = normal). Changing these will clear the local audio cache for Cartesia.</p>
+            </div>
+          </details>
+        )}
 
         <details className="diagnostics-section" style={{ marginTop: "1rem" }}>
           <summary className="diagnostics-summary">System Paths &amp; Config</summary>

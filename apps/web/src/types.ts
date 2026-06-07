@@ -1473,7 +1473,11 @@ export interface LocalSettings {
       model_id: string;
       voice_id: string;
       output_format: string;
+      encoding: string;
       sample_rate: number;
+      speed: number;
+      volume: number;
+      api_version: string;
     };
     chatterbox: {
       enabled: boolean;

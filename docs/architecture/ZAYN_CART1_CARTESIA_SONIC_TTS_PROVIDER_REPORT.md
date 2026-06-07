@@ -8,17 +8,21 @@ Cartesia Sonic was added as a high-performance, low-latency text-to-speech provi
 ### Official Cartesia Docs Checked
 - **Endpoint**: `https://api.cartesia.ai/tts/bytes` (REST/POST)
 - **Model**: `sonic-3.5` (default stable) and `sonic-multilingual` supported.
-- **Auth**: `X-API-Key` header with `Cartesia-Version: 2024-06-10`.
-- **Format**: MP3 supported with configurable sample rate.
+- **Auth**: `X-API-Key` header with `Cartesia-Version: 2026-03-01` (Aligned in CART-1B).
+- **Format**: WAV PCM supported and now default (Aligned in CART-1B).
 
 ### Settings Added
 - `tts.provider`: New option `"cartesia"`.
 - `tts.cartesia`:
     - `api_key`: Masked in public settings.
     - `model_id`: Defaults to `sonic-3.5`.
-    - `voice_id`: User-configurable (Default provided).
-    - `output_format`: Defaults to `mp3` for Tauri compatibility.
+    - `voice_id`: Defaults to `7cf0e2b1-8daf-4fe4-89ad-f6039398f359` (Aligned in CART-1B).
+    - `output_format`: Defaults to `wav` (Aligned in CART-1B).
+    - `encoding`: `pcm_s16le`.
     - `sample_rate`: Defaults to `44100`.
+    - `speed`: Configurable (Default 1.0).
+    - `volume`: Configurable (Default 1.0).
+    - `api_version`: `2026-03-01`.
 
 ### Backend Provider (`engine/tts/cartesia_service.py`)
 - Implemented `CartesiaTTSService` using `requests`.

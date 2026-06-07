@@ -17,9 +17,11 @@ logger = logging.getLogger("zayn.tts")
 PROVIDER_ID = "cartesia"
 PROVIDER_LABEL = "Zayn Voice - Cartesia Sonic"
 DEFAULT_MODEL = "sonic-3.5"
-DEFAULT_VOICE = "a0e28292-1339-4d3a-a57c-26ef7aa385f0"
-DEFAULT_OUTPUT_FORMAT = "mp3"
+DEFAULT_VOICE = "7cf0e2b1-8daf-4fe4-89ad-f6039398f359"
+DEFAULT_OUTPUT_FORMAT = "wav"
+DEFAULT_ENCODING = "pcm_s16le"
 DEFAULT_SAMPLE_RATE = 44100
+DEFAULT_API_VERSION = "2026-03-01"
 
 
 def _now_ms() -> float:
@@ -34,7 +36,11 @@ def _settings_block(settings: dict[str, Any]) -> dict[str, Any]:
         "model_id": (cartesia.get("model_id") or DEFAULT_MODEL).strip(),
         "voice_id": (cartesia.get("voice_id") or "").strip(),
         "output_format": (cartesia.get("output_format") or DEFAULT_OUTPUT_FORMAT).strip(),
+        "encoding": (cartesia.get("encoding") or DEFAULT_ENCODING).strip(),
         "sample_rate": int(cartesia.get("sample_rate") or DEFAULT_SAMPLE_RATE),
+        "speed": float(cartesia.get("speed") if cartesia.get("speed") is not None else 1.0),
+        "volume": float(cartesia.get("volume") if cartesia.get("volume") is not None else 1.0),
+        "api_version": (cartesia.get("api_version") or DEFAULT_API_VERSION).strip(),
     }
 
 
@@ -50,7 +56,11 @@ def status(settings: dict[str, Any]) -> dict[str, Any]:
         "model_id": cartesia["model_id"],
         "voice_id": cartesia["voice_id"],
         "output_format": cartesia["output_format"],
+        "encoding": cartesia["encoding"],
         "sample_rate": cartesia["sample_rate"],
+        "speed": cartesia["speed"],
+        "volume": cartesia["volume"],
+        "api_version": cartesia["api_version"],
     }
 
 
@@ -110,24 +120,18 @@ def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
     url = "https://api.cartesia.ai/tts/bytes"
     headers = {
         "X-API-Key": cartesia["api_key"],
-        "Cartesia-Version": "2024-06-10",
+        "Cartesia-Version": cartesia["api_version"],
         "Content-Type": "application/json",
     }
     
     # Map container to what Cartesia expects
     container = cartesia["output_format"]
-    if container == "mp3":
-        # Cartesia expects the output_format to be a dict
-        output_format = {
-            "container": "mp3",
-            "sample_rate": cartesia["sample_rate"]
-        }
-    else:
-        # Default to wav if not mp3 (could be extended later)
-        output_format = {
-            "container": "wav",
-            "sample_rate": cartesia["sample_rate"]
-        }
+    output_format = {
+        "container": container,
+        "sample_rate": cartesia["sample_rate"]
+    }
+    if container == "wav":
+        output_format["encoding"] = cartesia["encoding"]
 
     payload = {
         "model_id": cartesia["model_id"],
@@ -137,6 +141,11 @@ def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
             "id": cartesia["voice_id"],
         },
         "output_format": output_format,
+        "language": "en",
+        "generation_config": {
+            "speed": cartesia["speed"],
+            "volume": cartesia["volume"]
+        }
     }
 
     try:
@@ -192,8 +201,8 @@ def generate_segment_audio(
         provider=PROVIDER_ID,
         voice=cartesia["voice_id"],
         language=language,
-        cfg_weight=0.0,
-        exaggeration=0.0,
+        cfg_weight=cartesia["speed"],
+        exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
     )
     output_path = audio_store.segment_audio_path(filename)
@@ -239,8 +248,8 @@ def generate_benchmark_audio(
         provider=PROVIDER_ID,
         voice=cartesia["voice_id"],
         language=route,
-        cfg_weight=0.0,
-        exaggeration=0.0,
+        cfg_weight=cartesia["speed"],
+        exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
     )
     output_path = audio_store.benchmark_audio_path(filename)
@@ -285,8 +294,8 @@ def generate_message_audio(
         provider=PROVIDER_ID,
         voice=cartesia["voice_id"],
         language=language,
-        cfg_weight=0.0,
-        exaggeration=0.0,
+        cfg_weight=cartesia["speed"],
+        exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
     )
     output_path = audio_store.message_audio_path(filename)

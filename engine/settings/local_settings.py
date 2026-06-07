@@ -98,9 +98,13 @@ DEFAULT_SETTINGS = {
         "cartesia": {
             "api_key": "",
             "model_id": "sonic-3.5",
-            "voice_id": "a0e28292-1339-4d3a-a57c-26ef7aa385f0",
-            "output_format": "mp3",
-            "sample_rate": 44100
+            "voice_id": "7cf0e2b1-8daf-4fe4-89ad-f6039398f359",
+            "output_format": "wav",
+            "encoding": "pcm_s16le",
+            "sample_rate": 44100,
+            "speed": 1.0,
+            "volume": 1.0,
+            "api_version": "2026-03-01"
         },
         "chatterbox": {
             "enabled": True
@@ -319,7 +323,11 @@ def get_settings() -> Dict[str, Any]:
             "model_id": os.environ.get("ZAYN_CARTESIA_MODEL_ID"),
             "voice_id": os.environ.get("ZAYN_CARTESIA_VOICE_ID"),
             "output_format": os.environ.get("ZAYN_CARTESIA_OUTPUT_FORMAT"),
+            "encoding": os.environ.get("ZAYN_CARTESIA_ENCODING"),
             "sample_rate": os.environ.get("ZAYN_CARTESIA_SAMPLE_RATE"),
+            "speed": os.environ.get("ZAYN_CARTESIA_SPEED"),
+            "volume": os.environ.get("ZAYN_CARTESIA_VOLUME"),
+            "api_version": os.environ.get("ZAYN_CARTESIA_API_VERSION"),
         },
         "voice_input": {
             "voice_transcription_provider": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_PROVIDER"),
@@ -508,10 +516,20 @@ def get_settings() -> Dict[str, Any]:
     cartesia = tts.setdefault("cartesia", {})
     if not cartesia.get("model_id"):
         cartesia["model_id"] = "sonic-3.5"
+    if not cartesia.get("voice_id"):
+        cartesia["voice_id"] = "7cf0e2b1-8daf-4fe4-89ad-f6039398f359"
     if not cartesia.get("output_format"):
-        cartesia["output_format"] = "mp3"
+        cartesia["output_format"] = "wav"
+    if not cartesia.get("encoding"):
+        cartesia["encoding"] = "pcm_s16le"
     if not cartesia.get("sample_rate"):
         cartesia["sample_rate"] = 44100
+    if cartesia.get("speed") is None:
+        cartesia["speed"] = 1.0
+    if cartesia.get("volume") is None:
+        cartesia["volume"] = 1.0
+    if not cartesia.get("api_version"):
+        cartesia["api_version"] = "2026-03-01"
 
     # Force MP3 for Azure if legacy WAV is detected or missing
     azure = tts.setdefault("azure_speech", {})
