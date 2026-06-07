@@ -95,6 +95,13 @@ DEFAULT_SETTINGS = {
             "voice": "en-GB-OllieMultilingualNeural",
             "output_format": "audio-24khz-48kbitrate-mono-mp3"
         },
+        "cartesia": {
+            "api_key": "",
+            "model_id": "sonic-english",
+            "voice_id": "a0e28292-1339-4d3a-a57c-26ef7aa385f0",
+            "output_format": "mp3",
+            "sample_rate": 44100
+        },
         "chatterbox": {
             "enabled": True
         }
@@ -307,6 +314,13 @@ def get_settings() -> Dict[str, Any]:
             "region": os.environ.get("ZAYN_AZURE_SPEECH_REGION"),
             "voice": os.environ.get("ZAYN_AZURE_SPEECH_VOICE"),
         },
+        "tts.cartesia": {
+            "api_key": os.environ.get("ZAYN_CARTESIA_API_KEY"),
+            "model_id": os.environ.get("ZAYN_CARTESIA_MODEL_ID"),
+            "voice_id": os.environ.get("ZAYN_CARTESIA_VOICE_ID"),
+            "output_format": os.environ.get("ZAYN_CARTESIA_OUTPUT_FORMAT"),
+            "sample_rate": os.environ.get("ZAYN_CARTESIA_SAMPLE_RATE"),
+        },
         "voice_input": {
             "voice_transcription_provider": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_PROVIDER"),
             "openai_transcription_api_key": os.environ.get("ZAYN_OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_API_KEY"),
@@ -487,8 +501,17 @@ def get_settings() -> Dict[str, Any]:
 
     # Ensure TTS provider is valid
     tts = active.setdefault("tts", {})
-    if tts.get("provider") not in {"azure_speech", "chatterbox", "none"}:
+    if tts.get("provider") not in {"azure_speech", "cartesia", "chatterbox", "none"}:
         tts["provider"] = "azure_speech"
+
+    # Default model_id if missing for Cartesia
+    cartesia = tts.setdefault("cartesia", {})
+    if not cartesia.get("model_id"):
+        cartesia["model_id"] = "sonic-english"
+    if not cartesia.get("output_format"):
+        cartesia["output_format"] = "mp3"
+    if not cartesia.get("sample_rate"):
+        cartesia["sample_rate"] = 44100
 
     # Force MP3 for Azure if legacy WAV is detected or missing
     azure = tts.setdefault("azure_speech", {})
@@ -526,6 +549,12 @@ def get_public_settings() -> Dict[str, Any]:
     azure["api_key_configured"] = bool(azure_key and azure_key.strip())
     if "api_key" in azure:
         del azure["api_key"]
+
+    cartesia = tts.get("cartesia", {})
+    cartesia_key = cartesia.get("api_key", "")
+    cartesia["api_key_configured"] = bool(cartesia_key and cartesia_key.strip())
+    if "api_key" in cartesia:
+        del cartesia["api_key"]
 
     voice_input = settings.get("voice_input", {})
     openai_key = voice_input.get("openai_transcription_api_key", "")

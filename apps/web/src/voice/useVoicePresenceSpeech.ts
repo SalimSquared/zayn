@@ -25,6 +25,9 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     if (settings.tts.provider === "azure_speech") {
       return Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
     }
+    if (settings.tts.provider === "cartesia") {
+      return Boolean(settings.tts.cartesia?.api_key_configured || settings.tts.cartesia?.api_key);
+    }
     return true; // Other providers (e.g. chatterbox) assumed ready if selected
   }, [settings]);
 

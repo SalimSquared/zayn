@@ -232,7 +232,7 @@ export interface TtsStatusResponse {
 export interface TtsBenchmarkRequest {
   text: string;
   language: "en" | "ar";
-  provider?: "azure_speech" | "chatterbox";
+  provider?: "azure_speech" | "cartesia" | "chatterbox";
   voice?: string;
   voice_profile: "zayn";
 }
@@ -1459,13 +1459,21 @@ export interface LocalSettings {
     include_reminders_in_briefing: boolean;
   };
   tts: {
-    provider: "azure_speech" | "chatterbox" | "none";
+    provider: "azure_speech" | "cartesia" | "chatterbox" | "none";
     azure_speech: {
       api_key?: string;
       api_key_configured?: boolean;
       region: string;
       voice: string;
       output_format: string;
+    };
+    cartesia: {
+      api_key?: string;
+      api_key_configured?: boolean;
+      model_id: string;
+      voice_id: string;
+      output_format: string;
+      sample_rate: number;
     };
     chatterbox: {
       enabled: boolean;

@@ -9,7 +9,7 @@ from typing import Any
 
 from engine.settings.local_settings import get_settings
 from engine.storage import audio_store
-from engine.tts import azure_speech_service
+from engine.tts import azure_speech_service, cartesia_service
 from engine.tts.chatterbox_service import (
     MissingVoiceReferenceError,
     TTSGenerationError,
@@ -102,7 +102,7 @@ def _concatenate_wavs(paths: list[Path], output: Path) -> None:
         out.setparams(params)
         out.writeframes(all_frames)
 
-VALID_PROVIDERS = {"azure_speech", "chatterbox", "none"}
+VALID_PROVIDERS = {"azure_speech", "cartesia", "chatterbox", "none"}
 
 
 def selected_provider(settings: dict[str, Any] | None = None) -> str:
@@ -120,6 +120,13 @@ def generate_segment_audio(
     provider = selected_provider(settings)
     if provider == "chatterbox":
         return generate_chatterbox_segment_audio(document_id, segment_id, text)
+    if provider == "cartesia":
+        return cartesia_service.generate_segment_audio(
+            document_id=document_id,
+            segment_id=segment_id,
+            text=text,
+            settings=settings,
+        )
     return azure_speech_service.generate_segment_audio(
         document_id=document_id,
         segment_id=segment_id,
@@ -142,10 +149,17 @@ def generate_benchmark_audio(
         )
     if chosen == "chatterbox":
         return generate_chatterbox_benchmark_audio(text, language)
+    if chosen == "cartesia":
+        return cartesia_service.generate_benchmark_audio(
+            text=text,
+            language=language,
+            settings=settings,
+            voice=voice,
+        )
     if chosen != "azure_speech":
         raise TTSGenerationError(
             f"TTS provider '{chosen}' is not supported for benchmarking. "
-            "Choose azure_speech or chatterbox.")
+            "Choose azure_speech, cartesia or chatterbox.")
     return azure_speech_service.generate_benchmark_audio(
         text=text,
         language=language,
@@ -165,6 +179,14 @@ def generate_message_audio(
         # The local experimental provider only has a generic short-text path.
         # Azure Ollie remains the intended/default voice for assistant replies.
         return generate_chatterbox_benchmark_audio(text, None)
+    
+    if provider == "cartesia":
+        return cartesia_service.generate_message_audio(
+            conversation_id=conversation_id,
+            message_id=message_id,
+            text=text,
+            settings=settings,
+        )
 
     chunks = _split_tts_chunks(text)
     if len(chunks) == 1:
@@ -212,17 +234,22 @@ def tts_status() -> dict[str, Any]:
     provider = selected_provider(settings)
     chatterbox = chatterbox_status()
     azure = azure_speech_service.status(settings)
+    cartesia = cartesia_service.status(settings)
     
     if provider == "none":
         provider_label = "Speech Output Disabled"
     elif provider == "azure_speech":
         provider_label = azure_speech_service.PROVIDER_LABEL
+    elif provider == "cartesia":
+        provider_label = cartesia_service.PROVIDER_LABEL
     else:
         provider_label = "Experimental Local Chatterbox"
 
     voice = (
         azure["voice"]
         if provider == "azure_speech"
+        else cartesia["voice_id"]
+        if provider == "cartesia"
         else chatterbox.get("voice", "zayn")
     )
 
@@ -232,16 +259,18 @@ def tts_status() -> dict[str, Any]:
         "provider_label": provider_label,
         "voice": voice,
         "configured_device": (
-            "cloud" if provider == "azure_speech"
+            "cloud" if provider in {"azure_speech", "cartesia"}
             else "none" if provider == "none"
             else chatterbox["configured_device"]
         ),
         "resolved_device": (
             "azure" if provider == "azure_speech"
+            else "cartesia" if provider == "cartesia"
             else "none" if provider == "none"
             else chatterbox["resolved_device"]
         ),
         "azure_speech": azure,
+        "cartesia": cartesia,
         "chatterbox": chatterbox,
         "providers": {
             "azure_speech": {
@@ -249,6 +278,12 @@ def tts_status() -> dict[str, Any]:
                 "available": azure["sdk_available"],
                 "configured": azure["configured"],
                 "voice": azure["voice"],
+            },
+            "cartesia": {
+                "label": cartesia_service.PROVIDER_LABEL,
+                "available": True,
+                "configured": cartesia["configured"],
+                "voice": cartesia["voice_id"],
             },
             "chatterbox": {
                 "label": "Experimental Local Chatterbox",
