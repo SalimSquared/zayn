@@ -228,22 +228,28 @@ export function CompanionShell({
   const handleActionResult = useCallback((action: ZaynCommandAction) => {
     if (wakePresence.speech.isEnabled) {
       setSpeechFeedbackStatus({ label: "Speaking", error: null });
+      commandController.updateCommandLifecycle({ speechStatus: "speaking" });
     } else {
       setSpeechFeedbackStatus({ label: "Spoken feedback off", error: null });
+      commandController.updateCommandLifecycle({ speechStatus: "off" });
     }
 
     wakePresence.speakActionResult(action)
       .then((phrase) => {
         if (phrase) {
           setSpeechFeedbackStatus({ label: `Spoke: ${phrase}`, error: null });
+          commandController.updateCommandLifecycle({ speechStatus: "complete" });
         } else if (wakePresence.speech.isEnabled && wakePresence.speech.isProviderReady) {
           setSpeechFeedbackStatus({ label: "No spoken summary for this result.", error: null });
         } else if (wakePresence.speech.isEnabled && !wakePresence.speech.isProviderReady) {
           setSpeechFeedbackStatus({ label: "Speech provider not ready", error: null });
+          commandController.updateCommandLifecycle({ speechStatus: "error" });
         }
       })
       .catch((error) => {
-        setSpeechFeedbackStatus({ label: "Speech error", error: error instanceof Error ? error.message : String(error) });
+        const msg = error instanceof Error ? error.message : String(error);
+        setSpeechFeedbackStatus({ label: "Speech error", error: msg });
+        commandController.updateCommandLifecycle({ speechStatus: "error", error: msg });
       });
     
     // Study mode integration

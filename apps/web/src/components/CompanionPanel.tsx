@@ -138,24 +138,75 @@ export function CompanionPanel({
 
       {(commandLifecycle || speechStatus) && (
         <div className="companion-command-lifecycle" aria-live="polite">
-          <div>
-            <span>Command lifecycle</span>
-            <strong>{commandLifecycle?.stage?.replace(/_/g, " ") ?? "idle"}</strong>
-            {commandLifecycle?.transcriptPreview && (
-              <small>Heard: "{commandLifecycle.transcriptPreview}"</small>
+          <div className="companion-lifecycle-main">
+            {commandLifecycle?.stage === "complete" ? (
+              <div className="companion-status-line">
+                <span className="status-chip success" style={{ background: "#4a6d3c" }}>Complete</span>
+                {(commandLifecycle.speechStatus === "complete" || speechStatus?.label?.toLowerCase().includes("spoke")) && (
+                  <span className="status-chip info" style={{ background: "#6d7d4c" }}>Spoken</span>
+                )}
+                {result?.actions[0]?.safetyClass === "read_only" && (
+                  <span className="status-chip ghost">Read-only</span>
+                )}
+                {activeSurface && <span className="status-chip ghost">{activeSurface}</span>}
+              </div>
+            ) : (
+              <div className="companion-working-line">
+                <strong style={{ color: "var(--gold-high)", textTransform: "capitalize" }}>
+                  {commandLifecycle?.stage?.replace(/_/g, " ") ?? "Idle"}...
+                </strong>
+                {commandLifecycle?.transcriptPreview && (
+                  <small style={{ color: "var(--text-soft)" }}>Heard: "{commandLifecycle.transcriptPreview}"</small>
+                )}
+              </div>
             )}
           </div>
-          <div className="companion-lifecycle-grid">
-            <span>Route</span>
-            <strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
-            <span>Confidence</span>
-            <strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
-            <span>Speech</span>
-            <strong>{speechStatus?.label ?? commandLifecycle?.speechStatus ?? "Not started"}</strong>
-          </div>
-          {commandLifecycle?.responseText && <p>{commandLifecycle.responseText}</p>}
+
+          <details className="companion-details">
+            <summary>Telemetry & Details</summary>
+            <div className="companion-lifecycle-grid" style={{ marginTop: "8px" }}>
+              <span>Route</span>
+              <strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
+              <span>Confidence</span>
+              <strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
+              <span>Speech</span>
+              <strong>{speechStatus?.label ?? commandLifecycle?.speechStatus ?? (speechStatus?.enabled === false ? "Off" : "Not started")}</strong>
+              {commandLifecycle?.actionId && (
+                <>
+                  <span>Action ID</span>
+                  <strong>{commandLifecycle.actionId}</strong>
+                </>
+              )}
+              {result?.actions && (
+                <>
+                  <span>Actions found</span>
+                  <strong>{result.actions.length}</strong>
+                </>
+              )}
+            </div>
+          </details>
+
+          {commandLifecycle?.responseText && commandLifecycle.stage !== "routing" && (
+            <p className="companion-response-text" style={{ color: "var(--text)", fontSize: "13px", marginTop: "12px" }}>
+              {commandLifecycle.responseText}
+            </p>
+          )}
+
           {(commandLifecycle?.error || speechStatus?.error) && (
             <p className="voice-ptt-error">{commandLifecycle?.error || speechStatus?.error}</p>
+          )}
+
+          {onStopSpeaking && (conversation?.isSpeaking || speechStatus?.label === "Speaking") && (
+            <div style={{ marginTop: "12px" }}>
+              <button
+                type="button"
+                className="btn btn-accent"
+                onClick={onStopSpeaking}
+                style={{ width: "100%", height: "36px", fontWeight: 700 }}
+              >
+                Stop speaking
+              </button>
+            </div>
           )}
         </div>
       )}

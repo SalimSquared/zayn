@@ -840,23 +840,29 @@ export function AppSettingsModal({
         </div>
 
         {/* Spoken Feedback */}
-        <div className="settings-sub-section">
-          <label className="switch-row">
-            <input
-              type="checkbox"
-              checked={vp.spoken_feedback_enabled !== false}
-              onChange={(event) => {
-                setSettings({
-                  ...settings,
-                  voice_presence: {
-                    ...vp,
-                    spoken_feedback_enabled: event.target.checked,
-                  },
-                });
-              }}
-            />
-            <strong>Speak short command results</strong>
-          </label>
+        <div className="voice-readiness-card simple-view" style={{ marginTop: '1rem' }}>
+          <div className="voice-readiness-head">
+            <div>
+              <span className="settings-eyebrow">Audible Feedback</span>
+              <strong>{vp.spoken_feedback_enabled !== false ? "Enabled" : "Off"}</strong>
+            </div>
+            <label className="switch-row compact">
+              <input
+                type="checkbox"
+                checked={vp.spoken_feedback_enabled !== false}
+                onChange={(event) => {
+                  setSettings({
+                    ...settings,
+                    voice_presence: {
+                      ...vp,
+                      spoken_feedback_enabled: event.target.checked,
+                    },
+                  });
+                }}
+              />
+              <span>On / Off</span>
+            </label>
+          </div>
           <p className="settings-help">When on, Zayn speaks short acknowledgements after voice or typed commands. Short responses are sent to your selected speech provider.</p>
         </div>
 
@@ -886,6 +892,14 @@ export function AppSettingsModal({
             disabled={speech.isSpeaking || !latestTtsDiagnostic}
           >
             Speak last result
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${speech.isSpeaking ? 'btn-accent' : ''}`}
+            onClick={() => speech.stopSpeaking({ interrupted: true })}
+            disabled={!speech.isSpeaking}
+          >
+            Stop Speaking
           </button>
           <button
             type="button"

@@ -1253,6 +1253,10 @@ export function useZaynCommandController({
     setCommandLifecycle(null);
   }, []);
 
+  const updateCommandLifecycle = useCallback((patch: Partial<ZaynCommandLifecycle>) => {
+    setCommandLifecycle((current) => current ? { ...current, ...patch } : null);
+  }, []);
+
   const lastAssistantMessage = result?.assistantMessage ?? null;
 
   return useMemo(() => ({
@@ -1266,6 +1270,7 @@ export function useZaynCommandController({
     confirmAction: executeAction,
     cancelAction,
     clearResults,
+    updateCommandLifecycle,
     recentActionPlans,
     recentActionResults,
   }), [
@@ -1278,6 +1283,7 @@ export function useZaynCommandController({
     executeAction,
     cancelAction,
     clearResults,
+    updateCommandLifecycle,
     recentActionPlans,
     recentActionResults,
   ]);
