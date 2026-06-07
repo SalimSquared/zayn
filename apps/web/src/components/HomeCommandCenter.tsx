@@ -112,6 +112,11 @@ export function HomeCommandCenter({
   const [micPermissionStatus, setMicPermissionStatus] = useState<"unknown" | "granted" | "denied" | "unavailable">("unknown");
   const [voiceSetupMessage, setVoiceSetupMessage] = useState<string | null>(null);
   const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<"off" | "ready" | "speaking" | "error">("off");
+  const [pttLifecycleStatus, setPttLifecycleStatus] = useState<{
+    stage: string;
+    message: string;
+    transcriptPreview?: string;
+  } | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const speech = useVoicePresenceSpeech({
     onSpeechStart: () => setSpeechFeedbackStatus("speaking"),
@@ -257,6 +262,21 @@ export function HomeCommandCenter({
     }
   }
 
+  async function setupVoice() {
+    setVoiceSetupMessage("Checking microphone, transcription, speech output, and wake readiness...");
+    await requestMicPermission();
+    await loadHomeContext();
+  }
+
+  async function testTranscriptionReadiness() {
+    await loadHomeContext();
+    setVoiceSetupMessage(
+      transcriptionReady
+        ? "Transcription is ready. Press Talk to capture audio when you choose."
+        : transcriptionLabel,
+    );
+  }
+
   async function testSpeechOutput() {
     if (!spokenFeedbackOn) {
       setVoiceSetupMessage("Spoken feedback is off in Voice settings.");
@@ -396,11 +416,20 @@ export function HomeCommandCenter({
             </p>
             {voiceSetupMessage && <small>{voiceSetupMessage}</small>}
             <div className="home-voice-setup-actions">
+              <button type="button" onClick={setupVoice}>
+                Set up voice
+              </button>
               <button type="button" onClick={requestMicPermission}>
                 Test mic permission
               </button>
+              <button type="button" onClick={testTranscriptionReadiness}>
+                Test transcription
+              </button>
               <button type="button" onClick={testSpeechOutput}>
                 Test speech output
+              </button>
+              <button type="button" onClick={() => onOpenSettings("voice")}>
+                Open Voice Settings
               </button>
               <button type="button" onClick={resetVoiceState}>
                 Reset voice state
@@ -433,12 +462,16 @@ export function HomeCommandCenter({
               })}
               onTranscriptSubmit={submitAsk}
               onOpenVoiceSettings={() => onOpenSettings("voice")}
+              onLifecycleStatus={setPttLifecycleStatus}
             />
             <div className="home-command-lifecycle" role="status" aria-live="polite">
               <span>Command lifecycle</span>
-              <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? "idle"}</strong>
-              {commandController.commandLifecycle?.transcriptPreview && (
-                <small>Heard: "{commandController.commandLifecycle.transcriptPreview}"</small>
+              <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? pttLifecycleStatus?.stage?.replace(/_/g, " ") ?? "idle"}</strong>
+              {(commandController.commandLifecycle?.transcriptPreview || pttLifecycleStatus?.transcriptPreview) && (
+                <small>Heard: "{commandController.commandLifecycle?.transcriptPreview ?? pttLifecycleStatus?.transcriptPreview}"</small>
+              )}
+              {!commandController.commandLifecycle && pttLifecycleStatus?.message && (
+                <small>{pttLifecycleStatus.message}</small>
               )}
               {commandController.commandLifecycle?.routeLabel && (
                 <small>Route: {commandController.commandLifecycle.routeLabel} · {commandController.commandLifecycle.confidence ?? "unknown"} confidence</small>

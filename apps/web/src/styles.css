@@ -1110,10 +1110,12 @@ p {
   white-space: nowrap;
 }
 .home-voice-setup-card,
+.voice-readiness-card,
 .home-voice-command-row {
   width: min(820px, 100%);
 }
-.home-voice-setup-card {
+.home-voice-setup-card,
+.voice-readiness-card {
   display: grid;
   gap: 12px;
   padding: 14px;
@@ -1121,13 +1123,15 @@ p {
   border-radius: 14px;
   background: rgba(12, 20, 18, 0.46);
 }
-.home-voice-setup-head {
+.home-voice-setup-head,
+.voice-readiness-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
 }
-.home-voice-setup-head > div {
+.home-voice-setup-head > div,
+.voice-readiness-head > div {
   display: grid;
   gap: 3px;
 }
@@ -1166,6 +1170,8 @@ p {
 }
 .home-voice-setup-card p,
 .home-voice-setup-card small,
+.voice-readiness-card p,
+.voice-readiness-card small,
 .home-command-lifecycle small {
   color: var(--text-soft);
   font-size: 12px;
@@ -3659,13 +3665,70 @@ p {
 .companion-response {
   min-width: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow: visible;
   display: grid;
   gap: 6px;
   padding: 10px 11px;
   border: 1px solid rgba(184, 145, 85, 0.2);
   border-radius: 12px;
   background: rgba(184, 145, 85, 0.07);
+}
+
+.companion-command-lifecycle {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(233, 226, 212, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.companion-command-lifecycle > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.companion-command-lifecycle span,
+.settings-eyebrow {
+  color: var(--gold);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.companion-command-lifecycle strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.companion-command-lifecycle small {
+  color: var(--text-faint);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.companion-lifecycle-grid,
+.voice-readiness-grid {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: baseline;
+}
+
+.companion-lifecycle-grid span,
+.voice-readiness-grid span {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.companion-lifecycle-grid strong,
+.voice-readiness-grid strong {
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .companion-helper-line {

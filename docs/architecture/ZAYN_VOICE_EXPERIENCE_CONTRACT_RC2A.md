@@ -18,9 +18,10 @@ Required readiness states:
 - Hey Zayn wake: off, setup required with reason, or ready.
 
 Microphone permission is requested only after an explicit user action such as
-Test mic permission or pressing Talk. Zayn must explain that audio is captured
-only when the user presses Talk or enables wake listening. No Calendar, Gmail,
-browser, filesystem, or unrelated permissions are requested in this phase.
+Set up voice, Test mic permission, or pressing Talk. Zayn must explain that
+audio is captured only when the user presses Talk or enables wake listening. No
+Calendar, Gmail, browser, filesystem, or unrelated permissions are requested in
+this phase.
 
 Push-to-talk readiness requires a configured transcription provider and browser
 microphone access. Speech output readiness requires the configured TTS provider
@@ -28,6 +29,10 @@ to be available. Hey Zayn readiness additionally requires in-app wake enabled,
 a ready provider, an available microphone, and required wake models or
 credentials. If a prototype/custom phrase is active, the UI must label it
 honestly.
+
+Home and Settings must expose the same voice facts: spoken feedback on/off,
+provider readiness, last speech error/status, wake provider, mic permission,
+wake model state, wake worker state, selected mic, and setup reason.
 
 ## Ask Zayn Push-To-Talk Lifecycle
 
@@ -50,6 +55,8 @@ For every turn:
 - Transcribing shows provider/status and Cancel.
 - Transcript preview shows editable text and does not route until Send.
 - Sending/routing/responding are visible in the command lifecycle card.
+- Home and Companion use the same lifecycle language so push-to-talk, wake, and
+  typed commands do not feel like separate systems.
 - Speaking is visible in the spoken feedback status.
 - Complete or error must clear processing locks.
 - Reset voice state must stop speech and clear stale visible command state.

@@ -75,6 +75,11 @@ export function CompanionShell({
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
   const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
+  const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<{ label: string; error?: string | null }>({
+    label: "Not started",
+    error: null,
+  });
+  const [pttStatusMessage, setPttStatusMessage] = useState<string | null>(null);
   const [handsFreeReview, setHandsFreeReview] = useState<{ enabled: boolean; countdownMs: number; reason: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -222,7 +227,16 @@ export function CompanionShell({
 
   const handleActionResult = useCallback((action: ZaynCommandAction) => {
     if (settings?.voice_presence?.spoken_progress_enabled) {
-      wakePresence.speakActionResult(action).catch(console.error);
+      setSpeechFeedbackStatus({ label: "Speaking", error: null });
+      wakePresence.speakActionResult(action)
+        .then((phrase) => {
+          setSpeechFeedbackStatus({ label: phrase ? `Spoke: ${phrase}` : "No spoken summary for this result.", error: null });
+        })
+        .catch((error) => {
+          setSpeechFeedbackStatus({ label: "Speech error", error: error instanceof Error ? error.message : String(error) });
+        });
+    } else {
+      setSpeechFeedbackStatus({ label: "Spoken feedback off", error: null });
     }
     
     // Study mode integration
@@ -561,15 +575,24 @@ export function CompanionShell({
           contextSnapshot={contextSnapshot}
           command={command}
           result={commandController.result}
+          commandLifecycle={commandController.commandLifecycle}
+          speechStatus={{
+            enabled: settings?.voice_presence?.spoken_progress_enabled === true,
+            label: settings?.voice_presence?.spoken_progress_enabled === true
+              ? speechFeedbackStatus.label
+              : "Spoken feedback off",
+            error: speechFeedbackStatus.error,
+          }}
           helperCopy={helperCopy()}
           wakeTranscript={wakeTranscript}
-          wakeStatus={wakeStatusMessage}
+          wakeStatus={wakeStatusMessage ?? pttStatusMessage}
           voiceEvents={wakePresence.events.events}
           handsFreeReview={handsFreeReview}
           inputRef={inputRef}
           onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
           onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
+          onVoiceLifecycleStatus={(status) => setPttStatusMessage(status.message)}
           onWakeTranscriptSend={handleWakeTranscriptSend}
           onWakeTranscriptCancel={handleWakeTranscriptCancel}
           onWakeTranscriptRequireReview={handleWakeTranscriptRequireReview}

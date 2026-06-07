@@ -41,8 +41,23 @@ recovery controls.
   - transcription readiness
   - speech output readiness
   - Hey Zayn readiness and setup reason
-  - Test mic permission, Test speech output, Reset voice state
+  - Set up voice, Test mic permission, Test transcription, Test speech output,
+    Open Voice Settings, Reset voice state
 - Added Home push-to-talk control and command lifecycle card.
+- Added Companion command lifecycle and spoken feedback status card so
+  push-to-talk and wake/follow-up paths show the same progress vocabulary.
+- Added Settings spoken feedback readiness controls:
+  - On/off toggle for short command speech
+  - provider readiness
+  - last speech status/error
+  - Test speech output
+  - Speak last result
+  - Stop Speaking
+  - Reset Voice State
+- Added Settings Hey Zayn readiness summary with provider, mic permission,
+  wake model, worker state, selected mic, and setup reason.
+- Kept push-to-talk transcript visible long enough after Send to show that the
+  command is routing through Ask Zayn.
 - Expanded Home result layout so cards are visible, scroll naturally with Home,
   and include Clear/Reset controls.
 - Added "User said" to the route summary.
@@ -56,13 +71,13 @@ recovery controls.
 
 | Class | Expected RC-2A behavior | Status |
 | --- | --- | --- |
-| Open Reader / Show tasks / Open settings | Visible result, local action, spoken ack if enabled | Source verified |
+| Open Reader / Show tasks / Open settings | Visible result, local action, spoken ack if enabled | Source/test covered |
 | Generic small-talk | Deterministic local response, no external chat required | Source/test covered |
 | What can you do? | Local capabilities only, no fake external claims | Source/test covered |
 | Read my email / browser / calendar | Future/unavailable, no external access | Source/test covered |
 | Morning briefing | Local briefing card, no external access | Existing VA tests |
 | Save to Obsidian | Preview/confirmation gate, no silent write | Existing safety tests |
-| Speech failure | Result renders and speech error is non-blocking | Source verified |
+| Speech failure | Result renders and speech error is non-blocking | Source/test covered |
 
 ## Manual Retest Checklist
 

@@ -52,15 +52,42 @@ class TestVoiceExperienceContractRC2A(unittest.TestCase):
         source = read("apps/web/src/components/HomeCommandCenter.tsx")
 
         self.assertIn("Voice readiness", source)
+        self.assertIn("Set up voice", source)
         self.assertIn("Test mic permission", source)
+        self.assertIn("Test transcription", source)
+        self.assertIn("Open Voice Settings", source)
         self.assertIn("Command lifecycle", source)
         self.assertIn("Reset voice state", source)
+
+    def test_companion_voice_lifecycle_is_visible(self):
+        panel = read("apps/web/src/components/CompanionPanel.tsx")
+        shell = read("apps/web/src/components/CompanionShell.tsx")
+
+        self.assertIn("commandLifecycle", panel)
+        self.assertIn("Speech", panel)
+        self.assertIn("onVoiceLifecycleStatus", panel)
+        self.assertIn("speechFeedbackStatus", shell)
+
+    def test_settings_spoken_feedback_and_wake_readiness_are_visible(self):
+        source = read("apps/web/src/components/AppSettingsModal.tsx")
+
+        self.assertIn("Spoken feedback", source)
+        self.assertIn("Speak last result", source)
+        self.assertIn("Stop Speaking", source)
+        self.assertIn("Reset Voice State", source)
+        self.assertIn("Hey Zayn readiness", source)
+        self.assertIn("Wake model", source)
+        self.assertIn("Wake worker", source)
 
     def test_spoken_feedback_uses_diagnostics_tts_path(self):
         source = read("apps/web/src/voice/useVoicePresenceSpeech.ts")
 
         self.assertIn("runTtsBenchmark", source)
         self.assertIn("Opening Reader.", source)
+        self.assertIn("Showing tasks.", source)
+        self.assertIn("Opening settings.", source)
+        self.assertIn("Going to sleep.", source)
+        self.assertIn("I prepared a preview. I need your confirmation before saving.", source)
         self.assertIn("That integration is not connected yet.", source)
 
 

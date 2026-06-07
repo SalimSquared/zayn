@@ -200,7 +200,7 @@ export function useWakeWordPresence(
     setState("result_speaking");
     events.appendEvent("voice.result.speaking.started", "Answering...");
     
-    await speech.speakActionResultSummary(action);
+    return await speech.speakActionResultSummary(action);
   }, [events, speech]);
 
   const endConversation = useCallback((reason: "user_said_stop" | "user_said_sleep" | "timeout" | "error") => {

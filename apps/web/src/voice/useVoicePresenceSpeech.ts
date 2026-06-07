@@ -128,9 +128,9 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
       } else if (action.id === "nav.notes") {
         phrase = "Opening your Notes and Note Previews.";
       } else if (action.id === "nav.tasks") {
-        phrase = "Opening your local Tasks.";
+        phrase = "Showing tasks.";
       } else if (action.id.startsWith("nav.") || action.id.startsWith("settings.")) {
-        phrase = "Done.";
+        phrase = action.id.startsWith("settings.") ? "Opening settings." : "Done.";
       } else if (action.id === "reader.pause") {
         phrase = "Paused.";
       } else if (action.id === "reader.resume") {
@@ -144,7 +144,7 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
       } else if (action.id === "voice.resume_wake") {
         phrase = "Wake detection resumed.";
       } else if (action.id === "voice.sleep") {
-        phrase = "I'm going to sleep. Goodnight.";
+        phrase = "Going to sleep.";
       } else if (action.id === "voice.show_diagnostics") {
         phrase = "Showing your voice diagnostics.";
       } else if (action.id === "companion.open") {
@@ -158,11 +158,11 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
       } else if (action.id === "companion.clear_conversation" || action.id === "companion.new_conversation") {
         phrase = "Conversation cleared.";
       } else if (action.id === "notes.create_preview" || action.id === "obsidian.create_note_preview") {
-        phrase = "I prepared a note preview for you.";
+        phrase = "I prepared a preview. I need your confirmation before saving.";
       } else if (action.id === "obsidian.append_working_memory_preview") {
         phrase = "I've added that to your working memory preview.";
       } else if (action.id === "task.create_proposal") {
-        phrase = "I drafted a task. Let me know if you want to save it.";
+        phrase = "I prepared a task preview. I need your confirmation before saving.";
       } else if (action.id === "study.quiz_me") {
         phrase = "Starting your quiz. I'll ask one question at a time.";
       } else if (action.id === "study.give_hint") {

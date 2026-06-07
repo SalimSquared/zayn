@@ -61,6 +61,7 @@ import {
 import { messageOf } from "../format";
 import { useAudioInputDevices } from "../voice/useAudioInputDevices";
 import { getVoiceSetupStatus } from "../voice/voiceSetupStatus";
+import { useVoicePresenceSpeech } from "../voice/useVoicePresenceSpeech";
 import type { WakeStatusResponse, WakeAudioDevice } from "../types";
 import type { BackgroundWakeDiagnostics } from "../voice/voicePresenceTypes";
 
@@ -238,6 +239,7 @@ export function AppSettingsModal({
   const [personalContextMessage, setPersonalContextMessage] =
     useState<string | null>(null);
   const [ttsStatusMessage, setTtsStatusMessage] = useState<string | null>(null);
+  const [speechPlaybackStatus, setSpeechPlaybackStatus] = useState<string | null>(null);
   const [isRefreshingTtsStatus, setIsRefreshingTtsStatus] = useState(false);
   const [isBenchmarking, setIsBenchmarking] = useState(false);
   const [benchmarkDiagnostic, setBenchmarkDiagnostic] =
@@ -247,6 +249,12 @@ export function AppSettingsModal({
   const [owwDevices, setOwwDevices] = useState<WakeAudioDevice[]>([]);
 
   const { devices, permissionState, requestMicPermission, refreshDevices } = useAudioInputDevices();
+  const speech = useVoicePresenceSpeech({
+    onSpeechStart: () => setSpeechPlaybackStatus("Speaking test audio..."),
+    onSpeechEnd: () => setSpeechPlaybackStatus("Speech playback completed."),
+    onSpeechInterrupted: () => setSpeechPlaybackStatus("Speech playback stopped."),
+    onError: (error) => setSpeechPlaybackStatus(`Speech playback error: ${error.message}`),
+  });
 
   const setupStatus = getVoiceSetupStatus(settings, wakeStatus);
 
@@ -294,6 +302,7 @@ export function AppSettingsModal({
       setLearningProfileMessage(null);
       setPersonalContextMessage(null);
       setTtsStatusMessage(null);
+      setSpeechPlaybackStatus(null);
       setBenchmarkDiagnostic(null);
       setCopyMessage(null);
       setError(null);
@@ -1039,6 +1048,101 @@ export function AppSettingsModal({
                 </button>
               </div>
 
+              <div className="voice-readiness-card">
+                <div className="voice-readiness-head">
+                  <div>
+                    <span className="settings-eyebrow">Spoken feedback</span>
+                    <strong>
+                      {settings.voice_presence?.spoken_progress_enabled === false
+                        ? "Off"
+                        : ttsProvider === "none"
+                          ? "Provider disabled"
+                          : (ttsProvider === "azure_speech" && !azureConfigured)
+                            ? "Provider not configured"
+                            : speech.isSpeaking
+                              ? "Speaking"
+                              : "Ready if browser playback is allowed"}
+                    </strong>
+                  </div>
+                  <label className="switch-row compact">
+                    <input
+                      type="checkbox"
+                      checked={settings.voice_presence?.spoken_progress_enabled !== false}
+                      onChange={(event) => {
+                        const vp = settings.voice_presence || {} as NonNullable<LocalSettings["voice_presence"]>;
+                        setSettings({
+                          ...settings,
+                          voice_presence: {
+                            ...vp,
+                            spoken_progress_enabled: event.target.checked,
+                          },
+                        });
+                      }}
+                    />
+                    <span>Speak short command results</span>
+                  </label>
+                </div>
+                <div className="voice-readiness-grid">
+                  <span>Provider</span>
+                  <strong>{ttsStatus?.provider_label || ttsProvider}</strong>
+                  <span>Configured</span>
+                  <strong>
+                    {ttsProvider === "none"
+                      ? "Disabled"
+                      : ttsProvider === "azure_speech"
+                        ? (azureConfigured ? "Yes" : "Missing Azure key/region")
+                        : "Yes"}
+                  </strong>
+                  <span>Last status</span>
+                  <strong>{speechPlaybackStatus || ttsStatusMessage || testTtsResult || "No speech test yet"}</strong>
+                </div>
+                <p className="settings-help">
+                  Real commands use this same short-speech path. If spoken feedback is off or the provider is unavailable, Zayn should say so visibly instead of failing silently.
+                </p>
+                <div className="test-line">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => speech.speakText("Zayn speech output is ready.")}
+                    disabled={
+                      speech.isSpeaking ||
+                      ttsProvider === "none" ||
+                      (ttsProvider === "azure_speech" && !azureConfigured)
+                    }
+                  >
+                    Test speech output
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => speech.speakText("Last speech diagnostic is available.")}
+                    disabled={speech.isSpeaking || !latestTtsDiagnostic}
+                  >
+                    Speak last result
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => speech.stopSpeaking({ interrupted: true })}
+                    disabled={!speech.isSpeaking}
+                  >
+                    Stop Speaking
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      speech.stopSpeaking({ interrupted: true });
+                      setTestTtsResult(null);
+                      setTtsStatusMessage(null);
+                      setSpeechPlaybackStatus("Voice state reset. Pending writes and confirmations were not changed.");
+                    }}
+                  >
+                    Reset Voice State
+                  </button>
+                </div>
+              </div>
+
               <details className="diagnostics-section">
                 <summary className="diagnostics-summary">
                   Advanced Speech Diagnostics (TTS)
@@ -1077,6 +1181,59 @@ export function AppSettingsModal({
               <p className="settings-help">
                 Configure Zayn's in-app voice presence. Push-to-talk and in-app wake can start a command; Conversation Mode controls whether Zayn stays with you for follow-ups.
               </p>
+
+              <div className="voice-readiness-card">
+                <div className="voice-readiness-head">
+                  <div>
+                    <span className="settings-eyebrow">Hey Zayn readiness</span>
+                    <strong>
+                      {settings.voice_presence?.mode !== "in_app_wake" && !settings.voice_presence?.global_wake?.enabled
+                        ? "Wake word off"
+                        : setupStatus.isReady
+                          ? (wakeStatus?.openwakeword?.model_label
+                            ? `Wake phrase ready: ${wakeStatus.openwakeword.model_label}`
+                            : "Hey Zayn ready")
+                          : "Hey Zayn setup required"}
+                    </strong>
+                  </div>
+                  <button type="button" className="btn btn-sm" onClick={handleRefreshWakeStatus}>
+                    Refresh wake status
+                  </button>
+                </div>
+                <div className="voice-readiness-grid">
+                  <span>Provider</span>
+                  <strong>{settings.voice_presence?.wake_provider || "manual_test"}</strong>
+                  <span>Mic permission</span>
+                  <strong>{permissionState}</strong>
+                  <span>Wake model</span>
+                  <strong>
+                    {wakeStatus?.openwakeword?.model_configured
+                      ? wakeStatus.openwakeword.model_label || "Installed"
+                      : settings.voice_presence?.wake_provider === "openwakeword_local"
+                        ? "Missing"
+                        : "Not required for manual test"}
+                  </strong>
+                  <span>Wake worker</span>
+                  <strong>
+                    {wakeStatus?.openwakeword?.listening
+                      ? "Listening locally"
+                      : wakeStatus?.openwakeword?.ready
+                        ? "Ready, not listening"
+                        : wakeStatus?.openwakeword?.message || "Not running"}
+                  </strong>
+                  <span>Selected mic</span>
+                  <strong>
+                    {settings.voice_presence?.preferred_input_device_label ||
+                      settings.voice_presence?.openwakeword?.selected_input_device_label ||
+                      "Default or unknown"}
+                  </strong>
+                </div>
+                {!setupStatus.isReady && (
+                  <p className="settings-help">
+                    Setup reason: {setupStatus.steps.find((step) => step.status === "missing" || step.status === "error")?.detail || "Wake is off, incomplete, or using manual test only."}
+                  </p>
+                )}
+              </div>
               
               <div className="settings-grid">
                 <label className="settings-field">

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction } from "../assistant/actionTypes";
+import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction, ZaynCommandLifecycle } from "../assistant/actionTypes";
 import type { ActionPlan } from "../assistant/actionPlanTypes";
 import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { VoiceActionEvent } from "../voice/voicePresenceTypes";
@@ -17,6 +17,12 @@ interface CompanionPanelProps {
   contextSnapshot: ContextSnapshot;
   command: string;
   result: AskZaynRouteResult | null;
+  commandLifecycle?: ZaynCommandLifecycle | null;
+  speechStatus?: {
+    enabled: boolean;
+    label: string;
+    error?: string | null;
+  };
   helperCopy: string;
   wakeTranscript?: VoiceTranscript | null;
   wakeStatus?: string | null;
@@ -51,6 +57,11 @@ interface CompanionPanelProps {
   onCommandChange: (value: string) => void;
   onCommandSubmit: (command?: string) => void;
   onVoiceCommandSubmit: (command: string) => void;
+  onVoiceLifecycleStatus?: (status: {
+    stage: "idle" | "requesting_mic_permission" | "listening" | "transcribing" | "transcript_preview" | "sending" | "routing" | "complete" | "error";
+    message: string;
+    transcriptPreview?: string;
+  }) => void;
   onWakeTranscriptSend: (command: string) => void;
   onWakeTranscriptCancel: () => void;
   onWakeTranscriptRequireReview?: () => void;
@@ -71,6 +82,8 @@ export function CompanionPanel({
   contextSnapshot,
   command,
   result,
+  commandLifecycle,
+  speechStatus,
   helperCopy,
   wakeTranscript,
   wakeStatus,
@@ -81,6 +94,7 @@ export function CompanionPanel({
   onCommandChange,
   onCommandSubmit,
   onVoiceCommandSubmit,
+  onVoiceLifecycleStatus,
   onWakeTranscriptSend,
   onWakeTranscriptCancel,
   onWakeTranscriptRequireReview,
@@ -119,6 +133,30 @@ export function CompanionPanel({
       {wakeStatus && (
         <div className="companion-wake-status-card">
           <p>{wakeStatus}</p>
+        </div>
+      )}
+
+      {(commandLifecycle || speechStatus) && (
+        <div className="companion-command-lifecycle" aria-live="polite">
+          <div>
+            <span>Command lifecycle</span>
+            <strong>{commandLifecycle?.stage?.replace(/_/g, " ") ?? "idle"}</strong>
+            {commandLifecycle?.transcriptPreview && (
+              <small>Heard: "{commandLifecycle.transcriptPreview}"</small>
+            )}
+          </div>
+          <div className="companion-lifecycle-grid">
+            <span>Route</span>
+            <strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
+            <span>Confidence</span>
+            <strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
+            <span>Speech</span>
+            <strong>{speechStatus?.label ?? commandLifecycle?.speechStatus ?? "Not started"}</strong>
+          </div>
+          {commandLifecycle?.responseText && <p>{commandLifecycle.responseText}</p>}
+          {(commandLifecycle?.error || speechStatus?.error) && (
+            <p className="voice-ptt-error">{commandLifecycle?.error || speechStatus?.error}</p>
+          )}
         </div>
       )}
 
@@ -345,6 +383,7 @@ export function CompanionPanel({
           contextSnapshot={contextSnapshot}
           onTranscriptSubmit={onVoiceCommandSubmit}
           onOpenVoiceSettings={onOpenVoiceSettings}
+          onLifecycleStatus={onVoiceLifecycleStatus}
         />
       </div>
 

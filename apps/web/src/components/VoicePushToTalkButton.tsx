@@ -13,6 +13,11 @@ interface VoicePushToTalkButtonProps {
   contextSnapshot: ContextSnapshot;
   onTranscriptSubmit: (transcript: string) => void;
   onOpenVoiceSettings?: () => void;
+  onLifecycleStatus?: (status: {
+    stage: "idle" | "requesting_mic_permission" | "listening" | "transcribing" | "transcript_preview" | "sending" | "routing" | "complete" | "error";
+    message: string;
+    transcriptPreview?: string;
+  }) => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -47,6 +52,7 @@ export function VoicePushToTalkButton({
   contextSnapshot,
   onTranscriptSubmit,
   onOpenVoiceSettings,
+  onLifecycleStatus,
 }: VoicePushToTalkButtonProps) {
   const [preferredDeviceId, setPreferredDeviceId] = useState<string | undefined>(undefined);
 
@@ -229,6 +235,7 @@ export function VoicePushToTalkButton({
     setTranscript(null);
     setEditedText("");
     setStatusMessage(null);
+    onLifecycleStatus?.({ stage: "listening", message: "Listening..." });
     void startRecording();
   }
 
@@ -248,13 +255,23 @@ export function VoicePushToTalkButton({
     }
     setTranscript((current) => current ? { ...current, editedText: clean, status: "submitted" } : current);
     setState("submitting");
+    onLifecycleStatus?.({
+      stage: "sending",
+      message: "Transcript sent. Routing through Ask Zayn...",
+      transcriptPreview: clean.slice(0, 180),
+    });
     onTranscriptSubmit(clean);
-    setStatusMessage("Sent as a normal Ask Zayn command.");
+    setStatusMessage("Sent. Routing through Ask Zayn...");
     window.setTimeout(() => {
       setTranscript(null);
       setEditedText("");
       reset();
-    }, 350);
+      onLifecycleStatus?.({
+        stage: "routing",
+        message: "Ask Zayn is routing this command. Check the result card below.",
+        transcriptPreview: clean.slice(0, 180),
+      });
+    }, 1200);
   }
 
   const isRecording = state === "recording";
@@ -277,7 +294,7 @@ export function VoicePushToTalkButton({
       </div>
 
       {isExpanded && <p className="voice-ptt-help">
-        Zayn shows the transcript before it acts.
+        Zayn shows the transcript before it acts. After Send, the lifecycle/result card stays visible below.
       </p>}
 
       {!hasTranscript && (
