@@ -226,18 +226,26 @@ export function CompanionShell({
   }, [wakePresence.events, wakePresence.speech]);
 
   const handleActionResult = useCallback((action: ZaynCommandAction) => {
+    const providerLabel = settings?.tts.provider === "cartesia" ? "Cartesia" : settings?.tts.provider === "azure_speech" ? "Azure" : "";
+    
     if (wakePresence.speech.isEnabled) {
       setSpeechFeedbackStatus({ label: "Speaking", error: null });
-      commandController.updateCommandLifecycle({ speechStatus: "speaking" });
+      commandController.updateCommandLifecycle({ 
+        speechStatus: "speaking",
+        speechProvider: providerLabel 
+      });
     } else {
       setSpeechFeedbackStatus({ label: "Spoken feedback off", error: null });
-      commandController.updateCommandLifecycle({ speechStatus: "off" });
+      commandController.updateCommandLifecycle({ 
+        speechStatus: "off",
+        speechProvider: providerLabel
+      });
     }
 
     wakePresence.speakActionResult(action)
       .then((phrase) => {
         if (phrase) {
-          setSpeechFeedbackStatus({ label: `Spoke: ${phrase}`, error: null });
+          setSpeechFeedbackStatus({ label: `Spoke: ${phrase}${providerLabel ? ` (${providerLabel})` : ""}`, error: null });
           commandController.updateCommandLifecycle({ speechStatus: "complete" });
         } else if (wakePresence.speech.isEnabled && wakePresence.speech.isProviderReady) {
           setSpeechFeedbackStatus({ label: "No spoken summary for this result.", error: null });

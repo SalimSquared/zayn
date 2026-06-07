@@ -296,6 +296,7 @@ export interface ZaynCommandLifecycle {
   responseText?: string | null;
   speakText?: string | null;
   speechStatus?: "off" | "queued" | "speaking" | "complete" | "error" | null;
+  speechProvider?: string | null;
   error?: string | null;
   startedAt: string;
   completedAt?: string | null;

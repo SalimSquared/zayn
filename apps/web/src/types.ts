@@ -183,6 +183,8 @@ export interface TtsDiagnosticEntry {
   segment_id: string | null;
   cached: boolean;
   duration_ms: number | null;
+  provider_requested?: string;
+  provider_used?: string;
   timings: SegmentTtsTimings;
 }
 
@@ -232,7 +234,7 @@ export interface TtsStatusResponse {
 export interface TtsBenchmarkRequest {
   text: string;
   language: "en" | "ar";
-  provider?: "azure_speech" | "cartesia" | "chatterbox";
+  provider?: "azure_speech" | "cartesia" | "chatterbox" | "none";
   voice?: string;
   voice_profile: "zayn";
 }
@@ -241,6 +243,8 @@ export interface TtsBenchmarkResponse {
   status: string;
   voice_profile: string;
   tts_provider?: string;
+  provider_requested?: string;
+  provider_used?: string;
   voice?: string;
   language: string;
   cached: boolean;

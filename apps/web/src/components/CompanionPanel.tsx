@@ -170,7 +170,10 @@ export function CompanionPanel({
               <span>Confidence</span>
               <strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
               <span>Speech</span>
-              <strong>{speechStatus?.label ?? commandLifecycle?.speechStatus ?? (speechStatus?.enabled === false ? "Off" : "Not started")}</strong>
+              <strong>
+                {speechStatus?.label ?? commandLifecycle?.speechStatus ?? (speechStatus?.enabled === false ? "Off" : "Not started")}
+                {commandLifecycle?.speechProvider && ` (${commandLifecycle.speechProvider})`}
+              </strong>
               {commandLifecycle?.actionId && (
                 <>
                   <span>Action ID</span>

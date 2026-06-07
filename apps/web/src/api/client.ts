@@ -964,7 +964,6 @@ export function runTtsBenchmark(
     body: JSON.stringify({
     text: "Zayn voice check.",
       language: "en",
-      provider: "azure_speech",
       voice_profile: "zayn",
       ...payload,
     }),

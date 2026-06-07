@@ -70,7 +70,10 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
 
     try {
       // Use benchmark route for arbitrary short phrases
-      const res = await runTtsBenchmark({ text });
+      const res = await runTtsBenchmark({ 
+        text,
+        provider: settings?.tts.provider
+      });
       
       if (res.status === "ok" && res.audio_url) {
         const audio = new Audio(res.audio_url);

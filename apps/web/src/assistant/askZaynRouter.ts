@@ -752,7 +752,7 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         status: "needs_confirmation",
         confirmationRequired: true,
         canExecute: true,
-        voiceProvider: "Microsoft TTS",
+        voiceProvider: null,
         disabledReason: null,
         payload: { previewOnly: true },
       }),

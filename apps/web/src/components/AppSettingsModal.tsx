@@ -1794,7 +1794,7 @@ export function AppSettingsModal({
 
             {visibleDiagnostic && (
                <div className="field-hint" style={{ marginTop: "1rem" }}>
-                  Latest TTS: <strong>{visibleDiagnostic.timings.provider}</strong> in {ms(visibleDiagnostic.timings.total_ms)}
+                  Latest TTS: <strong>{visibleDiagnostic.provider_used || visibleDiagnostic.timings.provider}</strong> in {ms(visibleDiagnostic.timings.total_ms)}
                   <button type="button" className="btn btn-xs btn-ghost" style={{ marginLeft: "8px" }} onClick={() => handleCopyDiagnostics(visibleDiagnostic)}>Copy Info</button>
                   {copyMessage && <span style={{ marginLeft: "4px" }}>{copyMessage}</span>}
                </div>

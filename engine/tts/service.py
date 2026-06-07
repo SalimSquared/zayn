@@ -118,6 +118,8 @@ def generate_segment_audio(
 ) -> dict[str, Any]:
     settings = get_settings()
     provider = selected_provider(settings)
+    if provider == "none":
+        raise TTSGenerationError("Speech output is disabled in Settings.")
     if provider == "chatterbox":
         return generate_chatterbox_segment_audio(document_id, segment_id, text)
     if provider == "cartesia":
@@ -127,12 +129,14 @@ def generate_segment_audio(
             text=text,
             settings=settings,
         )
-    return azure_speech_service.generate_segment_audio(
-        document_id=document_id,
-        segment_id=segment_id,
-        text=text,
-        settings=settings,
-    )
+    if provider == "azure_speech":
+        return azure_speech_service.generate_segment_audio(
+            document_id=document_id,
+            segment_id=segment_id,
+            text=text,
+            settings=settings,
+        )
+    raise TTSGenerationError(f"Unsupported TTS provider: {provider}")
 
 
 def generate_benchmark_audio(
@@ -175,39 +179,43 @@ def generate_message_audio(
 ) -> dict[str, Any]:
     settings = get_settings()
     provider = selected_provider(settings)
+    if provider == "none":
+        raise TTSGenerationError("Speech output is disabled in Settings.")
     if provider == "chatterbox":
         # The local experimental provider only has a generic short-text path.
         # Azure Ollie remains the intended/default voice for assistant replies.
         return generate_chatterbox_benchmark_audio(text, None)
     
-    if provider == "cartesia":
-        return cartesia_service.generate_message_audio(
-            conversation_id=conversation_id,
-            message_id=message_id,
-            text=text,
-            settings=settings,
-        )
-
+    # 1. Split text into manageable chunks
     chunks = _split_tts_chunks(text)
-    if len(chunks) == 1:
-        return azure_speech_service.generate_message_audio(
-            conversation_id=conversation_id,
-            message_id=message_id,
-            text=text,
-            settings=settings,
-        )
-
-    # Generate each chunk individually (each gets its own cache entry).
+    
+    # 2. Generate audio for each chunk
     results: list[dict[str, Any]] = []
     for i, chunk in enumerate(chunks):
-        chunk_message_id = f"{message_id}__chunk{i}"
-        results.append(azure_speech_service.generate_message_audio(
-            conversation_id=conversation_id,
-            message_id=chunk_message_id,
-            text=chunk,
-            settings=settings,
-        ))
+        chunk_message_id = f"{message_id}__chunk{i}" if len(chunks) > 1 else message_id
+        
+        if provider == "cartesia":
+            results.append(cartesia_service.generate_message_audio(
+                conversation_id=conversation_id,
+                message_id=chunk_message_id,
+                text=chunk,
+                settings=settings,
+            ))
+        elif provider == "azure_speech":
+            results.append(azure_speech_service.generate_message_audio(
+                conversation_id=conversation_id,
+                message_id=chunk_message_id,
+                text=chunk,
+                settings=settings,
+            ))
+        else:
+            raise TTSGenerationError(f"Provider {provider} is not supported for message audio.")
 
+    # 3. If only one chunk, return it directly
+    if len(results) == 1:
+        return results[0]
+
+    # 4. Merge multiple chunks into a single WAV file
     # Build a deterministic merged-file name based on the full text hash.
     text_hash = hashlib.sha256(text.encode()).hexdigest()[:16]
     merged_filename = f"merged__{conversation_id}__{message_id}__{text_hash}.wav"
