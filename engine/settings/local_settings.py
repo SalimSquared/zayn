@@ -111,7 +111,7 @@ DEFAULT_SETTINGS = {
         }
     },
     "voice_input": {
-        "voice_transcription_provider": "none",
+        "voice_transcription_provider": "cartesia",
         "openai_transcription_api_key": "",
         "openai_transcription_model": "gpt-4o-transcribe",
         "openai_transcription_prompt_enabled": True,
@@ -558,6 +558,17 @@ def get_settings() -> Dict[str, Any]:
     if not cartesia_stt.get("language"):
         cartesia_stt["language"] = "en"
 
+    # Migration: Prefer Cartesia if a key exists but provider is unset or legacy default
+    has_cartesia_key = bool(
+        cartesia.get("api_key") or 
+        voice_input.get("cartesia", {}).get("api_key")
+    )
+    if has_cartesia_key:
+        if tts.get("provider") in {None, "none", "azure_speech"}:
+            tts["provider"] = "cartesia"
+        if voice_input.get("voice_transcription_provider") in {None, "none"}:
+            voice_input["voice_transcription_provider"] = "cartesia"
+
     return active
 
 def get_public_settings() -> Dict[str, Any]:
@@ -603,8 +614,11 @@ def get_public_settings() -> Dict[str, Any]:
         del voice_input["openai_transcription_api_key"]
 
     cartesia_stt = voice_input.get("cartesia", {})
-    cartesia_key = cartesia_stt.get("api_key", "")
-    cartesia_stt["api_key_configured"] = bool(cartesia_key and cartesia_key.strip())
+    cartesia_stt_key = cartesia_stt.get("api_key", "")
+    # Fallback check for readiness flag
+    cartesia_tts_key = settings.get("tts", {}).get("cartesia", {}).get("api_key", "")
+    cartesia_stt["api_key_configured"] = bool((cartesia_stt_key and cartesia_stt_key.strip()) or (cartesia_tts_key and cartesia_tts_key.strip()))
+    
     if "api_key" in cartesia_stt:
         del cartesia_stt["api_key"]
         

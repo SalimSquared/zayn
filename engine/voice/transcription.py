@@ -66,12 +66,13 @@ def _base_safety() -> dict[str, Any]:
 
 def get_voice_status() -> dict[str, Any]:
     """Return public voice-input status without exposing provider secrets."""
-    settings = _voice_settings()
+    full_settings = get_settings()
+    settings = full_settings.get("voice_input", {})
     provider = _provider_id(settings)
     if provider == "openai":
         status = openai_provider.provider_status(settings)
     elif provider == "cartesia":
-        status = cartesia_stt_provider.provider_status(settings)
+        status = cartesia_stt_provider.provider_status(full_settings)
     elif provider == "groq_future":
         status = future_provider_status("groq_future", "Groq")
     elif provider == "local_whisper_future":
@@ -112,7 +113,8 @@ def get_voice_status() -> dict[str, Any]:
 
 def transcribe_audio(request: TranscriptionRequest) -> dict[str, Any]:
     """Transcribe push-to-talk audio through the configured provider."""
-    settings = _voice_settings()
+    full_settings = get_settings()
+    settings = full_settings.get("voice_input", {})
     provider = _provider_id(settings)
     if provider == "none":
         status = get_voice_status()
@@ -130,7 +132,7 @@ def transcribe_audio(request: TranscriptionRequest) -> dict[str, Any]:
     if provider == "openai":
         return openai_provider.transcribe(request, settings)
     if provider == "cartesia":
-        return cartesia_stt_provider.transcribe(request, settings)
+        return cartesia_stt_provider.transcribe(request, full_settings)
     raise VoiceTranscriptionError(
         f"{get_voice_status()['provider_label']} is planned but not implemented yet.",
         error_code=f"{provider}_unavailable",

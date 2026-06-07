@@ -36,20 +36,30 @@ CARTESIA_STT_VERSION = "2025-04-16"
 
 
 def _configured_key(settings: dict[str, Any]) -> str:
-    # Prefer STT specific key, fallback to general Cartesia key
-    voice_input = settings.get("voice_input", {})
-    cartesia = voice_input.get("cartesia", {})
+    # Handle both full settings and voice_input slice
+    voice_input = settings.get("voice_input")
+    if isinstance(voice_input, dict):
+        cartesia = voice_input.get("cartesia", {})
+    else:
+        # We were likely passed the voice_input slice directly
+        cartesia = settings.get("cartesia", {})
+    
     key = cartesia.get("api_key") or ""
     if not key:
-        # Fallback to TTS Cartesia key if available
+        # Fallback to TTS Cartesia key if available (only works if full settings passed)
         tts = settings.get("tts", {})
-        key = tts.get("cartesia", {}).get("api_key") or ""
+        if isinstance(tts, dict):
+            key = tts.get("cartesia", {}).get("api_key") or ""
     return str(key).strip()
 
 
 def configured_model(settings: dict[str, Any]) -> str:
-    voice_input = settings.get("voice_input", {})
-    cartesia = voice_input.get("cartesia", {})
+    # Handle both full settings and voice_input slice
+    voice_input = settings.get("voice_input")
+    if isinstance(voice_input, dict):
+        cartesia = voice_input.get("cartesia", {})
+    else:
+        cartesia = settings.get("cartesia", {})
     return str(cartesia.get("model_id") or "ink-2").strip()
 
 
