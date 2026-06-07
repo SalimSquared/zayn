@@ -155,7 +155,7 @@ export function useWakeWordPresence(
     }
   }), [conversation, events, commandCapture, settings?.voice_presence?.followup_listening_enabled, scheduleFollowupListening]);
 
-  const speech = useVoicePresenceSpeech(speechOptions);
+  const speech = useVoicePresenceSpeech({ ...speechOptions, settings });
 
   const beginFollowupListening = useCallback(() => {
     if (stateRef.current !== "result_speaking" && stateRef.current !== "speaking") return;
@@ -187,7 +187,7 @@ export function useWakeWordPresence(
       setState(isFollowUp ? "followup_transcribing" : "transcribing");
       
       // Speak acknowledgement if enabled
-      if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+      if (speech.isEnabled) {
         speech.speakShortPhrase("commandAcknowledgements").catch(console.error);
       }
     }

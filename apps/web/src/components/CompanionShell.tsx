@@ -97,14 +97,14 @@ export function CompanionShell({
 
   const endConversationFromVoice = useCallback((reason: "user_said_stop" | "user_said_sleep", phrase?: string) => {
     wakePresence.endConversation(reason);
-    if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+    if (wakePresence.speech.isEnabled) {
       wakePresence.speech.speakShortPhrase(reason === "user_said_sleep" ? "conversationEnding" : "conversationPause").catch(console.error);
     }
     setWakeStatusMessage(phrase || "Conversation ended");
     if (studyMode.state.isActive) {
       studyMode.stopQuiz();
     }
-  }, [wakePresence.endConversation, wakePresence.speech, settings?.voice_presence?.spoken_acknowledgements_enabled, studyMode.state.isActive, studyMode.stopQuiz]);
+  }, [wakePresence.endConversation, wakePresence.speech, studyMode.state.isActive, studyMode.stopQuiz]);
 
   // Listen for background wake controls from Tauri tray menu
   useEffect(() => {
@@ -131,14 +131,14 @@ export function CompanionShell({
 
   // Handle spoken study feedback
   useEffect(() => {
-    if (!studyMode.state.isActive || !settings?.voice_presence?.spoken_progress_enabled) return;
+    if (!studyMode.state.isActive || !wakePresence.speech.isEnabled) return;
     
     if (studyMode.state.lastFeedback) {
       wakePresence.speech.speakText(studyMode.state.lastFeedback).catch(console.error);
     } else if (studyMode.currentQuestion) {
       wakePresence.speech.speakText(studyMode.currentQuestion.text).catch(console.error);
     }
-  }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback, studyMode.currentQuestion, settings?.voice_presence?.spoken_progress_enabled, wakePresence.speech]);
+  }, [studyMode.state.isActive, studyMode.state.currentQuestionIndex, studyMode.state.lastFeedback, studyMode.currentQuestion, wakePresence.speech.isEnabled, wakePresence.speech]);
 
   const activeSeg = segments.find((segment) => segment.id === activeSegmentId);
   const contextSnapshot = useMemo(() => createContextSnapshot({
@@ -189,7 +189,7 @@ export function CompanionShell({
 
     if (control.kind === "pause") {
       wakePresence.pauseConversation();
-      if (settings?.voice_presence?.spoken_acknowledgements_enabled) {
+      if (wakePresence.speech.isEnabled) {
         wakePresence.speech.speakShortPhrase("conversationPause").catch(console.error);
       }
       return null;
@@ -212,35 +212,39 @@ export function CompanionShell({
     }
 
     return input;
-  }, [wakePresence.conversation, wakePresence.events, endConversationFromVoice, wakePresence.pauseConversation, settings?.voice_presence?.spoken_acknowledgements_enabled, wakePresence.speech, wakePresence.resumeConversation, wakePresence.stopCurrentSpeech]);
+  }, [wakePresence.conversation, wakePresence.events, endConversationFromVoice, wakePresence.pauseConversation, wakePresence.speech, wakePresence.resumeConversation, wakePresence.stopCurrentSpeech]);
 
   const handleEvent = useCallback((type: string, label: string, options?: any) => {
     wakePresence.events.appendEvent(type as any, label, options);
 
     // Spoken responses for early action milestones
-    if (settings?.voice_presence?.spoken_progress_enabled) {
+    if (wakePresence.speech.isEnabled) {
       if (type === "voice.confirmation.required") {
         wakePresence.speech.speakShortPhrase("clarificationConfirmation").catch(console.error);
       }
     }
-  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence.events, wakePresence.speech]);
+  }, [wakePresence.events, wakePresence.speech]);
 
   const handleActionResult = useCallback((action: ZaynCommandAction) => {
-    // TODO: SIMP-2: Align this with the unified spoken_feedback_enabled setting.
-    // Currently there is a mismatch where settings defaults to true if undefined,
-    // but this check only passes if exactly true.
-    if (settings?.voice_presence?.spoken_progress_enabled) {
+    if (wakePresence.speech.isEnabled) {
       setSpeechFeedbackStatus({ label: "Speaking", error: null });
-      wakePresence.speakActionResult(action)
-        .then((phrase) => {
-          setSpeechFeedbackStatus({ label: phrase ? `Spoke: ${phrase}` : "No spoken summary for this result.", error: null });
-        })
-        .catch((error) => {
-          setSpeechFeedbackStatus({ label: "Speech error", error: error instanceof Error ? error.message : String(error) });
-        });
     } else {
       setSpeechFeedbackStatus({ label: "Spoken feedback off", error: null });
     }
+
+    wakePresence.speakActionResult(action)
+      .then((phrase) => {
+        if (phrase) {
+          setSpeechFeedbackStatus({ label: `Spoke: ${phrase}`, error: null });
+        } else if (wakePresence.speech.isEnabled && wakePresence.speech.isProviderReady) {
+          setSpeechFeedbackStatus({ label: "No spoken summary for this result.", error: null });
+        } else if (wakePresence.speech.isEnabled && !wakePresence.speech.isProviderReady) {
+          setSpeechFeedbackStatus({ label: "Speech provider not ready", error: null });
+        }
+      })
+      .catch((error) => {
+        setSpeechFeedbackStatus({ label: "Speech error", error: error instanceof Error ? error.message : String(error) });
+      });
     
     // Study mode integration
     if (action.id === "study.quiz_me" && action.executionStatus === "succeeded") {
@@ -253,11 +257,11 @@ export function CompanionShell({
     } else if (action.id === "study.next_question") {
       studyMode.nextQuestion();
     } else if (action.id === "study.give_hint") {
-      if (settings?.voice_presence?.spoken_progress_enabled && studyMode.currentQuestion) {
+      if (wakePresence.speech.isEnabled && studyMode.currentQuestion) {
         wakePresence.speech.speakText(`Hint: ${studyMode.currentQuestion.hint}`).catch(console.error);
       }
     }
-  }, [settings?.voice_presence?.spoken_progress_enabled, wakePresence, contextSnapshot, studyMode]);
+  }, [wakePresence.speech.isEnabled, wakePresence, contextSnapshot, studyMode]);
 
   const commandController = useZaynCommandController({
     sourceLabel: "typed_companion",
@@ -287,7 +291,7 @@ export function CompanionShell({
     onResumeWake: () => wakePresence.resumeConversation(),
     onSleep: () => endConversationFromVoice("user_said_sleep", "Sleeping..."),
     onPlanCreated: (plan) => {
-       if (settings?.voice_presence?.spoken_progress_enabled) {
+       if (wakePresence.speech.isEnabled) {
          wakePresence.speech.speakText(plan.speechSummary).catch(console.error);
        }
     },
@@ -295,7 +299,7 @@ export function CompanionShell({
        // Optional spoken updates per step
     },
     onPlanCompleted: () => {
-       if (settings?.voice_presence?.spoken_progress_enabled) {
+       if (wakePresence.speech.isEnabled) {
          wakePresence.speech.speakText("Plan complete.").catch(console.error);
        }
     },
@@ -580,8 +584,8 @@ export function CompanionShell({
           result={commandController.result}
           commandLifecycle={commandController.commandLifecycle}
           speechStatus={{
-            enabled: settings?.voice_presence?.spoken_progress_enabled === true,
-            label: settings?.voice_presence?.spoken_progress_enabled === true
+            enabled: wakePresence.speech.isEnabled,
+            label: wakePresence.speech.isEnabled
               ? speechFeedbackStatus.label
               : "Spoken feedback off",
             error: speechFeedbackStatus.error,

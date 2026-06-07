@@ -119,6 +119,7 @@ DEFAULT_SETTINGS = {
         "greeting_style": "casual",
         "spoken_acknowledgements_enabled": True,
         "spoken_progress_enabled": True,
+        "spoken_feedback_enabled": True,
         "followup_listening_enabled": True,
         "transcript_preview_required": True,
         "store_audio": False,
@@ -326,6 +327,7 @@ def get_settings() -> Dict[str, Any]:
             "greeting_style": os.environ.get("ZAYN_VOICE_PRESENCE_GREETING_STYLE"),
             "spoken_acknowledgements_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_SPOKEN_ACKS"),
             "spoken_progress_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_SPOKEN_PROGRESS"),
+            "spoken_feedback_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_SPOKEN_FEEDBACK"),
             "followup_listening_enabled": os.environ.get("ZAYN_VOICE_PRESENCE_FOLLOWUP_LISTENING"),
             "transcript_preview_required": os.environ.get("ZAYN_VOICE_PRESENCE_TRANSCRIPT_PREVIEW_REQUIRED"),
             "store_audio": os.environ.get("ZAYN_VOICE_PRESENCE_STORE_AUDIO"),
@@ -403,7 +405,7 @@ def get_settings() -> Dict[str, Any]:
                     or (section == "mistral_ocr" and k == "enabled")
                     or (section == "knowledge_weaving" and k in {"enabled", "auto_global_notes", "require_preview"})
                     or (section == "voice_input" and k in {"openai_transcription_prompt_enabled", "voice_transcription_store_audio", "voice_transcription_show_provider_badge"})
-                    or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled"})
+                    or (section == "voice_presence" and k in {"enabled", "spoken_acknowledgements_enabled", "spoken_progress_enabled", "spoken_feedback_enabled", "followup_listening_enabled", "transcript_preview_required", "store_audio", "store_transcript_previews", "store_full_voice_transcripts", "local_wake_detection_enabled"})
                     or (section == "voice_presence.global_wake" and k in {"enabled", "pause_when_speaking", "keep_app_alive_in_menu_bar", "show_menu_bar_status"})
                     or (section == "voice_presence.global_wake.start_at_login" and k == "enabled")
                     or section == "apple_integrations"

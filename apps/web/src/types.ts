@@ -1492,6 +1492,7 @@ export interface LocalSettings {
     greeting_style: "casual" | "minimal" | "warm" | "focused";
     spoken_acknowledgements_enabled: boolean;
     spoken_progress_enabled: boolean;
+    spoken_feedback_enabled: boolean;
     followup_listening_enabled: boolean;
     transcript_preview_required: boolean;
     store_audio: boolean;

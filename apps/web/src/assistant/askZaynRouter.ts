@@ -60,6 +60,7 @@ function action(
     fallbackLabel?: string | null;
     resultSummary?: string | null;
     resultMarkdown?: string | null;
+    speakText?: string | null;
     executionStatus?: ZaynCommandAction["executionStatus"];
   } = {},
 ): ZaynCommandAction {
@@ -78,6 +79,7 @@ function action(
     disabledReason: options.disabledReason ?? null,
     resultSummary: options.resultSummary ?? null,
     resultMarkdown: options.resultMarkdown ?? null,
+    speakText: options.speakText ?? null,
     errorMessage: null,
     executionStatus: options.executionStatus ?? (status === "completed" ? "succeeded" : null),
     modelRole: options.modelRole ?? null,
@@ -132,6 +134,7 @@ function future(
     canExecute: false,
     disabledReason: registry?.futureReason ?? "This belongs to a later permissioned phase.",
     payload,
+    speakText: "That integration is not connected yet.",
   });
 }
 
@@ -149,6 +152,7 @@ function forbidden(
     disabledReason:
       registry?.forbiddenReason ??
       "Zayn will not run silent, destructive, or permission-bypassing actions.",
+    speakText: "I'm not allowed to do that for safety reasons.",
   });
 }
 
@@ -523,49 +527,49 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
 
   if (/\b(go home|open home|home)\b/.test(clean)) {
     return route(input, "Open Home / Command Center.", [
-      action(input, "nav.home", "Open Home", "Navigate to the assistant command center."),
+      action(input, "nav.home", "Open Home", "Navigate to the assistant command center.", { speakText: "Opening Home." }),
     ]);
   }
 
   if (/\b(open|go to|show)\s+(reader|documents?|reading)\b/.test(clean) || clean === "documents") {
     return route(input, "Open Reader / Reading & Comprehension.", [
-      action(input, "nav.reader", "Open Reader", "Navigate to documents, TTS, parsing, and saved passages."),
+      action(input, "nav.reader", "Open Reader", "Navigate to documents, TTS, parsing, and saved passages.", { speakText: "Opening Reader." }),
     ]);
   }
 
   if (/\b(import|upload|open)\s+(a\s+)?pdf\b/.test(clean)) {
     return route(input, "Prepare PDF import in Reader.", [
-      action(input, "document.import_pdf_prompt", "Import PDF", "Open Reader and use the existing PDF import controls."),
+      action(input, "document.import_pdf_prompt", "Import PDF", "Open Reader and use the existing PDF import controls.", { speakText: "Opening PDF import." }),
     ]);
   }
 
   if (/\b(import|paste|add)\s+text\b/.test(clean)) {
     return route(input, "Open the text import flow.", [
-      action(input, "document.import_text_prompt", "Import Text", "Open the existing paste-text document flow."),
+      action(input, "document.import_text_prompt", "Import Text", "Open the existing paste-text document flow.", { speakText: "Opening text import." }),
     ]);
   }
 
   if (/\b(read a document|read document)\b/.test(clean)) {
     return route(input, "Open Reader so you can choose or import a document.", [
-      action(input, "nav.reader", "Open Reader", "Navigate to the reading workspace."),
+      action(input, "nav.reader", "Open Reader", "Navigate to the reading workspace.", { speakText: "Opening Reader." }),
     ]);
   }
 
   if (/\b(open|go to|show)\s+projects?\b/.test(clean) || /\bproject workspace\b/.test(clean)) {
     return route(input, "Open Projects.", [
-      action(input, "nav.projects", "Open Projects", "Navigate to research workspaces and Project Chat."),
+      action(input, "nav.projects", "Open Projects", "Navigate to research workspaces and Project Chat.", { speakText: "Opening Projects." }),
     ]);
   }
 
   if (/\b(open project chat|project chat)\b/.test(clean)) {
     return route(input, "Open Projects for Project Chat.", [
-      action(input, "project.open_active_chat", "Open Project Chat", "Open Projects. Project Chat stays inside the project workspace."),
+      action(input, "project.open_active_chat", "Open Project Chat", "Open Projects. Project Chat stays inside the project workspace.", { speakText: "Opening Project Chat." }),
     ]);
   }
 
   if (/\b(open|show|go to)\s+(notes|obsidian)\b/.test(clean)) {
     return route(input, "Open Notes / Obsidian surfaces.", [
-      action(input, "nav.notes", "Open Notes", "Navigate to saved notes and Obsidian preview surfaces."),
+      action(input, "nav.notes", "Open Notes", "Navigate to saved notes and Obsidian preview surfaces.", { speakText: "Opening Notes." }),
     ]);
   }
 
@@ -573,19 +577,22 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     return route(input, "Prepare a local day plan.", [
       action(input, "day.plan", "Plan my day", "Use local Zayn tasks and visible app context to suggest a focused day plan. No calendar or reminder access is used.", {
         fallbackLabel: "Local deterministic planner",
+        speakText: "I've created a plan for your day.",
       }),
     ]);
   }
 
   if (/\bmorning briefing\b/.test(clean)) {
     return route(input, "Open the local Morning Briefing.", [
-      action(input, "day.morning_briefing", "Open Morning Briefing", "Show the local briefing: tasks, recent work, weak points, and open loops. External calendar/reminders are future-only."),
+      action(input, "day.morning_briefing", "Open Morning Briefing", "Show the local briefing: tasks, recent work, weak points, and open loops. External calendar/reminders are future-only.", {
+        speakText: "Here is your morning briefing.",
+      }),
     ]);
   }
 
   if (/\b(show|open|list)\s+(tasks?|todos?|follow[- ]?ups?)\b/.test(clean)) {
     return route(input, "Open local tasks.", [
-      action(input, "task.list", "Open Tasks", "Navigate to local follow-ups and day focus."),
+      action(input, "task.list", "Open Tasks", "Navigate to local follow-ups and day focus.", { speakText: "Opening Tasks." }),
     ]);
   }
 
@@ -1305,7 +1312,6 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
     ]);
   }
 
-  // Check for common local conversational patterns before generic LLM fallback
   if (/\b(how are you|how's it going|how are things|hello|hi|hey|good morning|good afternoon|good evening|good day)\b/.test(clean)) {
     return route(input, "I'm doing well, thank you for asking. I'm ready to help you with your reading and research.", [
       action(input, "assistant.answer_general", "Zayn Assistant", "I'm your local assistant. You can ask me to open Reader, plan your day, or help with your projects.", {
@@ -1313,6 +1319,7 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         resultMarkdown: "I'm a local-first assistant focused on privacy and research. I can currently help you:\n\n1. **Manage Reader**: 'Open Reader', 'Summarize this section'.\n2. **Manage Projects**: 'Show my project', 'Compare sources'.\n3. **Plan your day**: 'Give me a briefing', 'Review my tasks'.\n4. **Take notes**: 'Make a note', 'Save to Obsidian'.",
         status: "completed",
         executionStatus: "succeeded",
+        speakText: "I'm doing well, thank you. How can I help with your research today?",
       }),
     ], "high");
   }
@@ -1324,6 +1331,7 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
         resultMarkdown: "I can assist you with your reading, research, and daily planning using only your local data. Try commands like:\n\n- 'Open Reader' or 'Show my projects'\n- 'Summarize this source' or 'Trace this term'\n- 'Plan my day' or 'Morning briefing'\n- 'Make a note' or 'Add a task'",
         status: "completed",
         executionStatus: "succeeded",
+        speakText: "I can help you manage documents, research projects, tasks, and notes locally. You can ask me to open Reader or projects anytime.",
       }),
     ], "high");
   }
@@ -1335,6 +1343,7 @@ export function routeAskZayn(input: AskZaynRouterInput): AskZaynRouteResult {
       action(input, "assistant.answer_general", "Answer with Zayn Brain", "Use the configured serious reasoning role for a concise answer. No actions will be executed.", {
         modelRole: "serious_reasoning",
         payload: { question: input.command },
+        speakText: "I've found an answer for you.",
       }),
     ],
     "medium",

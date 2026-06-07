@@ -158,7 +158,7 @@ export function HomeCommandCenter({
         setVoiceInputStatus(voiceInputResponse);
         setWakeStatus(wakeResponse);
         setSettings(settingsResponse);
-        setSpeechFeedbackStatus(settingsResponse.voice_presence?.spoken_progress_enabled === false ? "off" : "ready");
+        setSpeechFeedbackStatus(settingsResponse.voice_presence?.spoken_feedback_enabled === false ? "off" : "ready");
         setSummaryError(null);
       } catch (error) {
         if (!cancelled) setSummaryError(messageOf(error));
@@ -233,7 +233,7 @@ export function HomeCommandCenter({
   const wakeLabel = wakeReady
     ? `Wake phrase ready: ${providerStatus?.model_label || settings?.voice_presence?.wake_phrase || "Hey Zayn"}`
     : `Hey Zayn setup required: ${wakeMissingReason}`;
-  const spokenFeedbackOn = settings?.voice_presence?.spoken_progress_enabled !== false;
+  const spokenFeedbackOn = settings?.voice_presence?.spoken_feedback_enabled !== false;
   const spokenFeedbackLabel = !spokenFeedbackOn
     ? "Spoken feedback off"
     : speechFeedbackStatus === "speaking"

@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { runTtsBenchmark } from "../api/client";
 import { voicePresencePhrases } from "./voicePresencePhrases";
+import type { LocalSettings } from "../types";
 import type { ZaynCommandAction } from "../assistant/actionTypes";
 
 export type PhraseCategory = keyof typeof voicePresencePhrases;
@@ -10,11 +11,26 @@ export interface VoicePresenceSpeechOptions {
   onSpeechEnd?: () => void;
   onSpeechInterrupted?: () => void;
   onError?: (error: Error) => void;
+  settings?: LocalSettings | null;
 }
 
 export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const settings = options?.settings;
+
+  const isProviderReady = useMemo(() => {
+    if (!settings) return false;
+    if (settings.tts.provider === "none") return false;
+    if (settings.tts.provider === "azure_speech") {
+      return Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
+    }
+    return true; // Other providers (e.g. chatterbox) assumed ready if selected
+  }, [settings]);
+
+  const isEnabled = useMemo(() => {
+    return settings?.voice_presence?.spoken_feedback_enabled !== false;
+  }, [settings?.voice_presence?.spoken_feedback_enabled]);
 
   const stopSpeaking = useCallback((optionsForStop?: { interrupted?: boolean }) => {
     if (audioRef.current) {
@@ -112,9 +128,9 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
   }, [speakText]);
 
   const speakActionResultSummary = useCallback(async (action: ZaynCommandAction) => {
-    let phrase = "";
+    let phrase = action.speakText || "";
 
-    if (action.status === "completed" || action.executionStatus === "succeeded") {
+    if (!phrase && (action.status === "completed" || action.executionStatus === "succeeded")) {
       if (action.id.startsWith("task.")) {
         phrase = "Done. I updated your tasks.";
       } else if (action.id === "assistant.answer_general") {
@@ -242,6 +258,19 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
     return phrase;
   }, [speakText]);
 
+  const speakActionResult = useCallback(async (action: ZaynCommandAction) => {
+    if (!isEnabled) {
+       console.log("[Zayn Speech] Skipped: spoken feedback disabled.");
+       return null;
+    }
+    if (!isProviderReady) {
+       console.warn("[Zayn Speech] Skipped: speech provider not ready.");
+       return null;
+    }
+    
+    return await speakActionResultSummary(action);
+  }, [isEnabled, isProviderReady, speakActionResultSummary]);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -255,9 +284,12 @@ export function useVoicePresenceSpeech(options?: VoicePresenceSpeechOptions) {
 
   return useMemo(() => ({
     isSpeaking,
+    isProviderReady,
+    isEnabled,
     speakText,
     speakShortPhrase,
     speakActionResultSummary,
+    speakActionResult,
     stopSpeaking,
-  }), [isSpeaking, speakText, speakShortPhrase, speakActionResultSummary, stopSpeaking]);
+  }), [isSpeaking, isProviderReady, isEnabled, speakText, speakShortPhrase, speakActionResultSummary, speakActionResult, stopSpeaking]);
 }

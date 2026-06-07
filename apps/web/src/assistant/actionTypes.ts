@@ -246,9 +246,10 @@ export interface ZaynCommandAction {
   confirmationRequired: boolean;
   canExecute: boolean;
   disabledReason?: string | null;
-  resultSummary?: string | null;
-  resultMarkdown?: string | null;
-  errorMessage?: string | null;
+  resultSummary: string | null;
+  resultMarkdown: string | null;
+  speakText?: string | null;
+  errorMessage: string | null;
   modelRole?: string | null;
   voiceProvider?: string | null;
   fallbackLabel?: string | null;

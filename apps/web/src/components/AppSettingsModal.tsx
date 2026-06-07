@@ -844,20 +844,20 @@ export function AppSettingsModal({
           <label className="switch-row">
             <input
               type="checkbox"
-              checked={vp.spoken_progress_enabled !== false}
+              checked={vp.spoken_feedback_enabled !== false}
               onChange={(event) => {
                 setSettings({
                   ...settings,
                   voice_presence: {
                     ...vp,
-                    spoken_progress_enabled: event.target.checked,
+                    spoken_feedback_enabled: event.target.checked,
                   },
                 });
               }}
             />
-            <strong>Spoken Feedback</strong>
+            <strong>Speak short command results</strong>
           </label>
-          <p className="settings-help">When on, Zayn speaks short acknowledgements after commands.</p>
+          <p className="settings-help">When on, Zayn speaks short acknowledgements after voice or typed commands. Short responses are sent to your selected speech provider.</p>
         </div>
 
         {/* Hey Zayn Status */}

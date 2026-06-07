@@ -1162,6 +1162,7 @@ export function useZaynCommandController({
         confidence: routed.confidence,
         actionId: routed.actions[0]?.id ?? null,
         responseText: routed.assistantMessage,
+        speakText: routed.actions[0]?.speakText ?? null,
       } : current);
 
       routed.actions = routed.actions.map((item) => {
