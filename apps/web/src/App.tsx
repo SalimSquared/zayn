@@ -978,6 +978,8 @@ export default function App() {
           onOpenZayn={() => handleNavigateToSurface("reader")}
           onImportText={handleOpenTextImport}
           onAskDocumentAction={handleAskZaynDocumentAction}
+          onStartConversation={wakePresence.startManualConversation}
+          conversationActive={wakePresence.conversation.summary?.isActive || wakePresence.state === "command_listening"}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
         />
       ) : activeView === "projects" ? (

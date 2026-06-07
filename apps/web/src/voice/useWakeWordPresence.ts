@@ -230,6 +230,15 @@ export function useWakeWordPresence(
     setState("wake_listening");
   }, [speech]);
 
+  const startManualConversation = useCallback(() => {
+    clearFollowupDelay();
+    conversation.startSession("push_to_talk");
+    conversation.updateState("listening");
+    setState("command_listening");
+    events.appendEvent("voice.command.listening", "Listening...");
+    commandCapture.startCapture();
+  }, [clearFollowupDelay, conversation, events, commandCapture]);
+
   return useMemo(() => ({
     state,
     isListening: state === "wake_listening" || state === "command_listening" || state === "followup_listening",
@@ -249,11 +258,12 @@ export function useWakeWordPresence(
     resumeConversation,
     resetToListening,
     stopCurrentSpeech,
+    startManualConversation,
     speakActionResult,
     scheduleFollowupListening,
   }), [
     state, speech, commandCapture.audioBlob, commandCapture.mimeType, conversation, events, setupStatus, 
     diagnostics, setState, endConversation, pauseConversation, resumeConversation, resetToListening, 
-    stopCurrentSpeech, speakActionResult, scheduleFollowupListening
+    stopCurrentSpeech, startManualConversation, speakActionResult, scheduleFollowupListening
   ]);
 }

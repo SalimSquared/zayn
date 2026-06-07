@@ -1,21 +1,15 @@
-import type { RefObject } from "react";
 import type { ActiveSurface, AskZaynRouteResult, ContextSnapshot, ZaynCommandAction, ZaynCommandLifecycle } from "../assistant/actionTypes";
 import type { ActionPlan } from "../assistant/actionPlanTypes";
-import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { VoiceActionEvent } from "../voice/voicePresenceTypes";
 import type { ConversationSession, ConversationMemory } from "../voice/conversationModeTypes";
 import { ActionResultStack } from "./ActionResultStack";
-import { CompanionCommandInput } from "./CompanionCommandInput";
 import { CompanionContextChips } from "./CompanionContextChips";
 import { CompanionQuickActions } from "./CompanionQuickActions";
-import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
-import { WakeTranscriptPreview } from "./WakeTranscriptPreview";
 import { VoiceActionEventStream } from "./VoiceActionEventStream";
 
 interface CompanionPanelProps {
   activeSurface: ActiveSurface;
   contextSnapshot: ContextSnapshot;
-  command: string;
   result: AskZaynRouteResult | null;
   commandLifecycle?: ZaynCommandLifecycle | null;
   speechStatus?: {
@@ -24,7 +18,6 @@ interface CompanionPanelProps {
     error?: string | null;
   };
   helperCopy: string;
-  wakeTranscript?: VoiceTranscript | null;
   wakeStatus?: string | null;
   voiceEvents?: VoiceActionEvent[];
   conversation?: {
@@ -48,28 +41,12 @@ interface CompanionPanelProps {
       modelType?: string;
     };
   } | null;
-  handsFreeReview?: {
-    enabled: boolean;
-    countdownMs: number;
-    reason: string;
-  } | null;
-  inputRef?: RefObject<HTMLInputElement>;
-  onCommandChange: (value: string) => void;
   onCommandSubmit: (command?: string) => void;
-  onVoiceCommandSubmit: (command: string) => void;
-  onVoiceLifecycleStatus?: (status: {
-    stage: "idle" | "requesting_mic_permission" | "listening" | "transcribing" | "transcript_preview" | "sending" | "routing" | "complete" | "error";
-    message: string;
-    transcriptPreview?: string;
-  }) => void;
-  onWakeTranscriptSend: (command: string) => void;
-  onWakeTranscriptCancel: () => void;
-  onWakeTranscriptRequireReview?: () => void;
+  onStartConversation?: () => void;
   onEndConversation?: () => void;
   onPauseConversation?: () => void;
   onResumeConversation?: () => void;
   onStopSpeaking?: () => void;
-  onOpenVoiceSettings: () => void;
   onExecuteAction: (action: ZaynCommandAction) => void;
   onCancelAction: (action: ZaynCommandAction) => void;
   onClose: () => void;
@@ -80,29 +57,19 @@ interface CompanionPanelProps {
 export function CompanionPanel({
   activeSurface,
   contextSnapshot,
-  command,
   result,
   commandLifecycle,
   speechStatus,
   helperCopy,
-  wakeTranscript,
   wakeStatus,
   voiceEvents,
   conversation,
-  handsFreeReview,
-  inputRef,
-  onCommandChange,
   onCommandSubmit,
-  onVoiceCommandSubmit,
-  onVoiceLifecycleStatus,
-  onWakeTranscriptSend,
-  onWakeTranscriptCancel,
-  onWakeTranscriptRequireReview,
+  onStartConversation,
   onEndConversation,
   onPauseConversation,
   onResumeConversation,
   onStopSpeaking,
-  onOpenVoiceSettings,
   onExecuteAction,
   onCancelAction,
   onClose,
@@ -304,16 +271,6 @@ export function CompanionPanel({
         </div>
       )}
 
-      {wakeTranscript && (
-        <WakeTranscriptPreview
-          transcript={wakeTranscript}
-          onSend={onWakeTranscriptSend}
-          onCancel={onWakeTranscriptCancel}
-          handsFreeReview={handsFreeReview ?? undefined}
-          onRequireReview={onWakeTranscriptRequireReview}
-        />
-      )}
-
       {studyMode?.state?.isActive && (
         <div className="companion-study-card">
           <div className="study-head">
@@ -424,21 +381,16 @@ export function CompanionPanel({
         </div>
       )}
 
-      <div className="companion-composer" aria-label="Ask Zayn">
-        <CompanionCommandInput
-          value={command}
-          inputRef={inputRef}
-          onChange={onCommandChange}
-          onSubmit={() => onCommandSubmit()}
-        />
-
-        <VoicePushToTalkButton
-          activeSurface={activeSurface}
-          contextSnapshot={contextSnapshot}
-          onTranscriptSubmit={onVoiceCommandSubmit}
-          onOpenVoiceSettings={onOpenVoiceSettings}
-          onLifecycleStatus={onVoiceLifecycleStatus}
-        />
+      <div className="companion-composer" aria-label="Zayn Actions">
+        <button 
+          type="button" 
+          className="btn btn-accent btn-block" 
+          style={{ height: "48px", fontSize: "16px", fontWeight: "bold" }}
+          onClick={onStartConversation}
+          disabled={conversation?.isActive || conversation?.state === "listening"}
+        >
+          {conversation?.isActive ? "Conversation Active" : "Start Conversation"}
+        </button>
       </div>
 
       {result && (

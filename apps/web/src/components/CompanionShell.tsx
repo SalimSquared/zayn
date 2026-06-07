@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { getTaskSummary, transcribeVoiceAudio } from "../api/client";
 import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
-import { evaluateHandsFreeEligibility } from "../assistant/handsFreeEligibility";
 import type { ActiveSurface, SettingsTarget, ZaynCommandAction } from "../assistant/actionTypes";
 import { useZaynCommandController } from "../assistant/useZaynCommandController";
 import type {
@@ -16,7 +15,6 @@ import type {
   LocalSettings,
   WakeStatusResponse,
 } from "../types";
-import type { VoiceTranscript } from "../voice/voiceTypes";
 import type { PlaybackController } from "../usePlayback";
 import { CompanionOrb, type CompanionVisualState } from "./CompanionOrb";
 import { CompanionPanel } from "./CompanionPanel";
@@ -73,14 +71,11 @@ export function CompanionShell({
   const [isExpanded, setIsExpanded] = useState(false);
   const [command, setCommand] = useState("");
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
-  const [wakeTranscript, setWakeTranscript] = useState<VoiceTranscript | null>(null);
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
   const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<{ label: string; error?: string | null }>({
     label: "Not started",
     error: null,
   });
-  const [pttStatusMessage, setPttStatusMessage] = useState<string | null>(null);
-  const [handsFreeReview, setHandsFreeReview] = useState<{ enabled: boolean; countdownMs: number; reason: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Sync study state to conversation session
@@ -361,31 +356,6 @@ export function CompanionShell({
     setCommand("");
   }, [command, studyMode, handleConversationControl, wakePresence.conversation, settings?.voice_presence?.conversation_mode?.enabled, activeSurface, contextSnapshot, wakePresence.lastResultContext, commandController]);
 
-  const handleWakeTranscriptSend = useCallback((transcript: string) => {
-    const controlledTranscript = handleConversationControl(transcript);
-    if (!controlledTranscript) {
-      setWakeTranscript(null);
-      setHandsFreeReview(null);
-      return;
-    }
-    wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
-    submitCommand(controlledTranscript, "voice_companion", handsFreeReview?.enabled ? "hands_free_read_only_auto" : "manual");
-    setWakeTranscript(null);
-    setHandsFreeReview(null);
-    wakePresence.resetToListening();
-  }, [handleConversationControl, wakePresence.conversation, submitCommand, handsFreeReview?.enabled, wakePresence.resetToListening]);
-
-  const handleWakeTranscriptCancel = useCallback(() => {
-    setWakeTranscript(null);
-    setHandsFreeReview(null);
-    wakePresence.conversation.updateState("paused");
-    wakePresence.resetToListening();
-  }, [wakePresence.conversation, wakePresence.resetToListening]);
-
-  const handleWakeTranscriptRequireReview = useCallback(() => {
-    setHandsFreeReview((current) => current ? { ...current, enabled: false, reason: "Manual review required." } : current);
-  }, []);
-
   // Handle transcription when wake or follow-up command capture completes
   useEffect(() => {
     const isInitial = wakePresence.state === "command_captured";
@@ -433,40 +403,18 @@ export function CompanionShell({
         return;
       }
 
-      const nextTranscript: VoiceTranscript = {
-        id: `wake_${Date.now()}`,
-        text: res.text,
-        rawText: res.text,
-        editedText: res.text,
-        confidence: res.confidence ?? null,
-        durationMs: res.duration_ms ?? 0,
-        createdAt: new Date().toISOString(),
-        provider: res.provider_label ?? res.provider,
-        source: source as any,
-        surface: activeSurface,
-        status: "ready",
-      };
-
-      setWakeTranscript(nextTranscript);
+      // ZAYN CART-2B: Bypass preview entirely for conversational flow
       wakePresence.conversation.registerTranscript(res.text);
-      const eligibility = evaluateHandsFreeEligibility({
-        transcript: res.text,
-        context: contextSnapshot,
-        settings: settings?.voice_presence?.conversation_mode ?? null,
-        session: wakePresence.conversation.session,
-      });
-      const countdownMs = settings?.voice_presence?.conversation_mode?.hands_free_review_countdown_ms ?? 3000;
-      setHandsFreeReview(eligibility.eligible ? {
-        enabled: true,
-        countdownMs,
-        reason: eligibility.reason,
-      } : {
-        enabled: false,
-        countdownMs,
-        reason: eligibility.reason,
-      });
       setWakeStatusMessage(null);
-      wakePresence.setState(isFollowUp ? "followup_preview" : "transcript_ready");
+      
+      const controlledTranscript = handleConversationControl(res.text);
+      if (!controlledTranscript) {
+        wakePresence.resetToListening();
+      } else {
+        wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
+        submitCommand(controlledTranscript, "voice_companion", "manual");
+        wakePresence.resetToListening();
+      }
     }).catch(err => {
       if (cancelled) return;
       setWakeStatusMessage(`Transcription error: ${err.message || String(err)}`);
@@ -594,7 +542,6 @@ export function CompanionShell({
         <CompanionPanel
           activeSurface={activeSurface}
           contextSnapshot={contextSnapshot}
-          command={command}
           result={commandController.result}
           commandLifecycle={commandController.commandLifecycle}
           speechStatus={{
@@ -605,18 +552,10 @@ export function CompanionShell({
             error: speechFeedbackStatus.error,
           }}
           helperCopy={helperCopy()}
-          wakeTranscript={wakeTranscript}
-          wakeStatus={wakeStatusMessage ?? pttStatusMessage}
+          wakeStatus={wakeStatusMessage}
           voiceEvents={wakePresence.events.events}
-          handsFreeReview={handsFreeReview}
-          inputRef={inputRef}
-          onCommandChange={setCommand}
           onCommandSubmit={submitCommand}
-          onVoiceCommandSubmit={(transcript) => submitCommand(transcript, "voice_companion")}
-          onVoiceLifecycleStatus={(status) => setPttStatusMessage(status.message)}
-          onWakeTranscriptSend={handleWakeTranscriptSend}
-          onWakeTranscriptCancel={handleWakeTranscriptCancel}
-          onWakeTranscriptRequireReview={handleWakeTranscriptRequireReview}
+          onStartConversation={wakePresence.startManualConversation}
           conversation={wakePresence.conversation.summary ? {
             ...wakePresence.conversation.summary,
             handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,
@@ -637,10 +576,6 @@ export function CompanionShell({
           onPauseConversation={wakePresence.pauseConversation}
           onResumeConversation={wakePresence.resumeConversation}
           onStopSpeaking={wakePresence.stopCurrentSpeech}
-          onOpenVoiceSettings={() => {
-            setIsOpen(false);
-            openSettingsSection("voice");
-          }}
           onExecuteAction={(action) => void commandController.executeAction(action)}
           onCancelAction={commandController.cancelAction}
           onClose={() => setIsOpen(false)}

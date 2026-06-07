@@ -31,8 +31,6 @@ import type {
 } from "../types";
 import type { PlaybackController } from "../usePlayback";
 import { ActionResultStack } from "./ActionResultStack";
-import { AskZaynInput } from "./AskZaynInput";
-import { VoicePushToTalkButton } from "./VoicePushToTalkButton";
 import { useVoicePresenceSpeech } from "../voice/useVoicePresenceSpeech";
 
 interface HomeCommandCenterProps {
@@ -57,6 +55,8 @@ interface HomeCommandCenterProps {
   onImportText: () => void;
   onAskDocumentAction: (question: string) => Promise<string>;
   onPrepareKnowledgeCapture: (source: KnowledgeCaptureSource) => void;
+  onStartConversation?: () => void;
+  conversationActive?: boolean;
 }
 
 function backendLabel(status: BackendStatus): string {
@@ -98,6 +98,8 @@ export function HomeCommandCenter({
   onImportText,
   onAskDocumentAction,
   onPrepareKnowledgeCapture,
+  onStartConversation,
+  conversationActive,
 }: HomeCommandCenterProps) {
   const [askText, setAskText] = useState("");
   const [projects, setProjects] = useState<ZaynProject[]>([]);
@@ -112,11 +114,6 @@ export function HomeCommandCenter({
   const [micPermissionStatus, setMicPermissionStatus] = useState<"unknown" | "granted" | "denied" | "unavailable">("unknown");
   const [voiceSetupMessage, setVoiceSetupMessage] = useState<string | null>(null);
   const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<"off" | "ready" | "speaking" | "error">("off");
-  const [pttLifecycleStatus, setPttLifecycleStatus] = useState<{
-    stage: string;
-    message: string;
-    transcriptPreview?: string;
-  } | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const speech = useVoicePresenceSpeech({
     onSpeechStart: () => setSpeechFeedbackStatus("speaking"),
@@ -374,14 +371,17 @@ export function HomeCommandCenter({
             </p>
           </div>
 
-          <AskZaynInput
-            value={askText}
-            onChange={(value) => {
-              setAskText(value);
-              commandController.clearResults();
-            }}
-            onSubmit={submitAsk}
-          />
+          <div style={{ marginTop: "24px", marginBottom: "32px" }}>
+            <button 
+              type="button" 
+              className="btn btn-accent btn-block" 
+              style={{ height: "56px", fontSize: "18px", fontWeight: "bold" }}
+              onClick={onStartConversation}
+              disabled={conversationActive}
+            >
+              {conversationActive ? "Conversation Active" : "Start Conversation"}
+            </button>
+          </div>
 
           <div className="home-voice-setup-card" aria-label="Zayn voice readiness">
             <div className="home-voice-setup-head">
@@ -441,37 +441,11 @@ export function HomeCommandCenter({
           </div>
 
           <div className="home-voice-command-row">
-            <VoicePushToTalkButton
-              activeSurface="home"
-              contextSnapshot={commandController.result?.actions[0]?.contextSnapshot ?? createContextSnapshot({
-                activeSurface: "home",
-                document: selectedDocument,
-                selectedContext: selectedReaderContext,
-                activeSegmentId: playback.activeSegmentId,
-                activeSegmentText: null,
-                activeSegmentIndex: playback.activeIndex >= 0 ? playback.activeIndex : null,
-                activeProject: recentProject,
-                playback,
-                assistantStatus,
-                taskContext: {
-                  openTaskCount: taskSummary?.open ?? openTasks.length,
-                  dueTodayTaskCount: taskSummary?.due_today ?? null,
-                  overdueTaskCount: taskSummary?.overdue ?? null,
-                  nextTaskTitle: nextTask?.title ?? null,
-                },
-              })}
-              onTranscriptSubmit={submitAsk}
-              onOpenVoiceSettings={() => onOpenSettings("voice")}
-              onLifecycleStatus={setPttLifecycleStatus}
-            />
             <div className="home-command-lifecycle" role="status" aria-live="polite">
               <span>Command lifecycle</span>
-              <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? pttLifecycleStatus?.stage?.replace(/_/g, " ") ?? "idle"}</strong>
-              {(commandController.commandLifecycle?.transcriptPreview || pttLifecycleStatus?.transcriptPreview) && (
-                <small>Heard: "{commandController.commandLifecycle?.transcriptPreview ?? pttLifecycleStatus?.transcriptPreview}"</small>
-              )}
-              {!commandController.commandLifecycle && pttLifecycleStatus?.message && (
-                <small>{pttLifecycleStatus.message}</small>
+              <strong>{commandController.commandLifecycle?.stage.replace(/_/g, " ") ?? "idle"}</strong>
+              {commandController.commandLifecycle?.transcriptPreview && (
+                <small>Heard: "{commandController.commandLifecycle?.transcriptPreview}"</small>
               )}
               {commandController.commandLifecycle?.routeLabel && (
                 <small>Route: {commandController.commandLifecycle.routeLabel} · {commandController.commandLifecycle.confidence ?? "unknown"} confidence</small>
