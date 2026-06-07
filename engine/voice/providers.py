@@ -9,6 +9,7 @@ from typing import Any, Literal
 VoiceProviderId = Literal[
     "none",
     "openai",
+    "cartesia",
     "groq_future",
     "local_whisper_future",
     "custom_endpoint_future",

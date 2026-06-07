@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from engine.settings.local_settings import get_settings
-from engine.voice import openai_provider
+from engine.voice import cartesia_stt_provider, openai_provider
 from engine.voice.providers import (
     TranscriptionError,
     TranscriptionRequest,
@@ -27,7 +27,7 @@ def _voice_settings() -> dict[str, Any]:
 
 def _provider_id(settings: dict[str, Any]) -> str:
     provider = str(settings.get("voice_transcription_provider") or "none").strip().lower()
-    if provider in {"none", "openai", "groq_future", "local_whisper_future", "custom_endpoint_future"}:
+    if provider in {"none", "openai", "cartesia", "groq_future", "local_whisper_future", "custom_endpoint_future"}:
         return provider
     return "none"
 
@@ -45,6 +45,7 @@ def list_voice_providers() -> dict[str, Any]:
             "user_message": "No speech-to-text provider is configured.",
         },
         openai_provider.provider_status(settings),
+        cartesia_stt_provider.provider_status(settings),
         future_provider_status("groq_future", "Groq"),
         future_provider_status("local_whisper_future", "Local Whisper"),
         future_provider_status("custom_endpoint_future", "Custom endpoint"),
@@ -69,6 +70,8 @@ def get_voice_status() -> dict[str, Any]:
     provider = _provider_id(settings)
     if provider == "openai":
         status = openai_provider.provider_status(settings)
+    elif provider == "cartesia":
+        status = cartesia_stt_provider.provider_status(settings)
     elif provider == "groq_future":
         status = future_provider_status("groq_future", "Groq")
     elif provider == "local_whisper_future":
@@ -126,6 +129,8 @@ def transcribe_audio(request: TranscriptionRequest) -> dict[str, Any]:
         }
     if provider == "openai":
         return openai_provider.transcribe(request, settings)
+    if provider == "cartesia":
+        return cartesia_stt_provider.transcribe(request, settings)
     raise VoiceTranscriptionError(
         f"{get_voice_status()['provider_label']} is planned but not implemented yet.",
         error_code=f"{provider}_unavailable",

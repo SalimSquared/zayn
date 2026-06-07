@@ -399,6 +399,12 @@ export function AppSettingsModal({
     if (payload.voice_input) {
       delete payload.voice_input.openai_transcription_api_key_configured;
       if (!payload.voice_input.openai_transcription_api_key) delete payload.voice_input.openai_transcription_api_key;
+      
+      if (payload.voice_input.cartesia) {
+        delete payload.voice_input.cartesia.api_key_configured;
+        if (!payload.voice_input.cartesia.api_key) delete payload.voice_input.cartesia.api_key;
+      }
+
       payload.voice_input.voice_transcription_max_duration_seconds = Math.min(
         360,
         Math.max(1, Number(payload.voice_input.voice_transcription_max_duration_seconds) || 90),
@@ -681,6 +687,7 @@ export function AppSettingsModal({
 
   const azureConfigured = Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
   const cartesiaConfigured = Boolean(settings.tts.cartesia?.api_key_configured || settings.tts.cartesia?.api_key);
+  const cartesiaSttConfigured = Boolean(settings.voice_input.cartesia?.api_key_configured || settings.voice_input.cartesia?.api_key);
   const voiceInput = settings.voice_input;
   const openaiVoiceConfigured = Boolean(voiceInput.openai_transcription_api_key_configured || voiceInput.openai_transcription_api_key);
 
@@ -775,28 +782,119 @@ export function AppSettingsModal({
 
         {/* Transcription */}
         <div className="settings-sub-section">
-          <span className="field-label">Transcription (OpenAI)</span>
-          <div className="field-group-row">
-            <input
-              type="password"
-              className="field"
-              placeholder={openaiVoiceConfigured ? "•••••••• (Saved)" : "Enter OpenAI API key"}
-              value={voiceInput.openai_transcription_api_key || ""}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  voice_input: {
-                    ...voiceInput,
-                    openai_transcription_api_key: e.target.value,
-                    voice_transcription_provider: "openai"
-                  },
-                })
+          <span className="field-label">Transcription Provider</span>
+          <select
+            className="field"
+            value={voiceInput.voice_transcription_provider}
+            onChange={(e) => setSettings({
+              ...settings,
+              voice_input: {
+                ...voiceInput,
+                voice_transcription_provider: e.target.value as any
               }
-            />
-            <button type="button" className="btn btn-sm" onClick={handleRefreshVoiceInputStatus}>Check</button>
-          </div>
-          {testTtsResult && <div className="test-result">{testTtsResult}</div>}
+            })}
+          >
+            <option value="none">None (Disabled)</option>
+            <option value="openai">OpenAI transcription</option>
+            <option value="cartesia">Cartesia Ink</option>
+          </select>
         </div>
+
+        {/* OpenAI Transcription Fields */}
+        {voiceInput.voice_transcription_provider === "openai" && (
+          <div className="settings-sub-section">
+            <span className="field-label">OpenAI Transcription Configuration</span>
+            <div className="field-group-row">
+              <input
+                type="password"
+                className="field"
+                placeholder={openaiVoiceConfigured ? "•••••••• (Saved)" : "Enter OpenAI API key"}
+                value={voiceInput.openai_transcription_api_key || ""}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    voice_input: {
+                      ...voiceInput,
+                      openai_transcription_api_key: e.target.value,
+                    },
+                  })
+                }
+              />
+              <button type="button" className="btn btn-sm" onClick={handleRefreshVoiceInputStatus}>Check</button>
+            </div>
+          </div>
+        )}
+
+        {/* Cartesia Transcription Fields */}
+        {voiceInput.voice_transcription_provider === "cartesia" && (
+          <div className="settings-sub-section">
+            <span className="field-label">Cartesia Ink Configuration</span>
+            <div className="settings-grid">
+              <label className="settings-field">
+                <input
+                  type="password"
+                  className="field"
+                  placeholder={cartesiaSttConfigured ? "•••••••• (Saved)" : "Enter Cartesia API key"}
+                  value={voiceInput.cartesia?.api_key || ""}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      voice_input: {
+                        ...voiceInput,
+                        cartesia: {
+                          ...voiceInput.cartesia,
+                          api_key: e.target.value,
+                        },
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <input
+                  type="text"
+                  className="field"
+                  placeholder="Model (e.g. ink-2)"
+                  value={voiceInput.cartesia?.model_id || "ink-2"}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      voice_input: {
+                        ...voiceInput,
+                        cartesia: {
+                          ...voiceInput.cartesia,
+                          model_id: e.target.value,
+                        },
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="settings-field">
+                <input
+                  type="text"
+                  className="field"
+                  placeholder="Language (e.g. en)"
+                  value={voiceInput.cartesia?.language || "en"}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      voice_input: {
+                        ...voiceInput,
+                        cartesia: {
+                          ...voiceInput.cartesia,
+                          language: e.target.value,
+                        },
+                      },
+                    })
+                  }
+                />
+              </label>
+            </div>
+            <p className="settings-help">Cartesia Ink transcribes your push-to-talk audio. Transcript preview and Send behavior are unchanged in this phase.</p>
+          </div>
+        )}
+        {testTtsResult && <div className="test-result">{testTtsResult}</div>}
 
         {/* Speech Output Provider Selector */}
         <div className="settings-sub-section">

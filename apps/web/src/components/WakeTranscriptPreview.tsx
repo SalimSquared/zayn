@@ -54,7 +54,7 @@ export function WakeTranscriptPreview({
           <span className="voice-ptt-kicker">
             {transcript.source === "wake_followup" ? "Follow-up after Zayn" : "Heard after Hey Zayn"}
           </span>
-          <strong>{transcript.provider}</strong>
+          <strong>{transcript.provider === "cartesia" ? "Cartesia Ink" : transcript.provider === "openai" ? "OpenAI" : transcript.provider}</strong>
         </div>
       </div>
       

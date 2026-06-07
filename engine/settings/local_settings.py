@@ -115,6 +115,11 @@ DEFAULT_SETTINGS = {
         "openai_transcription_api_key": "",
         "openai_transcription_model": "gpt-4o-transcribe",
         "openai_transcription_prompt_enabled": True,
+        "cartesia": {
+            "api_key": "",
+            "model_id": "ink-2",
+            "language": "en"
+        },
         "voice_transcription_language": "",
         "voice_transcription_max_duration_seconds": 90,
         "voice_transcription_store_audio": False,
@@ -329,6 +334,11 @@ def get_settings() -> Dict[str, Any]:
             "volume": os.environ.get("ZAYN_CARTESIA_VOLUME"),
             "api_version": os.environ.get("ZAYN_CARTESIA_API_VERSION"),
         },
+        "voice_input.cartesia": {
+            "api_key": os.environ.get("ZAYN_CARTESIA_STT_API_KEY") or os.environ.get("ZAYN_CARTESIA_API_KEY"),
+            "model_id": os.environ.get("ZAYN_CARTESIA_STT_MODEL_ID"),
+            "language": os.environ.get("ZAYN_CARTESIA_STT_LANGUAGE"),
+        },
         "voice_input": {
             "voice_transcription_provider": os.environ.get("ZAYN_VOICE_TRANSCRIPTION_PROVIDER"),
             "openai_transcription_api_key": os.environ.get("ZAYN_OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_TRANSCRIPTION_API_KEY") or os.environ.get("OPENAI_API_KEY"),
@@ -536,6 +546,18 @@ def get_settings() -> Dict[str, Any]:
     if azure.get("output_format") in {None, "", "riff-24khz-16bit-mono-pcm"}:
         azure["output_format"] = "audio-24khz-48kbitrate-mono-mp3"
 
+    # Ensure voice input provider is valid
+    voice_input = active.setdefault("voice_input", {})
+    if voice_input.get("voice_transcription_provider") not in {"none", "openai", "cartesia", "groq_future", "local_whisper_future", "custom_endpoint_future"}:
+        voice_input["voice_transcription_provider"] = "none"
+
+    # Default model_id if missing for Cartesia STT
+    cartesia_stt = voice_input.setdefault("cartesia", {})
+    if not cartesia_stt.get("model_id"):
+        cartesia_stt["model_id"] = "ink-2"
+    if not cartesia_stt.get("language"):
+        cartesia_stt["language"] = "en"
+
     return active
 
 def get_public_settings() -> Dict[str, Any]:
@@ -573,12 +595,18 @@ def get_public_settings() -> Dict[str, Any]:
     cartesia["api_key_configured"] = bool(cartesia_key and cartesia_key.strip())
     if "api_key" in cartesia:
         del cartesia["api_key"]
-
+    # Mask OpenAI and Cartesia keys
     voice_input = settings.get("voice_input", {})
     openai_key = voice_input.get("openai_transcription_api_key", "")
     voice_input["openai_transcription_api_key_configured"] = bool(openai_key and openai_key.strip())
     if "openai_transcription_api_key" in voice_input:
         del voice_input["openai_transcription_api_key"]
+
+    cartesia_stt = voice_input.get("cartesia", {})
+    cartesia_key = cartesia_stt.get("api_key", "")
+    cartesia_stt["api_key_configured"] = bool(cartesia_key and cartesia_key.strip())
+    if "api_key" in cartesia_stt:
+        del cartesia_stt["api_key"]
         
     voice_presence = settings.get("voice_presence", {})
     porcupine = voice_presence.get("porcupine", {})

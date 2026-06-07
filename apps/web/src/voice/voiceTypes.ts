@@ -39,7 +39,7 @@ export interface VoiceSafety {
 
 export interface VoiceStatusResponse {
   status: "ready" | "missing_key" | "unavailable" | "error";
-  provider: "none" | "openai" | "groq_future" | "local_whisper_future" | "custom_endpoint_future" | string;
+  provider: "none" | "openai" | "cartesia" | "groq_future" | "local_whisper_future" | "custom_endpoint_future" | string;
   provider_label: string;
   configured: boolean;
   supports_transcription: boolean;

@@ -1488,11 +1488,17 @@ export interface LocalSettings {
     };
   };
   voice_input: {
-    voice_transcription_provider: "none" | "openai" | "groq_future" | "local_whisper_future" | "custom_endpoint_future";
+    voice_transcription_provider: "none" | "openai" | "cartesia" | "groq_future" | "local_whisper_future" | "custom_endpoint_future";
     openai_transcription_api_key?: string;
     openai_transcription_api_key_configured?: boolean;
     openai_transcription_model: "gpt-4o-transcribe" | "gpt-4o-mini-transcribe" | string;
     openai_transcription_prompt_enabled: boolean;
+    cartesia: {
+      api_key?: string;
+      api_key_configured?: boolean;
+      model_id: string;
+      language: string;
+    };
     voice_transcription_language: string;
     voice_transcription_max_duration_seconds: number;
     voice_transcription_store_audio: boolean;
