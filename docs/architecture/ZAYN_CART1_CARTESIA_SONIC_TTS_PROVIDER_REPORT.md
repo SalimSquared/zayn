@@ -7,7 +7,7 @@ Cartesia Sonic was added as a high-performance, low-latency text-to-speech provi
 
 ### Official Cartesia Docs Checked
 - **Endpoint**: `https://api.cartesia.ai/tts/bytes` (REST/POST)
-- **Model**: `sonic-english` (default) and `sonic-multilingual` supported.
+- **Model**: `sonic-3.5` (default stable) and `sonic-multilingual` supported.
 - **Auth**: `X-API-Key` header with `Cartesia-Version: 2024-06-10`.
 - **Format**: MP3 supported with configurable sample rate.
 
@@ -15,7 +15,7 @@ Cartesia Sonic was added as a high-performance, low-latency text-to-speech provi
 - `tts.provider`: New option `"cartesia"`.
 - `tts.cartesia`:
     - `api_key`: Masked in public settings.
-    - `model_id`: Defaults to `sonic-english`.
+    - `model_id`: Defaults to `sonic-3.5`.
     - `voice_id`: User-configurable (Default provided).
     - `output_format`: Defaults to `mp3` for Tauri compatibility.
     - `sample_rate`: Defaults to `44100`.

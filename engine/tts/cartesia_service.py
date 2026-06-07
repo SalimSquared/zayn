@@ -16,7 +16,7 @@ logger = logging.getLogger("zayn.tts")
 
 PROVIDER_ID = "cartesia"
 PROVIDER_LABEL = "Zayn Voice - Cartesia Sonic"
-DEFAULT_MODEL = "sonic-english"
+DEFAULT_MODEL = "sonic-3.5"
 DEFAULT_VOICE = "a0e28292-1339-4d3a-a57c-26ef7aa385f0"
 DEFAULT_OUTPUT_FORMAT = "mp3"
 DEFAULT_SAMPLE_RATE = 44100

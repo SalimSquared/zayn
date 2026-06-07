@@ -179,11 +179,11 @@ def run_tts_benchmark(payload: TtsBenchmarkRequest) -> dict:
             status_code=400, detail="Benchmark language must be 'en' or 'ar'.")
 
     if payload.provider is not None and payload.provider not in {
-        "azure_speech", "chatterbox"
+        "azure_speech", "cartesia", "chatterbox"
     }:
         raise HTTPException(
             status_code=400,
-            detail="Benchmark provider must be 'azure_speech' or 'chatterbox'.")
+            detail="Benchmark provider must be 'azure_speech', 'cartesia', or 'chatterbox'.")
 
     try:
         result = generate_benchmark_audio(

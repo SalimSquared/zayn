@@ -897,7 +897,7 @@ export function AppSettingsModal({
                 <input
                   type="text"
                   className="field"
-                  placeholder="Model (e.g. sonic-english)"
+                  placeholder="Model (e.g. sonic-3.5)"
                   value={settings.tts.cartesia.model_id}
                   onChange={(e) =>
                     setSettings({

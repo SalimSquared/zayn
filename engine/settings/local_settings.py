@@ -97,7 +97,7 @@ DEFAULT_SETTINGS = {
         },
         "cartesia": {
             "api_key": "",
-            "model_id": "sonic-english",
+            "model_id": "sonic-3.5",
             "voice_id": "a0e28292-1339-4d3a-a57c-26ef7aa385f0",
             "output_format": "mp3",
             "sample_rate": 44100
@@ -507,7 +507,7 @@ def get_settings() -> Dict[str, Any]:
     # Default model_id if missing for Cartesia
     cartesia = tts.setdefault("cartesia", {})
     if not cartesia.get("model_id"):
-        cartesia["model_id"] = "sonic-english"
+        cartesia["model_id"] = "sonic-3.5"
     if not cartesia.get("output_format"):
         cartesia["output_format"] = "mp3"
     if not cartesia.get("sample_rate"):

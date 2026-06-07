@@ -18,7 +18,7 @@ class TestCartesiaTTSProviderCART1(unittest.TestCase):
                 },
                 "cartesia": {
                     "api_key": "cartesia-key",
-                    "model_id": "sonic-english",
+                    "model_id": "sonic-3.5",
                     "voice_id": "cartesia-voice-id",
                     "output_format": "mp3",
                     "sample_rate": 44100
