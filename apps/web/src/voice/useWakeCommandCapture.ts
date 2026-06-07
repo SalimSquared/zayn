@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 
-const SPEECH_THRESHOLD = 0.02; // RMS threshold for speech
+const SPEECH_THRESHOLD = 0.005; // Lowered RMS threshold for speech
 const SILENCE_MS_ENDPOINT = 1800; // 1.8s of silence to endpoint
-const MAX_DURATION_MS = 30000; // 30s max command
-const INITIAL_SILENCE_TIMEOUT_MS = 10000; // Cancel if no speech within 10s
+const MAX_DURATION_MS = 60000; // 60s max command
+const INITIAL_SILENCE_TIMEOUT_MS = 15000; // Cancel if no speech within 15s
 
 function chooseMimeType(): string {
   const candidates = [
@@ -140,7 +140,7 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
     animFrameRef.current = window.requestAnimationFrame(processAudio);
   }, [isCapturing, options, silenceMsEndpoint, stopCapture]);
 
-  const startCapture = useCallback(async () => {
+  const startCapture = useCallback(async (initialSilenceTimeoutMsOverride?: number) => {
     cleanup();
     setError(null);
     setAudioBlob(null);
@@ -201,10 +201,11 @@ export function useWakeCommandCapture(options?: WakeCommandCaptureOptions) {
         stopCapture();
       }, maxDurationMs);
 
+      const appliedSilenceTimeout = initialSilenceTimeoutMsOverride ?? initialSilenceTimeoutMs;
       initTimerRef.current = window.setTimeout(() => {
         options?.onTimeout?.();
         cancelCapture();
-      }, initialSilenceTimeoutMs);
+      }, appliedSilenceTimeout);
 
       // Start processing loop
       animFrameRef.current = window.requestAnimationFrame(processAudio);

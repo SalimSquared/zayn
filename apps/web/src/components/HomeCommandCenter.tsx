@@ -56,6 +56,7 @@ interface HomeCommandCenterProps {
   onAskDocumentAction: (question: string) => Promise<string>;
   onPrepareKnowledgeCapture: (source: KnowledgeCaptureSource) => void;
   onStartConversation?: () => void;
+  onForceEndpoint?: () => void;
   conversationActive?: boolean;
 }
 
@@ -99,6 +100,7 @@ export function HomeCommandCenter({
   onAskDocumentAction,
   onPrepareKnowledgeCapture,
   onStartConversation,
+  onForceEndpoint,
   conversationActive,
 }: HomeCommandCenterProps) {
   const [askText, setAskText] = useState("");
@@ -374,12 +376,16 @@ export function HomeCommandCenter({
           <div style={{ marginTop: "24px", marginBottom: "32px" }}>
             <button 
               type="button" 
-              className="btn btn-accent btn-block" 
+              className={`btn btn-block ${commandController.commandLifecycle?.stage === "idle" && conversationActive ? "btn-danger" : "btn-accent"}`} 
               style={{ height: "56px", fontSize: "18px", fontWeight: "bold" }}
-              onClick={onStartConversation}
-              disabled={conversationActive}
+              onClick={commandController.commandLifecycle?.stage === "idle" && conversationActive ? onForceEndpoint : onStartConversation}
+              disabled={conversationActive && commandController.commandLifecycle?.stage !== "idle"}
             >
-              {conversationActive ? "Conversation Active" : "Start Conversation"}
+              {commandController.commandLifecycle?.stage === "idle" && conversationActive 
+                ? "Stop & Send" 
+                : conversationActive 
+                  ? "Conversation Active" 
+                  : "Start Conversation"}
             </button>
           </div>
 

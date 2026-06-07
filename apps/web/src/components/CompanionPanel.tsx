@@ -43,6 +43,7 @@ interface CompanionPanelProps {
   } | null;
   onCommandSubmit: (command?: string) => void;
   onStartConversation?: () => void;
+  onForceEndpoint?: () => void;
   onEndConversation?: () => void;
   onPauseConversation?: () => void;
   onResumeConversation?: () => void;
@@ -66,6 +67,7 @@ export function CompanionPanel({
   conversation,
   onCommandSubmit,
   onStartConversation,
+  onForceEndpoint,
   onEndConversation,
   onPauseConversation,
   onResumeConversation,
@@ -384,12 +386,16 @@ export function CompanionPanel({
       <div className="companion-composer" aria-label="Zayn Actions">
         <button 
           type="button" 
-          className="btn btn-accent btn-block" 
+          className={`btn btn-block ${conversation?.state === "listening" || conversation?.state === "speech_detected" ? "btn-danger" : "btn-accent"}`} 
           style={{ height: "48px", fontSize: "16px", fontWeight: "bold" }}
-          onClick={onStartConversation}
-          disabled={conversation?.isActive || conversation?.state === "listening"}
+          onClick={conversation?.state === "listening" || conversation?.state === "speech_detected" ? onForceEndpoint : onStartConversation}
+          disabled={conversation?.isActive && conversation?.state !== "listening" && conversation?.state !== "speech_detected"}
         >
-          {conversation?.isActive ? "Conversation Active" : "Start Conversation"}
+          {conversation?.state === "listening" || conversation?.state === "speech_detected" 
+            ? "Stop & Send" 
+            : conversation?.isActive 
+              ? "Conversation Active" 
+              : "Start Conversation"}
         </button>
       </div>
 

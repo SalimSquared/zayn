@@ -230,18 +230,32 @@ export function useWakeWordPresence(
     setState("wake_listening");
   }, [speech]);
 
+  const forceEndpoint = useCallback(() => {
+    if (stateRef.current === "followup_listening" || stateRef.current === "followup_speech_detected") {
+      conversation.updateState("endpointing");
+      setState("followup_endpoint_waiting");
+      events.appendEvent("voice.followup.speech.ended", "Manually ended...");
+    } else {
+      conversation.updateState("endpointing");
+      setState("endpoint_waiting");
+      events.appendEvent("voice.speech.ended", "Manually ended...");
+    }
+    commandCapture.stopCapture();
+  }, [conversation, events, commandCapture]);
+
   const startManualConversation = useCallback(() => {
     clearFollowupDelay();
     conversation.startSession("push_to_talk");
     conversation.updateState("listening");
     setState("command_listening");
     events.appendEvent("voice.command.listening", "Listening...");
-    commandCapture.startCapture();
+    // Pass 30 seconds for manual conversations so it doesn't time out immediately
+    commandCapture.startCapture(30000);
   }, [clearFollowupDelay, conversation, events, commandCapture]);
 
   return useMemo(() => ({
     state,
-    isListening: state === "wake_listening" || state === "command_listening" || state === "followup_listening",
+    isListening: state === "wake_listening" || state === "command_listening" || state === "followup_listening" || state === "speech_detected" || state === "followup_speech_detected",
     isSpeaking: speech.isSpeaking,
     audioBlob: commandCapture.audioBlob,
     mimeType: commandCapture.mimeType,
@@ -259,11 +273,12 @@ export function useWakeWordPresence(
     resetToListening,
     stopCurrentSpeech,
     startManualConversation,
+    forceEndpoint,
     speakActionResult,
     scheduleFollowupListening,
   }), [
     state, speech, commandCapture.audioBlob, commandCapture.mimeType, conversation, events, setupStatus, 
     diagnostics, setState, endConversation, pauseConversation, resumeConversation, resetToListening, 
-    stopCurrentSpeech, startManualConversation, speakActionResult, scheduleFollowupListening
+    stopCurrentSpeech, startManualConversation, forceEndpoint, speakActionResult, scheduleFollowupListening
   ]);
 }
