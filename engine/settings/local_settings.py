@@ -558,16 +558,12 @@ def get_settings() -> Dict[str, Any]:
     if not cartesia_stt.get("language"):
         cartesia_stt["language"] = "en"
 
-    # Migration: Prefer Cartesia if a key exists but provider is unset or legacy default
-    has_cartesia_key = bool(
-        cartesia.get("api_key") or 
-        voice_input.get("cartesia", {}).get("api_key")
-    )
-    if has_cartesia_key:
-        if tts.get("provider") in {None, "none", "azure_speech"}:
-            tts["provider"] = "cartesia"
-        if voice_input.get("voice_transcription_provider") in {None, "none"}:
-            voice_input["voice_transcription_provider"] = "cartesia"
+    # Migration: Force Cartesia as the primary active provider
+    # Legacy providers (OpenAI/Azure) are detached from the active path
+    if tts.get("provider") != "cartesia":
+        tts["provider"] = "cartesia"
+    if voice_input.get("voice_transcription_provider") != "cartesia":
+        voice_input["voice_transcription_provider"] = "cartesia"
 
     return active
 

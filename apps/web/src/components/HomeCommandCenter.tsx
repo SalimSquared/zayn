@@ -3,8 +3,6 @@ import {
   getSettings,
   getModelRolesStatus,
   getTaskSummary,
-  getTtsStatus,
-  getVoiceStatus,
   getWakeStatus,
   listProjects,
   listTasks,
@@ -24,8 +22,6 @@ import type {
   Segment,
   TaskSummary,
   KnowledgeCaptureSource,
-  TtsStatusResponse,
-  VoiceStatusResponse,
   WakeStatusResponse,
   ZaynProject,
 } from "../types";
@@ -55,9 +51,11 @@ interface HomeCommandCenterProps {
   onImportText: () => void;
   onAskDocumentAction: (question: string) => Promise<string>;
   onPrepareKnowledgeCapture: (source: KnowledgeCaptureSource) => void;
-  onStartConversation?: () => void;
-  onForceEndpoint?: () => void;
-  conversationActive?: boolean;
+  onTalkStart?: () => void;
+  onTalkStop?: () => void;
+  isRecording?: boolean;
+  isTranscribing?: boolean;
+  voiceV2?: any;
 }
 
 function backendLabel(status: BackendStatus): string {
@@ -99,9 +97,11 @@ export function HomeCommandCenter({
   onImportText,
   onAskDocumentAction,
   onPrepareKnowledgeCapture,
-  onStartConversation,
-  onForceEndpoint,
-  conversationActive,
+  onTalkStart,
+  onTalkStop,
+  isRecording,
+  isTranscribing,
+  voiceV2,
 }: HomeCommandCenterProps) {
   const [askText, setAskText] = useState("");
   const [projects, setProjects] = useState<ZaynProject[]>([]);
@@ -109,8 +109,6 @@ export function HomeCommandCenter({
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
   const [modelRolesStatus, setModelRolesStatus] =
     useState<ModelRolesStatusResponse | null>(null);
-  const [voiceStatus, setVoiceStatus] = useState<TtsStatusResponse | null>(null);
-  const [voiceInputStatus, setVoiceInputStatus] = useState<VoiceStatusResponse | null>(null);
   const [wakeStatus, setWakeStatus] = useState<WakeStatusResponse | null>(null);
   const [settings, setSettings] = useState<LocalSettings | null>(null);
   const [micPermissionStatus, setMicPermissionStatus] = useState<"unknown" | "granted" | "denied" | "unavailable">("unknown");
@@ -134,17 +132,13 @@ export function HomeCommandCenter({
           taskResponse,
           taskSummaryResponse,
           modelResponse,
-          voiceResponse,
-          voiceInputResponse,
           wakeResponse,
           settingsResponse,
         ] = await Promise.all([
           listProjects(),
-          listTasks({ open_only: true }),
+          listTasks(),
           getTaskSummary(),
           getModelRolesStatus(),
-          getTtsStatus(),
-          getVoiceStatus(),
           getWakeStatus(),
           getSettings(),
         ]);
@@ -153,8 +147,6 @@ export function HomeCommandCenter({
         setTasks(taskResponse.tasks);
         setTaskSummary(taskSummaryResponse.summary);
         setModelRolesStatus(modelResponse);
-        setVoiceStatus(voiceResponse);
-        setVoiceInputStatus(voiceInputResponse);
         setWakeStatus(wakeResponse);
         setSettings(settingsResponse);
         setSpeechFeedbackStatus(settingsResponse.voice_presence?.spoken_feedback_enabled === false ? "off" : "ready");
@@ -204,21 +196,18 @@ export function HomeCommandCenter({
       ? "DeepSeek Pro + Flash ready"
       : "Add DeepSeek key"
     : "Checking brain";
-  const voiceReady = Boolean(
-    voiceStatus?.tts_provider === "azure_speech" &&
-      voiceStatus.azure_speech?.configured &&
-      voiceStatus.azure_speech?.sdk_available,
-  );
-  const voiceStatusLabel = voiceStatus
+  const voiceReady = Boolean(settings?.tts.cartesia?.api_key_configured || settings?.tts.cartesia?.api_key);
+  const voiceStatusLabel = settings
     ? voiceReady
-      ? "Microsoft TTS ready"
-      : "Add Microsoft TTS key"
+      ? "Cartesia Sonic ready"
+      : "Sonic setup required"
     : "Checking voice";
-  const transcriptionReady = voiceInputStatus?.configured === true && voiceInputStatus.supports_transcription === true;
-  const transcriptionLabel = voiceInputStatus
+
+  const transcriptionReady = Boolean(settings?.voice_input.cartesia?.api_key_configured || settings?.voice_input.cartesia?.api_key);
+  const transcriptionLabel = settings
     ? transcriptionReady
-      ? `${voiceInputStatus.provider_label} ready`
-      : voiceInputStatus.user_message || "Transcription setup required"
+      ? "Cartesia Ink ready"
+      : "Ink setup required"
     : "Checking transcription";
   const activeWakeProvider = wakeStatus?.wake_provider ?? settings?.voice_presence?.wake_provider ?? "manual_test";
   const providerStatus = wakeStatus?.providers?.[activeWakeProvider] ?? wakeStatus?.openwakeword ?? null;
@@ -374,19 +363,46 @@ export function HomeCommandCenter({
           </div>
 
           <div style={{ marginTop: "24px", marginBottom: "32px" }}>
-            <button 
-              type="button" 
-              className={`btn btn-block ${commandController.commandLifecycle?.stage === "idle" && conversationActive ? "btn-danger" : "btn-accent"}`} 
-              style={{ height: "56px", fontSize: "18px", fontWeight: "bold" }}
-              onClick={commandController.commandLifecycle?.stage === "idle" && conversationActive ? onForceEndpoint : onStartConversation}
-              disabled={conversationActive && commandController.commandLifecycle?.stage !== "idle"}
-            >
-              {commandController.commandLifecycle?.stage === "idle" && conversationActive 
-                ? "Stop & Send" 
-                : conversationActive 
-                  ? "Conversation Active" 
-                  : "Start Conversation"}
-            </button>
+            {voiceV2?.transcript ? (
+              <div className="voice-v2-preview">
+                <div className="field-label" style={{ color: "var(--text-soft)" }}>Zayn heard:</div>
+                <textarea 
+                  className="field" 
+                  value={voiceV2.transcript.text} 
+                  readOnly 
+                  style={{ height: "60px", marginBottom: "12px", width: "100%", background: "rgba(0,0,0,0.2)" }}
+                />
+                <div className="field-group-row">
+                  <button 
+                    type="button" 
+                    className="btn btn-accent btn-block"
+                    onClick={() => {
+                      submitAsk(voiceV2.transcript.text);
+                      voiceV2.reset();
+                    }}
+                  >
+                    Send to Zayn
+                  </button>
+                  <button 
+                    type="button" 
+                    className="btn"
+                    onClick={() => voiceV2.reset()}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button 
+                type="button" 
+                className={`btn btn-block ${isRecording ? "btn-danger" : "btn-accent"}`} 
+                style={{ height: "56px", fontSize: "18px", fontWeight: "bold" }}
+                onClick={isRecording ? onTalkStop : onTalkStart}
+                disabled={isTranscribing}
+              >
+                {isTranscribing ? "Transcribing..." : isRecording ? "Stop" : "Talk"}
+              </button>
+            )}
           </div>
 
           <div className="home-voice-setup-card" aria-label="Zayn voice readiness">
@@ -410,7 +426,7 @@ export function HomeCommandCenter({
               </div>
               <div>
                 <span>Speech output</span>
-                <strong>{voiceReady ? "Ready" : "Setup required"}</strong>
+                <strong>{voiceStatusLabel}</strong>
               </div>
               <div>
                 <span>Hey Zayn</span>

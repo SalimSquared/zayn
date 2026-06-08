@@ -65,6 +65,7 @@ import { CompanionShell } from "./components/CompanionShell";
 import { HomeCommandCenter } from "./components/HomeCommandCenter";
 import type { ZaynProject, WakeStatusResponse, LocalSettings } from "./types";
 import { useWakeWordPresence } from "./voice/useWakeWordPresence";
+import { useVoiceV2Cartesia } from "./voice/useVoiceV2Cartesia";
 import { useStudyMode } from "./voice/useStudyMode";
 
 const SKIP_REASON_LABELS: Record<string, string> = {
@@ -255,6 +256,7 @@ export default function App() {
   const [pendingKnowledgeCapture, setPendingKnowledgeCapture] =
     useState<KnowledgeCaptureSource | null>(null);
   const [activeView, setActiveView] = useState<Extract<AppSurface, "home" | "reader" | "projects" | "notes" | "tasks">>("home");
+  const voiceV2 = useVoiceV2Cartesia(activeView);
   const pendingNavigationRef = useRef<string | null>(null);
   const reader = useReaderController({
     onOpenStart: (documentId) => {
@@ -978,8 +980,11 @@ export default function App() {
           onOpenZayn={() => handleNavigateToSurface("reader")}
           onImportText={handleOpenTextImport}
           onAskDocumentAction={handleAskZaynDocumentAction}
-          onStartConversation={wakePresence.startManualConversation}
-          conversationActive={wakePresence.conversation.summary?.isActive || wakePresence.state === "command_listening"}
+          onTalkStart={voiceV2.start}
+          onTalkStop={voiceV2.stop}
+          isRecording={voiceV2.isRecording}
+          isTranscribing={voiceV2.isTranscribing}
+          voiceV2={voiceV2}
           onPrepareKnowledgeCapture={setPendingKnowledgeCapture}
         />
       ) : activeView === "projects" ? (
@@ -1069,6 +1074,7 @@ export default function App() {
           settings={settings}
           wakeStatus={wakeStatus}
           wakePresence={wakePresence}
+          voiceV2={voiceV2}
           studyMode={studyMode}
           navigateToSurface={handleNavigateToSurface}
           openSettingsSection={openSettingsTarget}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
-import { getTaskSummary, transcribeVoiceAudio } from "../api/client";
+import { getTaskSummary } from "../api/client";
 import { listen } from "@tauri-apps/api/event";
 import { createContextSnapshot } from "../assistant/contextSnapshot";
 import type { ActiveSurface, SettingsTarget, ZaynCommandAction } from "../assistant/actionTypes";
@@ -19,7 +19,7 @@ import type { PlaybackController } from "../usePlayback";
 import { CompanionOrb, type CompanionVisualState } from "./CompanionOrb";
 import { CompanionPanel } from "./CompanionPanel";
 import { useWakeWordPresence } from "../voice/useWakeWordPresence";
-import { voicePresencePhrases } from "../voice/voicePresencePhrases";
+import { useVoiceV2Cartesia } from "../voice/useVoiceV2Cartesia";
 import { useStudyMode } from "../voice/useStudyMode";
 
 interface CompanionShellProps {
@@ -35,6 +35,7 @@ interface CompanionShellProps {
   settings: LocalSettings | null;
   wakeStatus: WakeStatusResponse | null;
   wakePresence: ReturnType<typeof useWakeWordPresence>;
+  voiceV2: ReturnType<typeof useVoiceV2Cartesia>;
   studyMode: ReturnType<typeof useStudyMode>;
   navigateToSurface: (surface: Extract<ActiveSurface, "home" | "reader" | "projects" | "notes" | "tasks">) => void;
   openSettingsSection: (target?: SettingsTarget) => void;
@@ -58,6 +59,7 @@ export function CompanionShell({
   settings,
   wakeStatus,
   wakePresence,
+  voiceV2,
   studyMode,
   navigateToSurface,
   openSettingsSection,
@@ -71,12 +73,20 @@ export function CompanionShell({
   const [isExpanded, setIsExpanded] = useState(false);
   const [command, setCommand] = useState("");
   const [taskSummary, setTaskSummary] = useState<TaskSummary | null>(null);
+  
   const [wakeStatusMessage, setWakeStatusMessage] = useState<string | null>(null);
   const [speechFeedbackStatus, setSpeechFeedbackStatus] = useState<{ label: string; error?: string | null }>({
     label: "Not started",
     error: null,
   });
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-expand on transcription or speech
+  useEffect(() => {
+    if (voiceV2.isRecording || voiceV2.isTranscribing || voiceV2.transcript) {
+      setIsOpen(true);
+    }
+  }, [voiceV2.isRecording, voiceV2.isTranscribing, voiceV2.transcript]);
 
   // Sync study state to conversation session
   useEffect(() => {
@@ -154,18 +164,6 @@ export function CompanionShell({
       nextTaskTitle: taskSummary?.next_tasks[0]?.title ?? null,
     },
   }), [activeSurface, document, selectedContext, activeSegmentId, activeSeg, playback, activeProject, assistantStatus, wakePresence.conversation, taskSummary]);
-
-  const buildContextSnapshotSummary = useCallback((): Record<string, unknown> => {
-    return {
-      activeSurface: contextSnapshot.activeSurface,
-      activeDocumentTitle: contextSnapshot.activeDocumentTitle,
-      activeProjectTitle: contextSnapshot.activeProjectTitle,
-      activeQuestion: contextSnapshot.activeQuestion,
-      activeSourceTitle: contextSnapshot.activeSourceTitle,
-      selectedPassageText: contextSnapshot.selectedPassageText?.slice(0, 500) ?? null,
-      activeSegmentText: contextSnapshot.activeSegmentText?.slice(0, 500) ?? null,
-    };
-  }, [contextSnapshot]);
 
   const handleConversationControl = useCallback((input: string): string | null => {
     const control = wakePresence.conversation.detectControlCommand(input);
@@ -356,79 +354,11 @@ export function CompanionShell({
     setCommand("");
   }, [command, studyMode, handleConversationControl, wakePresence.conversation, settings?.voice_presence?.conversation_mode?.enabled, activeSurface, contextSnapshot, wakePresence.lastResultContext, commandController]);
 
-  // Handle transcription when wake or follow-up command capture completes
-  useEffect(() => {
-    const isInitial = wakePresence.state === "transcribing";
-    const isFollowUp = wakePresence.state === "followup_transcribing";
-    
-    if (!wakePresence.audioBlob || (!isInitial && !isFollowUp)) return;
-    
-    // We already set transcribing state in useWakeWordPresence for follow-up,
-    // but we need to do it for initial here if not already done.
-    if (isInitial) {
-      wakePresence.setState("transcribing");
-    }
-
-    let cancelled = false;
-    const acks = voicePresencePhrases.commandAcknowledgements;
-    const ack = acks[Math.floor(Math.random() * acks.length)];
-    
-    setWakeStatusMessage(ack);
-    setIsOpen(true); // Ensure companion is open to show the result
-
-    const source = isFollowUp ? "wake_followup" : "wake_command";
-
-    transcribeVoiceAudio(wakePresence.audioBlob, {
-      source,
-      surface: activeSurface,
-      mimeType: wakePresence.mimeType,
-      contextSnapshotSummary: {
-        ...buildContextSnapshotSummary(),
-        lastVoiceResult: wakePresence.lastResultContext,
-        conversation: wakePresence.conversation.buildConversationContextForNextTurn(),
-        conversationMemory: wakePresence.conversation.buildConversationMemory(),
-      },
-    }).then((res) => {
-      if (cancelled) return;
-      if (res.status !== "ok" && res.status !== "completed") {
-        setWakeStatusMessage(`Transcription failed: ${res.user_message || "Unknown error"}`);
-        wakePresence.setState("error");
-        return;
-      }
-
-      if (!res.text.trim()) {
-        setWakeStatusMessage("I couldn't hear you clearly. Please try again.");
-        wakePresence.setState("error");
-        setTimeout(() => wakePresence.resetToListening(), 3000);
-        return;
-      }
-
-      // ZAYN CART-2B: Bypass preview entirely for conversational flow
-      wakePresence.conversation.registerTranscript(res.text);
-      setWakeStatusMessage(null);
-      
-      const controlledTranscript = handleConversationControl(res.text);
-      if (!controlledTranscript) {
-        wakePresence.resetToListening();
-      } else {
-        wakePresence.conversation.registerReviewedTranscript(controlledTranscript);
-        submitCommand(controlledTranscript, "voice_companion", "manual");
-        wakePresence.resetToListening();
-      }
-    }).catch(err => {
-      if (cancelled) return;
-      setWakeStatusMessage(`Transcription error: ${err.message || String(err)}`);
-      wakePresence.setState("error");
-    });
-
-    return () => { cancelled = true; };
-  }, [wakePresence.audioBlob, wakePresence.state, activeSurface, wakePresence.lastResultContext, wakePresence.mimeType, settings?.voice_presence?.conversation_mode, wakePresence.conversation, wakePresence.setState, wakePresence.resetToListening, buildContextSnapshotSummary, contextSnapshot]);
-
-  const visualState: CompanionVisualState = commandController.isRunning || wakePresence.state === "transcribing" || wakePresence.state === "followup_transcribing"
+  const visualState: CompanionVisualState = commandController.isRunning || voiceV2.isTranscribing
     ? "thinking"
       : wakePresence.state === "wake_detected" || wakePresence.state === "greeting" || wakePresence.state === "speaking" || wakePresence.state === "result_speaking"
       ? "speaking"
-      : wakePresence.isListening || wakePresence.state === "command_listening" || wakePresence.state === "speech_detected" || wakePresence.state === "endpoint_waiting" || wakePresence.state === "followup_listening" || wakePresence.state === "followup_speech_detected" || wakePresence.state === "followup_endpoint_waiting"
+      : voiceV2.isRecording
         ? "listening"
         : isOpen
           ? "focused"
@@ -555,8 +485,11 @@ export function CompanionShell({
           wakeStatus={wakeStatusMessage}
           voiceEvents={wakePresence.events.events}
           onCommandSubmit={submitCommand}
-          onStartConversation={wakePresence.startManualConversation}
-          onForceEndpoint={wakePresence.forceEndpoint}
+          onTalkStart={voiceV2.start}
+          onTalkStop={voiceV2.stop}
+          isRecording={voiceV2.isRecording}
+          isTranscribing={voiceV2.isTranscribing}
+          voiceV2={voiceV2}
           conversation={wakePresence.conversation.summary ? {
             ...wakePresence.conversation.summary,
             handsFreeReadOnlyEnabled: settings?.voice_presence?.conversation_mode?.hands_free_read_only_enabled === true,

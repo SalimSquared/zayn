@@ -373,18 +373,12 @@ export function AppSettingsModal({
     );
     delete payload.llm.api_key_configured;
     if (!payload.llm.api_key) delete payload.llm.api_key;
-    if (payload.tts?.azure_speech) {
-      delete payload.tts.azure_speech.api_key_configured;
-      if (!payload.tts.azure_speech.api_key) delete payload.tts.azure_speech.api_key;
-    }
+    
     if (payload.tts?.cartesia) {
       delete payload.tts.cartesia.api_key_configured;
       if (!payload.tts.cartesia.api_key) delete payload.tts.cartesia.api_key;
     }
     if (payload.voice_input) {
-      delete payload.voice_input.openai_transcription_api_key_configured;
-      if (!payload.voice_input.openai_transcription_api_key) delete payload.voice_input.openai_transcription_api_key;
-      
       if (payload.voice_input.cartesia) {
         delete payload.voice_input.cartesia.api_key_configured;
         if (!payload.voice_input.cartesia.api_key) delete payload.voice_input.cartesia.api_key;
@@ -613,10 +607,8 @@ export function AppSettingsModal({
         throw new Error("Speech output is disabled in Settings.");
       }
       const result = await runTtsBenchmark({
-        provider: settings?.tts.provider,
-        voice: settings?.tts.provider === "cartesia" 
-          ? settings?.tts.cartesia.voice_id 
-          : settings?.tts.azure_speech.voice,
+        provider: "cartesia",
+        voice: settings?.tts.cartesia.voice_id,
       });
       setBenchmarkDiagnostic({
         timestamp: new Date().toISOString(),
@@ -664,11 +656,8 @@ export function AppSettingsModal({
 
   if (!isOpen || !settings) return null;
 
-  const azureConfigured = Boolean(settings.tts.azure_speech.api_key_configured || settings.tts.azure_speech.api_key);
   const cartesiaConfigured = Boolean(settings.tts.cartesia?.api_key_configured || settings.tts.cartesia?.api_key);
   const cartesiaSttConfigured = Boolean(settings.voice_input.cartesia?.api_key_configured || settings.voice_input.cartesia?.api_key);
-  const voiceInput = settings.voice_input;
-  const openaiVoiceConfigured = Boolean(voiceInput.openai_transcription_api_key_configured || voiceInput.openai_transcription_api_key);
 
   const renderGeneralSettings = () => (
     <section className="settings-section" data-settings-section="general">
@@ -717,15 +706,11 @@ export function AppSettingsModal({
              <strong>{permissionState === "granted" ? "Ready" : "Needs Permission"}</strong>
              <span>Transcription</span>
              <strong>
-                {settings.voice_input.voice_transcription_provider === "cartesia" 
-                  ? (cartesiaSttConfigured ? "Cartesia Ink Ready" : "Ink Setup Required")
-                  : (openaiVoiceConfigured ? "OpenAI Ready" : "OpenAI Missing")}
+                {cartesiaSttConfigured ? "Cartesia Ink Ready" : "Ink Setup Required"}
              </strong>
              <span>Speech Output</span>
              <strong>
-                {settings.tts.provider === "cartesia" 
-                  ? (cartesiaConfigured ? "Sonic Ready" : "Sonic Missing") 
-                  : (azureConfigured ? "Azure Ready" : "Azure Missing")}
+                {cartesiaConfigured ? "Sonic Ready" : "Sonic Missing"}
              </strong>
              <span>Hey Zayn</span>
              <strong>{setupStatus.isReady ? "Active" : "Setup Required"}</strong>
@@ -767,10 +752,10 @@ export function AppSettingsModal({
           </div>
         </div>
 
-        {/* Recommended Voice Stack (Cartesia) */}
+        {/* Cartesia Voice Configuration */}
         <div className="settings-sub-section">
-          <strong>Recommended Voice Stack</strong>
-          <p className="settings-help">Cartesia Ink (Listening) and Cartesia Sonic (Speaking) provide the highest quality low-latency experience.</p>
+          <strong>Cartesia Voice</strong>
+          <p className="settings-help">Cartesia Ink (Listening) and Cartesia Sonic (Speaking) are the high-performance engines used for Zayn's voice.</p>
           
           <div className="settings-grid" style={{ marginTop: "8px" }}>
             <label className="settings-field">
@@ -854,7 +839,7 @@ export function AppSettingsModal({
            <p className="settings-help">
               {setupStatus.isReady 
                 ? "Active. Zayn listens locally for his name." 
-                : "Setup required for real local wake word detection. Push-to-talk still works."}
+                : "Setup required for real local wake word detection. Voice commands still work via manual Talk button."}
            </p>
         </div>
 
@@ -863,7 +848,7 @@ export function AppSettingsModal({
             type="button"
             className="btn btn-sm"
             onClick={handleRunBenchmark}
-            disabled={isBenchmarking || (settings.tts.provider === "azure_speech" ? !azureConfigured : settings.tts.provider === "cartesia" ? !cartesiaConfigured : settings.tts.provider === "none")}
+            disabled={isBenchmarking || !cartesiaConfigured}
           >
             Test speech output
           </button>
@@ -899,160 +884,8 @@ export function AppSettingsModal({
           <summary className="diagnostics-summary">Advanced Voice Diagnostics & Fallbacks</summary>
           
           <div className="settings-sub-section">
-            <strong>Ear (Transcription)</strong>
-            <div className="field-group-row">
-              <select
-                className="field"
-                value={voiceInput.voice_transcription_provider}
-                onChange={(e) => setSettings({
-                  ...settings,
-                  voice_input: {
-                    ...voiceInput,
-                    voice_transcription_provider: e.target.value as any
-                  }
-                })}
-              >
-                <option value="cartesia">Cartesia Ink (Recommended)</option>
-                <option value="openai">OpenAI transcription (Fallback)</option>
-                <option value="none">None (Disabled)</option>
-              </select>
-            </div>
-            
-            {voiceInput.voice_transcription_provider === "openai" && (
-              <div className="settings-grid" style={{ marginTop: "8px" }}>
-                <label className="settings-field">
-                  <span className="field-label">OpenAI API Key</span>
-                  <input
-                    type="password"
-                    className="field"
-                    placeholder={openaiVoiceConfigured ? "•••••••• (Saved)" : "Enter OpenAI API key"}
-                    value={voiceInput.openai_transcription_api_key || ""}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        voice_input: {
-                          ...voiceInput,
-                          openai_transcription_api_key: e.target.value,
-                        },
-                      })
-                    }
-                  />
-                </label>
-              </div>
-            )}
-            
-            {voiceInput.voice_transcription_provider === "cartesia" && (
-              <div className="settings-grid" style={{ marginTop: "8px" }}>
-                 <label className="settings-field compact">
-                    <span className="field-label">Ink Model</span>
-                    <input
-                      type="text"
-                      className="field"
-                      value={voiceInput.cartesia?.model_id || "ink-whisper"}
-                      onChange={(e) => setSettings({
-                        ...settings,
-                        voice_input: { ...voiceInput, cartesia: { ...voiceInput.cartesia, model_id: e.target.value } }
-                      })}
-                    />
-                 </label>
-                 <label className="settings-field compact">
-                    <span className="field-label">Language</span>
-                    <input
-                      type="text"
-                      className="field"
-                      value={voiceInput.cartesia?.language || "en"}
-                      onChange={(e) => setSettings({
-                        ...settings,
-                        voice_input: { ...voiceInput, cartesia: { ...voiceInput.cartesia, language: e.target.value } }
-                      })}
-                    />
-                 </label>
-              </div>
-            )}
-            {voiceInput.voice_transcription_provider === "cartesia" && (
-               <div className="field-hint" style={{ marginTop: "4px" }}>
-                  Endpoint: <code>https://api.cartesia.ai/stt</code> (Native)
-               </div>
-            )}
+            <p className="settings-help">Note: Legacy providers (OpenAI, Azure) are detached from the active path and will only be used if explicitly re-integrated by developers.</p>
           </div>
-
-          <div className="settings-section-divider" />
-
-          <div className="settings-sub-section">
-            <strong>Mouth (Speech Output)</strong>
-            <div className="field-group-row">
-              <select
-                className="field"
-                value={settings.tts.provider}
-                onChange={(e) => setSettings({
-                  ...settings,
-                  tts: {
-                    ...settings.tts,
-                    provider: e.target.value as any
-                  }
-                })}
-              >
-                <option value="cartesia">Cartesia Sonic (Recommended)</option>
-                <option value="azure_speech">Azure Speech (Fallback)</option>
-                <option value="chatterbox">Experimental Local Chatterbox</option>
-                <option value="none">None (Disabled)</option>
-              </select>
-            </div>
-
-            {settings.tts.provider === "cartesia" && (
-              <div className="field-hint" style={{ marginTop: "4px" }}>
-                 Endpoint: <code>https://api.cartesia.ai/tts/bytes</code> (REST)
-              </div>
-            )}
-
-            {settings.tts.provider === "azure_speech" && (
-              <div className="settings-grid" style={{ marginTop: "8px" }}>
-                <label className="settings-field">
-                  <span className="field-label">Azure API Key</span>
-                  <input
-                    type="password"
-                    className="field"
-                    placeholder={azureConfigured ? "•••••••• (Saved)" : "Enter Azure Speech key"}
-                    value={settings.tts.azure_speech.api_key || ""}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        tts: {
-                          ...settings.tts,
-                          azure_speech: {
-                            ...settings.tts.azure_speech,
-                            api_key: e.target.value,
-                          },
-                        },
-                      })
-                    }
-                  />
-                </label>
-                <label className="settings-field">
-                  <span className="field-label">Azure Region</span>
-                  <input
-                    type="text"
-                    className="field"
-                    value={settings.tts.azure_speech.region}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        tts: {
-                          ...settings.tts,
-                          azure_speech: {
-                            ...settings.tts.azure_speech,
-                            region: e.target.value,
-                          },
-                        },
-                      })
-                    }
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-
-          <div className="settings-section-divider" />
 
           <div className="settings-sub-section">
             <strong>Wake Engine Internals</strong>
@@ -1775,6 +1608,27 @@ export function AppSettingsModal({
             </div>
           </details>
         )}
+
+        <details className="diagnostics-section" style={{ marginTop: "1rem" }}>
+          <summary className="diagnostics-summary">Cartesia Voice Diagnostics</summary>
+          <div className="settings-sub-section">
+            <div className="voice-readiness-grid">
+              <span>Ink Endpoint</span>
+              <strong><code>https://api.cartesia.ai/stt</code></strong>
+              <span>Ink Model</span>
+              <strong>{settings.voice_input.cartesia.model_id}</strong>
+              <span>Sonic Endpoint</span>
+              <strong><code>https://api.cartesia.ai/tts/bytes</code></strong>
+              <span>Sonic Model</span>
+              <strong>{settings.tts.cartesia.model_id}</strong>
+              <span>Sonic Voice</span>
+              <strong>{settings.tts.cartesia.voice_id || "Not set"}</strong>
+              <span>Language</span>
+              <strong>{settings.voice_input.cartesia.language}</strong>
+            </div>
+            <p className="field-hint">Note: Legacy providers (OpenAI, Azure) are detached from the active path.</p>
+          </div>
+        </details>
 
         <details className="diagnostics-section" style={{ marginTop: "1rem" }}>
           <summary className="diagnostics-summary">System Paths &amp; Config</summary>

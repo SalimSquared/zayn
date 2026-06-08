@@ -185,13 +185,8 @@ export function useWakeWordPresence(
       const isFollowUp = state === "followup_endpoint_waiting";
       conversation.updateState("transcribing");
       setState(isFollowUp ? "followup_transcribing" : "transcribing");
-      
-      // Speak acknowledgement if enabled
-      if (speech.isEnabled) {
-        speech.speakShortPhrase("commandAcknowledgements").catch(console.error);
-      }
     }
-  }, [commandCapture.audioBlob, state, settings, conversation, speech]);
+    }, [commandCapture.audioBlob, state, conversation, setState]);
 
   const speakActionResult = useCallback(async (action: ZaynCommandAction) => {
     const isVoice = action.executionSource?.startsWith("voice") || stateRef.current !== "off";

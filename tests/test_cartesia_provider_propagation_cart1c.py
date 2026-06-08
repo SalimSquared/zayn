@@ -30,12 +30,13 @@ class TestCartesiaProviderPropagationCART1C(unittest.TestCase):
 
     @patch("engine.tts.service.get_settings")
     def test_selected_provider_honors_settings(self, mock_get_settings):
-        """Verify that selected_provider correctly reads the provider from settings."""
+        """Verify that selected_provider now forces Cartesia for the active path."""
         mock_get_settings.return_value = self.settings
         self.assertEqual(selected_provider(), "cartesia")
 
+        # Even if set to Azure in storage, active path should force Cartesia
         self.settings["tts"]["provider"] = "azure_speech"
-        self.assertEqual(selected_provider(), "azure_speech")
+        self.assertEqual(selected_provider(), "cartesia")
 
         self.settings["tts"]["provider"] = "none"
         self.assertEqual(selected_provider(), "none")
@@ -44,23 +45,14 @@ class TestCartesiaProviderPropagationCART1C(unittest.TestCase):
     @patch("engine.tts.azure_speech_service.generate_message_audio")
     @patch("engine.tts.service.get_settings")
     def test_generate_message_honors_provider(self, mock_get_settings, mock_azure, mock_cartesia):
-        """Verify that generate_message_audio calls the correct provider service."""
+        """Verify that generate_message_audio prioritizes Cartesia."""
         mock_get_settings.return_value = self.settings
         
-        # Test Cartesia
-        self.settings["tts"]["provider"] = "cartesia"
+        # Even if set to Azure, active path forces Cartesia
+        self.settings["tts"]["provider"] = "azure_speech"
         generate_message_audio("conv1", "msg1", "Short text")
         mock_cartesia.assert_called_once()
         mock_azure.assert_not_called()
-        
-        mock_cartesia.reset_mock()
-        mock_azure.reset_mock()
-        
-        # Test Azure
-        self.settings["tts"]["provider"] = "azure_speech"
-        generate_message_audio("conv1", "msg1", "Short text")
-        mock_azure.assert_called_once()
-        mock_cartesia.assert_not_called()
 
     @patch("engine.tts.service.get_settings")
     def test_none_provider_raises_error(self, mock_get_settings):

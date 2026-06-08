@@ -42,9 +42,19 @@ interface CompanionPanelProps {
     };
   } | null;
   onCommandSubmit: (command?: string) => void;
-  onStartConversation?: () => void;
-  onForceEndpoint?: () => void;
+  onTalkStart?: () => void;
+  onTalkStop?: () => void;
+  isRecording?: boolean;
+  isTranscribing?: boolean;
   onEndConversation?: () => void;
+  voiceV2?: {
+    state: string;
+    error: string | null;
+    transcript: any;
+    isRecording: boolean;
+    isTranscribing: boolean;
+    reset: () => void;
+  };
   onPauseConversation?: () => void;
   onResumeConversation?: () => void;
   onStopSpeaking?: () => void;
@@ -66,9 +76,12 @@ export function CompanionPanel({
   voiceEvents,
   conversation,
   onCommandSubmit,
-  onStartConversation,
-  onForceEndpoint,
+  onTalkStart,
+  onTalkStop,
+  isRecording,
+  isTranscribing,
   onEndConversation,
+  voiceV2,
   onPauseConversation,
   onResumeConversation,
   onStopSpeaking,
@@ -134,6 +147,18 @@ export function CompanionPanel({
           <details className="companion-details">
             <summary>Telemetry & Details</summary>
             <div className="companion-lifecycle-grid" style={{ marginTop: "8px" }}>
+              {voiceV2?.isRecording && (
+                <>
+                  <span>Recording</span>
+                  <strong style={{ color: "var(--red)" }}>Active</strong>
+                </>
+              )}
+              {voiceV2?.isTranscribing && (
+                <>
+                  <span>Transcription</span>
+                  <strong style={{ color: "var(--gold-high)" }}>Processing</strong>
+                </>
+              )}
               <span>Route</span>
               <strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
               <span>Confidence</span>
@@ -384,19 +409,46 @@ export function CompanionPanel({
       )}
 
       <div className="companion-composer" aria-label="Zayn Actions">
-        <button 
-          type="button" 
-          className={`btn btn-block ${conversation?.state === "listening" || conversation?.state === "speech_detected" ? "btn-danger" : "btn-accent"}`} 
-          style={{ height: "48px", fontSize: "16px", fontWeight: "bold" }}
-          onClick={conversation?.state === "listening" || conversation?.state === "speech_detected" ? onForceEndpoint : onStartConversation}
-          disabled={conversation?.isActive && conversation?.state !== "listening" && conversation?.state !== "speech_detected"}
-        >
-          {conversation?.state === "listening" || conversation?.state === "speech_detected" 
-            ? "Stop & Send" 
-            : conversation?.isActive 
-              ? "Conversation Active" 
-              : "Start Conversation"}
-        </button>
+        {voiceV2?.transcript ? (
+          <div className="voice-v2-preview">
+            <div className="field-label">Zayn heard:</div>
+            <textarea 
+              className="field" 
+              value={voiceV2.transcript.text} 
+              readOnly 
+              style={{ height: "60px", marginBottom: "8px" }}
+            />
+            <div className="field-group-row">
+              <button 
+                type="button" 
+                className="btn btn-accent btn-block"
+                onClick={() => {
+                  onCommandSubmit(voiceV2.transcript.text);
+                  voiceV2.reset();
+                }}
+              >
+                Send
+              </button>
+              <button 
+                type="button" 
+                className="btn"
+                onClick={() => voiceV2.reset()}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button 
+            type="button" 
+            className={`btn btn-block ${isRecording ? "btn-danger" : "btn-accent"}`} 
+            style={{ height: "48px", fontSize: "16px", fontWeight: "bold" }}
+            onClick={isRecording ? onTalkStop : onTalkStart}
+            disabled={isTranscribing}
+          >
+            {isTranscribing ? "Transcribing..." : isRecording ? "Stop" : "Talk"}
+          </button>
+        )}
       </div>
 
       {result && (
