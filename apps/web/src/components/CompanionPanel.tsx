@@ -51,6 +51,14 @@ interface CompanionPanelProps {
     state: string;
     error: string | null;
     transcript: any;
+    diagnostics: {
+      blobSize?: number;
+      mimeType?: string;
+      duration?: number;
+      provider?: string;
+      model?: string;
+      endpoint?: string;
+    } | null;
     isRecording: boolean;
     isTranscribing: boolean;
     reset: () => void;
@@ -145,41 +153,45 @@ export function CompanionPanel({
           </div>
 
           <details className="companion-details">
-            <summary>Telemetry & Details</summary>
+            <summary>Cartesia Voice Diagnostics</summary>
             <div className="companion-lifecycle-grid" style={{ marginTop: "8px" }}>
-              {voiceV2?.isRecording && (
-                <>
-                  <span>Recording</span>
-                  <strong style={{ color: "var(--red)" }}>Active</strong>
-                </>
-              )}
-              {voiceV2?.isTranscribing && (
-                <>
-                  <span>Transcription</span>
-                  <strong style={{ color: "var(--gold-high)" }}>Processing</strong>
-                </>
-              )}
-              <span>Route</span>
-              <strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
-              <span>Confidence</span>
-              <strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
-              <span>Speech</span>
-              <strong>
-                {speechStatus?.label ?? commandLifecycle?.speechStatus ?? (speechStatus?.enabled === false ? "Off" : "Not started")}
-                {commandLifecycle?.speechProvider && ` (${commandLifecycle.speechProvider})`}
-              </strong>
-              {commandLifecycle?.actionId && (
-                <>
-                  <span>Action ID</span>
-                  <strong>{commandLifecycle.actionId}</strong>
-                </>
-              )}
-              {result?.actions && (
-                <>
-                  <span>Actions found</span>
-                  <strong>{result.actions.length}</strong>
-                </>
-              )}
+              <strong>Recording</strong>
+              <div style={{ gridColumn: "span 2", padding: "4px 0" }}>
+                <div className="diagnostics-grid compact">
+                  <span>State</span><strong>{voiceV2?.isRecording ? "Recording" : voiceV2?.isTranscribing ? "Finished" : "Idle"}</strong>
+                  <span>MIME</span><strong>{voiceV2?.diagnostics?.mimeType || "n/a"}</strong>
+                  <span>Size</span><strong>{voiceV2?.diagnostics?.blobSize ? `${(voiceV2.diagnostics.blobSize / 1024).toFixed(1)} KB` : "0 KB"}</strong>
+                  <span>Duration</span><strong>{voiceV2?.diagnostics?.duration ? `${(voiceV2.diagnostics.duration / 1000).toFixed(1)}s` : "0s"}</strong>
+                </div>
+              </div>
+
+              <strong>Transcription</strong>
+              <div style={{ gridColumn: "span 2", padding: "4px 0" }}>
+                <div className="diagnostics-grid compact">
+                  <span>Provider</span><strong>{voiceV2?.diagnostics?.provider || "Cartesia Ink"}</strong>
+                  <span>Model</span><strong>{voiceV2?.diagnostics?.model || "ink-whisper"}</strong>
+                  <span>Status</span><strong>{voiceV2?.isTranscribing ? "Processing..." : voiceV2?.transcript ? "Complete" : voiceV2?.error ? "Failed" : "Waiting"}</strong>
+                  {voiceV2?.error && <><span style={{ color: "var(--red)" }}>Error</span><strong style={{ color: "var(--red)" }}>{voiceV2.error}</strong></>}
+                </div>
+              </div>
+
+              <strong>Routing</strong>
+              <div style={{ gridColumn: "span 2", padding: "4px 0" }}>
+                <div className="diagnostics-grid compact">
+                  <span>Route</span><strong>{commandLifecycle?.routeLabel ?? "Waiting"}</strong>
+                  <span>Confidence</span><strong>{commandLifecycle?.confidence ?? "n/a"}</strong>
+                  <span>Action</span><strong>{commandLifecycle?.actionId || "none"}</strong>
+                </div>
+              </div>
+
+              <strong>Speech</strong>
+              <div style={{ gridColumn: "span 2", padding: "4px 0" }}>
+                <div className="diagnostics-grid compact">
+                  <span>Model</span><strong>sonic-3.5</strong>
+                  <span>Provider</span><strong>{commandLifecycle?.speechProvider || "Cartesia Sonic"}</strong>
+                  <span>Status</span><strong>{speechStatus?.label ?? "Idle"}</strong>
+                </div>
+              </div>
             </div>
           </details>
 

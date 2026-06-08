@@ -9,10 +9,19 @@ export function useVoiceV2Cartesia(activeSurface: ActiveSurface) {
   const [state, setState] = useState<VoiceV2State>("idle");
   const [error, setError] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<VoiceTranscript | null>(null);
+  const [diagnostics, setDiagnostics] = useState<{
+    blobSize?: number;
+    mimeType?: string;
+    duration?: number;
+    provider?: string;
+    model?: string;
+    endpoint?: string;
+  } | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const startTimeRef = useRef<number>(0);
 
   const stop = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
@@ -39,7 +48,14 @@ export function useVoiceV2Cartesia(activeSurface: ActiveSurface) {
 
       recorder.onstop = async () => {
         const audioBlob = new Blob(chunksRef.current, { type: recorder.mimeType });
+        const duration = Date.now() - startTimeRef.current;
         
+        setDiagnostics({
+          blobSize: audioBlob.size,
+          mimeType: recorder.mimeType,
+          duration,
+        });
+
         // Stop all tracks
         stream.getTracks().forEach(track => track.stop());
         
@@ -58,6 +74,12 @@ export function useVoiceV2Cartesia(activeSurface: ActiveSurface) {
           });
 
           if (res.status === "completed" || res.status === "ok") {
+            setDiagnostics(prev => ({
+              ...prev,
+              provider: res.provider_label ?? res.provider,
+              model: res.model,
+              endpoint: res.endpoint,
+            }));
             setTranscript({
               id: `v2_${Date.now()}`,
               text: res.text,
@@ -82,6 +104,7 @@ export function useVoiceV2Cartesia(activeSurface: ActiveSurface) {
       };
 
       recorder.start();
+      startTimeRef.current = Date.now();
       setState("recording");
     } catch (err) {
       console.error("Failed to start voice capture", err);
@@ -100,10 +123,11 @@ export function useVoiceV2Cartesia(activeSurface: ActiveSurface) {
     state,
     error,
     transcript,
+    diagnostics,
     start,
     stop,
     reset,
     isRecording: state === "recording",
     isTranscribing: state === "transcribing",
-  }), [state, error, transcript, start, stop, reset]);
+  }), [state, error, transcript, diagnostics, start, stop, reset]);
 }

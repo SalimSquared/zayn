@@ -32,7 +32,7 @@ MAX_AUDIO_MB = 25
 MAX_DURATION_SECONDS = 360
 CARTESIA_TIMEOUT_SECONDS = 30
 # Version from official docs for STT
-CARTESIA_STT_VERSION = "2024-06-10"
+CARTESIA_STT_VERSION = "2026-03-01"
 
 
 def _configured_key(settings: dict[str, Any]) -> str:

@@ -293,7 +293,10 @@ export interface VoiceTranscriptionResponse {
   text: string;
   provider: string;
   provider_label?: string;
+  provider_requested?: string;
+  provider_used?: string;
   model?: string;
+  endpoint?: string;
   detected_language?: string | null;
   processing_ms?: number | null;
   cloud?: boolean;
