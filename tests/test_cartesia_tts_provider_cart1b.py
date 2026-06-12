@@ -19,7 +19,8 @@ class TestCartesiaTTSProviderCART1B(unittest.TestCase):
                     "sample_rate": 44100,
                     "speed": 1.0,
                     "volume": 1.0,
-                    "api_version": "2026-03-01"
+                    "api_version": "2026-03-01",
+                    "pronunciation_dict_id": "pdict_wkVSuGo4hB75AcAukRhcJj",
                 }
             }
         }
@@ -55,6 +56,10 @@ class TestCartesiaTTSProviderCART1B(unittest.TestCase):
         self.assertEqual(payload["output_format"]["sample_rate"], 44100)
         self.assertEqual(payload["generation_config"]["speed"], 1.0)
         self.assertEqual(payload["generation_config"]["volume"], 1.0)
+        self.assertEqual(
+            payload["pronunciation_dict_id"],
+            "pdict_wkVSuGo4hB75AcAukRhcJj",
+        )
 
         # Verify result metadata
         self.assertEqual(result["tts_provider"], PROVIDER_ID)

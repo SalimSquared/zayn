@@ -1479,6 +1479,7 @@ export interface LocalSettings {
       api_key_configured?: boolean;
       model_id: string;
       voice_id: string;
+      pronunciation_dict_id?: string;
       output_format: string;
       encoding: string;
       sample_rate: number;

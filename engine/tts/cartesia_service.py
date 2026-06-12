@@ -54,6 +54,7 @@ def _settings_block(settings: dict[str, Any]) -> dict[str, Any]:
         "speed": float(cartesia.get("speed") if cartesia.get("speed") is not None else 1.0),
         "volume": float(cartesia.get("volume") if cartesia.get("volume") is not None else 1.0),
         "api_version": (cartesia.get("api_version") or DEFAULT_API_VERSION).strip(),
+        "pronunciation_dict_id": (cartesia.get("pronunciation_dict_id") or "").strip(),
     }
 
 
@@ -74,6 +75,7 @@ def status(settings: dict[str, Any]) -> dict[str, Any]:
         "speed": cartesia["speed"],
         "volume": cartesia["volume"],
         "api_version": cartesia["api_version"],
+        "pronunciation_dict_id": cartesia["pronunciation_dict_id"],
     }
 
 
@@ -160,6 +162,8 @@ def _synthesize_to_file(text: str, output_path: Path, settings: dict[str, Any],
             "volume": cartesia["volume"]
         }
     }
+    if cartesia["pronunciation_dict_id"]:
+        payload["pronunciation_dict_id"] = cartesia["pronunciation_dict_id"]
 
     try:
         generation_started = _now_ms()
@@ -217,6 +221,7 @@ def generate_segment_audio(
         cfg_weight=cartesia["speed"],
         exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
+        pronunciation_dict_id=cartesia["pronunciation_dict_id"],
     )
     output_path = audio_store.segment_audio_path(filename)
     result = _metadata(
@@ -264,6 +269,7 @@ def generate_benchmark_audio(
         cfg_weight=cartesia["speed"],
         exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
+        pronunciation_dict_id=cartesia["pronunciation_dict_id"],
     )
     output_path = audio_store.benchmark_audio_path(filename)
     result = _metadata(
@@ -310,6 +316,7 @@ def generate_message_audio(
         cfg_weight=cartesia["speed"],
         exaggeration=cartesia["volume"],
         output_format=cartesia["output_format"],
+        pronunciation_dict_id=cartesia["pronunciation_dict_id"],
     )
     output_path = audio_store.message_audio_path(filename)
     result = _metadata(

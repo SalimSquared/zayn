@@ -1623,6 +1623,8 @@ export function AppSettingsModal({
               <strong>{settings.tts.cartesia.model_id}</strong>
               <span>Sonic Voice</span>
               <strong>{settings.tts.cartesia.voice_id || "Not set"}</strong>
+              <span>Pronunciation Dict</span>
+              <strong>{settings.tts.cartesia.pronunciation_dict_id || "Not set"}</strong>
               <span>Language</span>
               <strong>{settings.voice_input.cartesia.language}</strong>
             </div>

@@ -65,6 +65,7 @@ def segment_cache_filename(
     provider: str = "chatterbox",
     voice: str | None = None,
     output_format: str = "wav",
+    pronunciation_dict_id: str = "",
 ) -> str:
     """Build a deterministic cache filename for a segment's audio.
 
@@ -74,7 +75,7 @@ def segment_cache_filename(
     """
     voice_id = voice or voice_profile_id
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
-           f"|{cfg_weight}|{exaggeration}|{output_format}")
+           f"|{cfg_weight}|{exaggeration}|{output_format}|{pronunciation_dict_id}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
     ext = _extension_for_format(output_format)
     return (
@@ -102,11 +103,12 @@ def benchmark_cache_filename(
     provider: str = "chatterbox",
     voice: str | None = None,
     output_format: str = "wav",
+    pronunciation_dict_id: str = "",
 ) -> str:
     """Build a deterministic cache filename for a short diagnostic benchmark."""
     voice_id = voice or voice_profile_id
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
-           f"|{cfg_weight}|{exaggeration}|{output_format}")
+           f"|{cfg_weight}|{exaggeration}|{output_format}|{pronunciation_dict_id}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
     ext = _extension_for_format(output_format)
     return (
@@ -134,11 +136,12 @@ def message_cache_filename(
     provider: str = "azure_speech",
     voice: str | None = None,
     output_format: str = "wav",
+    pronunciation_dict_id: str = "",
 ) -> str:
     """Build a deterministic cache filename for assistant message audio."""
     voice_id = voice or voice_profile_id
     key = (f"{text}|{provider}|{voice_id}|{voice_profile_id}|{language}"
-           f"|{cfg_weight}|{exaggeration}|{output_format}")
+           f"|{cfg_weight}|{exaggeration}|{output_format}|{pronunciation_dict_id}")
     text_hash = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
     ext = _extension_for_format(output_format)
     return (

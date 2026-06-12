@@ -99,6 +99,7 @@ DEFAULT_SETTINGS = {
             "api_key": "",
             "model_id": "sonic-3.5",
             "voice_id": "7cf0e2b1-8daf-4fe4-89ad-f6039398f359",
+            "pronunciation_dict_id": "pdict_wkVSuGo4hB75AcAukRhcJj",
             "output_format": "wav",
             "encoding": "pcm_s16le",
             "sample_rate": 44100,
@@ -327,6 +328,7 @@ def get_settings() -> Dict[str, Any]:
             "api_key": os.environ.get("ZAYN_CARTESIA_API_KEY"),
             "model_id": os.environ.get("ZAYN_CARTESIA_MODEL_ID"),
             "voice_id": os.environ.get("ZAYN_CARTESIA_VOICE_ID"),
+            "pronunciation_dict_id": os.environ.get("ZAYN_CARTESIA_PRONUNCIATION_DICT_ID"),
             "output_format": os.environ.get("ZAYN_CARTESIA_OUTPUT_FORMAT"),
             "encoding": os.environ.get("ZAYN_CARTESIA_ENCODING"),
             "sample_rate": os.environ.get("ZAYN_CARTESIA_SAMPLE_RATE"),
@@ -540,6 +542,8 @@ def get_settings() -> Dict[str, Any]:
         cartesia["volume"] = 1.0
     if not cartesia.get("api_version"):
         cartesia["api_version"] = "2026-03-01"
+    if not cartesia.get("pronunciation_dict_id"):
+        cartesia["pronunciation_dict_id"] = "pdict_wkVSuGo4hB75AcAukRhcJj"
 
     # Force MP3 for Azure if legacy WAV is detected or missing
     azure = tts.setdefault("azure_speech", {})
